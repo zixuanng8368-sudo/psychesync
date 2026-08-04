@@ -28,23 +28,18 @@ const data = {
   user: {
     name: "shadcn",
     email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
+    avatar: "/my_avatar.png",
   },
   navMain: [
     {
-      title: "Appointment",
-      url: "#",
+      title: "Practitioner",
+      url: "/admin/practitioner",
       icon: SquareTerminal,
     },
     {
-      title: "Chat",
-      url: "#",
+      title: "Manage Service",
+      url: "/admin/service",
       icon: Bot,
-    },
-    {
-      title: "Resource Library",
-      url: "#",
-      icon: BookOpen,
     },
     {
       title: "Settings",
@@ -56,12 +51,12 @@ const data = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="inset" collapsible="icon"{...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="#">
+              <Link href="/admin/dashboard">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <Command className="size-4" />
                 </div>

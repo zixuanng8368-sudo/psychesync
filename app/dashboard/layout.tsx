@@ -1,12 +1,14 @@
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import type { ReactNode } from "react";
 import { AppSidebar } from "./_components/app-sidebar";
+import { requireRole } from "@/lib/auth";
 
-export default function DashboardLayout({
+export default async function DashboardLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
+  await requireRole(["PRACTITIONER"])
   return (
     <SidebarProvider>
       <AppSidebar />

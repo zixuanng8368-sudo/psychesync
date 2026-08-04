@@ -28,7 +28,7 @@ const data = {
   user: {
     name: "shadcn",
     email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
+    avatar: "/my_avatar.png",
   },
   navMain: [
     {
@@ -56,7 +56,7 @@ const data = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="inset" collapsible="icon"{...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>

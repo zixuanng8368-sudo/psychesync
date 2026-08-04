@@ -1,3 +1,7 @@
+import SignUpForm from "../_components/sign-up-form";
+
 export default function SignUpPage() {
-    return <h1>SignUp Page</h1>
+    return (
+        <SignUpForm/>
+    )
 }

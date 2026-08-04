@@ -27,22 +27,22 @@ const data = {
   user: {
     name: "shadcn",
     email: "m@example.com",
-    avatar: "/avatars/shadcn.jpg",
+    avatar: "/my_avatar.png",
   },
   navMain: [
     {
       title: "Appointment",
-      url: "#",
+      url: "/portal/appointments",
       icon: SquareTerminal,
     },
     {
-      title: "Chat",
-      url: "#",
+      title: "Inbox",
+      url: "/portal/inboxs",
       icon: Bot,
     },
     {
       title: "Resource Library",
-      url: "#",
+      url: "/portal/resources",
       icon: BookOpen,
     },
     {
@@ -55,7 +55,7 @@ const data = {
 
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   return (
-    <Sidebar variant="inset" {...props}>
+    <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>

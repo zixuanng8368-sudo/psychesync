@@ -1,3 +1,4 @@
-export default function DashboardPage() {
-    return <h1>Dashboard Page</h1>
+export default async function DashboardPage() {
+    
+    return <h1>Practitioner Dashboard Page</h1>
 }
