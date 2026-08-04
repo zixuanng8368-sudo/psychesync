@@ -28,10 +28,10 @@ const schema = z.object({
   serviceCode: z.string().min(2, "Service code is required.").trim(),
 
   description: z.string().min(1, "Description is required").trim(),
-  duration: z.coerce.number().min(1, "Duration must be at least 1 minute."),
-  bufferBeforeMinute: z.coerce.number().min(0),
-  bufferAfterMinute: z.coerce.number().min(0),
-  price: z.coerce.number().min(0),
+  duration: z.number().min(1, "Duration must be at least 1 minute.").int().positive(),
+  bufferBeforeMinute: z.number().min(0).int().positive(),
+  bufferAfterMinute: z.number().min(0).int().positive(),
+  price: z.number().min(0),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -260,6 +260,7 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-duration"
+                      onChange={(e) => field.onChange(Number.parseInt(e.target.value))}
                       type="number"
                       step="1"
                       min="0"
@@ -301,6 +302,7 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-price"
+                      onChange={(e) => field.onChange(Number.parseFloat(e.target.value))}
                       type="number"
                       step="0.01"
                       min="0"
@@ -342,6 +344,7 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-buffer-before"
+                      onChange={(e) => field.onChange(Number.parseInt(e.target.value))}
                       type="number"
                       step="1"
                       min="0"
@@ -382,6 +385,7 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-buffer-after"
+                      onChange={(e) => field.onChange(Number.parseInt(e.target.value))}
                       type="number"
                       step="1"
                       min="0"
