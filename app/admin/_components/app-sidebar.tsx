@@ -5,6 +5,7 @@ import {
   BookOpen,
   Bot,
   Command,
+  LayoutDashboard,
   Settings2,
   SquareTerminal,
 } from "lucide-react";
@@ -32,6 +33,11 @@ const data = {
   },
   navMain: [
     {
+      title: "Dashboard",
+      url: "/admin/dashboard",
+      icon: LayoutDashboard,
+    },
+    {
       title: "Practitioner",
       url: "/admin/practitioner",
       icon: SquareTerminal,
@@ -56,7 +62,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="/admin/dashboard">
+              <Link href="#">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <Command className="size-4" />
                 </div>

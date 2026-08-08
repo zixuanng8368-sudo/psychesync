@@ -1,4 +1,4 @@
-import { redirect } from "next/navigation";
+import { forbidden, unauthorized } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 
 export async function requireRole(
@@ -11,7 +11,7 @@ export async function requireRole(
   } = await supabase.auth.getUser();
 
   if (!user) {
-    redirect("/auth/login");
+    unauthorized()
   }
 
   const { data: profile, error } = await supabase
@@ -21,11 +21,11 @@ export async function requireRole(
     .single();
 
   if (error || !profile) {
-    redirect("/auth/login");
+    unauthorized()
   }
 
   if (!allowedRoles.includes(profile.role)) {
-    redirect("/");
+    forbidden()
   }
 
   return {

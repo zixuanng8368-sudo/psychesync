@@ -86,7 +86,7 @@ export default function LoginForm() {
         break;
 
       case "ADMIN":
-        router.push("/admin");
+        router.push("/admin/dashboard");
         break;
 
       case "PRACTITIONER":

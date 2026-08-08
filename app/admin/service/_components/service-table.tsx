@@ -8,66 +8,160 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { createClient } from "@/utils/supabase/server";
+import SearchService from "./search-service";
+import NewServiceButton from "./new-service";
+import { requireRole } from "@/lib/auth";
+import EditServiceDialog from "./edit-service";
+import DeleteServiceDialog from "./delete-service";
 
-interface Service {
-  id: string;
-  service_name: string;
-  service_code: string;
-  description: string | null;
-  duration: number;
-  buffer_before_minute: number;
-  buffer_after_minute: number;
-  price: number;
-  created_at: string;
-}
+const PAGE_SIZE = 10;
 
-interface Props {
-  services: Service[];
+interface ServiceTableProps {
   currentPage: number;
-  totalPages: number;
+  search: string;
 }
 
-export default function ServiceTable({
-  services,
+export default async function ServiceTable({
   currentPage,
-  totalPages,
-}: Readonly<Props>) {
-  const isEmpty = services.length === 0;
+  search,
+}: Readonly<ServiceTableProps>) {
+  await requireRole(["ADMIN"]);
+  const supabase = await createClient();
 
-  if (isEmpty) {
+  const trimmedSearch = search.trim();
+
+  /*
+   * Get the total number of matching services.
+   * This is needed to calculate the number of pages.
+   */
+  let countQuery = supabase.from("service").select("*", {
+    count: "exact",
+    head: true,
+  });
+
+  if (trimmedSearch) {
+    countQuery = countQuery.or(
+      `service_name.ilike.%${trimmedSearch}%,service_code.ilike.%${trimmedSearch}%`,
+    );
+  }
+
+  const { count, error: countError } = await countQuery;
+
+  if (countError) {
+    throw new Error(`Failed to count services: ${countError.message}`);
+  }
+
+  const totalPages = Math.max(1, Math.ceil((count ?? 0) / PAGE_SIZE));
+
+  const safePage = Math.min(Math.max(currentPage, 1), totalPages);
+
+  const from = (safePage - 1) * PAGE_SIZE;
+  const to = from + PAGE_SIZE - 1;
+
+  let servicesQuery = supabase
+    .from("service")
+    .select("*")
+    .order("created_at", {
+      ascending: false,
+    })
+    .range(from, to);
+
+  if (trimmedSearch) {
+    servicesQuery = servicesQuery.or(
+      `service_name.ilike.%${trimmedSearch}%,service_code.ilike.%${trimmedSearch}%`,
+    );
+  }
+
+  const { data: services, error: servicesError } = await servicesQuery;
+
+  if (servicesError) {
+    throw new Error(`Failed to fetch services: ${servicesError.message}`);
+  }
+
+  const isEmpty = !services || services.length === 0;
+
+  /*
+   * No services at all.
+   */
+  if (isEmpty && count === 0 && !trimmedSearch) {
     return (
-      <div className="rounded-lg border">
-        <div className="flex min-h-[400px] flex-col items-center justify-center gap-4 px-6 text-center">
-          <div className="space-y-2">
-            <h2 className="text-2xl font-semibold">No services yet</h2>
-
-            <p className="max-w-md text-muted-foreground">
-              Create your first counselling service so clients can begin booking
-              appointments. You can always edit or remove services later.
-            </p>
-          </div>
-
-          <Button asChild>
-            <Link href="/dashboard/service/new">
-              Create First Service
-            </Link>
-          </Button>
+      <div className="space-y-4">
+        <div className="flex justify-between">
+          <SearchService />
+          <NewServiceButton />
         </div>
 
-        <div className="flex items-center justify-center border-t p-4">
-          <span className="text-sm text-muted-foreground">
-            Page 1 of 1
-          </span>
+        <div className="rounded-lg border h-[70vh] flex justify-center items-center">
+          <div className="flex min-h-100 flex-col items-center justify-center gap-4 px-6 text-center">
+            <div className="space-y-2">
+              <h2 className="text-2xl font-semibold">No services yet</h2>
+
+              <p className="max-w-md text-muted-foreground">
+                Create your first counselling service so clients can begin
+                booking appointments.
+              </p>
+            </div>
+
+            <NewServiceButton />
+          </div>
         </div>
       </div>
     );
   }
 
+  /*
+   * Search returned no results.
+   */
+  if (isEmpty && trimmedSearch) {
+    return (
+      <div className="space-y-4">
+        <div className="flex justify-between">
+        <SearchService />
+        <NewServiceButton/>
+        </div>
+
+        <div className="rounded-lg border h-[70vh] flex justify-center items-center">
+          <div className="flex min-h-100 flex-col items-center justify-center gap-3 px-6 text-center">
+            <h2 className="text-2xl font-semibold">No services found</h2>
+
+            <p className="text-muted-foreground">
+              No services match{" "}
+              <span className="font-medium">{trimmedSearch}</span>.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const previousPage = safePage - 1;
+  const nextPage = safePage + 1;
+
+  const previousParams = new URLSearchParams();
+  previousParams.set("page", String(previousPage));
+
+  if (trimmedSearch) {
+    previousParams.set("search", trimmedSearch);
+  }
+
+  const nextParams = new URLSearchParams();
+  nextParams.set("page", String(nextPage));
+
+  if (trimmedSearch) {
+    nextParams.set("search", trimmedSearch);
+  }
+
   return (
-    <>
-      <div className="overflow-hidden rounded-lg border">
+    <div className="space-y-4">
+      <div className="flex justify-between">
+        <SearchService />
+        <NewServiceButton />
+      </div>
+
+      <div className="overflow-x-auto rounded-lg border h-[60vh]">
         <Table>
-          <TableHeader className="text-md text-center">
+          <TableHeader>
             <TableRow>
               <TableHead>Code</TableHead>
               <TableHead>Service Name</TableHead>
@@ -96,17 +190,11 @@ export default function ServiceTable({
 
                 <TableCell>{service.duration} mins</TableCell>
 
-                <TableCell>
-                  {service.buffer_before_minute} mins
-                </TableCell>
+                <TableCell>{service.buffer_before_minute} mins</TableCell>
 
-                <TableCell>
-                  {service.buffer_after_minute} mins
-                </TableCell>
+                <TableCell>{service.buffer_after_minute} mins</TableCell>
 
-                <TableCell>
-                  RM {service.price.toFixed(2)}
-                </TableCell>
+                <TableCell>RM {Number(service.price).toFixed(2)}</TableCell>
 
                 <TableCell>
                   {new Date(service.created_at).toLocaleDateString()}
@@ -114,13 +202,8 @@ export default function ServiceTable({
 
                 <TableCell>
                   <div className="flex justify-center gap-2">
-                    <Button size="sm" variant="outline">
-                      Edit
-                    </Button>
-
-                    <Button size="sm" variant="destructive">
-                      Delete
-                    </Button>
+                    <EditServiceDialog service={service} /> 
+                    <DeleteServiceDialog serviceId={service.id} serviceName={service.service_name} />
                   </div>
                 </TableCell>
               </TableRow>
@@ -129,31 +212,31 @@ export default function ServiceTable({
         </Table>
       </div>
 
-      <div className="mt-4 flex items-center justify-between">
-        <Button
-          asChild
-          variant="outline"
-          disabled={currentPage === 1}
-        >
-          <Link href={`?page=${currentPage - 1}`}>
+      <div className="flex items-center justify-between">
+        <Button asChild variant="outline" disabled={safePage <= 1}>
+          <Link
+            href={`?${previousParams.toString()}`}
+            aria-disabled={safePage <= 1}
+            tabIndex={safePage <= 1 ? -1 : undefined}
+          >
             Previous
           </Link>
         </Button>
 
         <span className="text-sm text-muted-foreground">
-          Page {currentPage} of {totalPages}
+          Page {safePage} of {totalPages}
         </span>
 
-        <Button
-          asChild
-          variant="outline"
-          disabled={currentPage === totalPages}
-        >
-          <Link href={`?page=${currentPage + 1}`}>
+        <Button asChild variant="outline" disabled={safePage >= totalPages}>
+          <Link
+            href={`?${nextParams.toString()}`}
+            aria-disabled={safePage >= totalPages}
+            tabIndex={safePage >= totalPages ? -1 : undefined}
+          >
             Next
           </Link>
         </Button>
       </div>
-    </>
+    </div>
   );
 }

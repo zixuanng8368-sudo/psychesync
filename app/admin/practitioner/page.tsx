@@ -1,3 +1,37 @@
-export default function PractitionerPage() {
-    return <h1>Practitioner Management Page</h1>
+import { requireRole } from "@/lib/auth";
+import { Suspense } from "react";
+import PractitionerTable from "./_components/practitioner-table";
+
+
+interface ServicePageProp {
+  searchParams: Promise<{
+    page?: string;
+    search?: string;
+  }>;
+}
+
+export default async function ServicePage({
+  searchParams,
+}: Readonly<ServicePageProp>) {
+  await requireRole(["ADMIN"]);
+  const { page, search } = await searchParams;
+  const currentPage = Math.max(1, Number(page ?? "1"));
+
+  return (
+    <div className="container mx-auto space-y-6 p-2">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-3xl font-bold">Practitioner Management</h1>
+
+          <p className="text-muted-foreground">
+            Create, edit and manage clinic practitioner.
+          </p>
+        </div>
+      </div>
+
+      <Suspense fallback={"Loading practitioners..."}>
+        <PractitionerTable currentPage={currentPage} search={search ?? ""} />
+      </Suspense>
+    </div>
+  );
 }

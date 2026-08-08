@@ -1,14 +1,11 @@
 "use client";
-
-import { useState, } from "react";
+import { useState } from "react";
 import { Plus } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-
-
 import {
   Dialog,
   DialogContent,
@@ -19,6 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { createClient } from "@/utils/supabase/client";
+import { useRouter } from "next/navigation";
 
 const schema = z.object({
   serviceName: z
@@ -28,7 +26,11 @@ const schema = z.object({
   serviceCode: z.string().min(2, "Service code is required.").trim(),
 
   description: z.string().min(1, "Description is required").trim(),
-  duration: z.number().min(1, "Duration must be at least 1 minute.").int().positive(),
+  duration: z
+    .number()
+    .min(1, "Duration must be at least 1 minute.")
+    .int()
+    .positive(),
   bufferBeforeMinute: z.number().min(0).int().positive(),
   bufferAfterMinute: z.number().min(0).int().positive(),
   price: z.number().min(0),
@@ -37,6 +39,7 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export default function NewServiceButton() {
+  const router = useRouter();
   const [open, setOpen] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(false);
 
@@ -54,51 +57,48 @@ export default function NewServiceButton() {
   });
 
   async function onSubmit(values: FormValues) {
-  setLoading(true);
+    setLoading(true);
 
-  const supabase = createClient();
+    const supabase = createClient();
 
-  try {
-    const serviceData = {
-      service_name: values.serviceName,
-      service_code: values.serviceCode,
-      description: values.description,
-      duration: values.duration,
-      buffer_before_minute: values.bufferBeforeMinute,
-      buffer_after_minute: values.bufferAfterMinute,
-      price: values.price,
-    };
+    try {
+      const serviceData = {
+        service_name: values.serviceName,
+        service_code: values.serviceCode,
+        description: values.description,
+        duration: values.duration,
+        buffer_before_minute: values.bufferBeforeMinute,
+        buffer_after_minute: values.bufferAfterMinute,
+        price: values.price,
+      };
+      const { error } = await supabase.from("service").insert(serviceData);
 
-    toast.info("Creating service...");
+      if (error) {
+        console.error("Create service error:", error);
+        if(error.code === "23505")
 
-    const { error } = await supabase
-      .from("service")
-      .insert(serviceData);
+        toast.error("Duplicated Service Name or Service Code");
+        else{
+          toast.error("Failed to created new service.")
+        }
+        return;
+      }
 
-    if (error) {
-      console.error("Create service error:", error);
-      toast.error(error.message);
-      return;
+      toast.success("Service created successfully.");
+
+      form.reset();
+      setOpen(false);
+    } catch (error) {
+      console.error("Unexpected error:", error);
+
+      toast.error(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+      router.refresh()
+    } finally {
+      setLoading(false);
     }
-
-    toast.success("Service created successfully.");
-
-    form.reset();
-    setOpen(false);
-
-  } catch (error) {
-    console.error("Unexpected error:", error);
-
-    toast.error(
-      error instanceof Error
-        ? error.message
-        : "Something went wrong."
-    );
-
-  } finally {
-    setLoading(false);
   }
-}
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -260,7 +260,9 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-duration"
-                      onChange={(e) => field.onChange(Number.parseInt(e.target.value))}
+                      onChange={(e) =>
+                        field.onChange(Number.parseInt(e.target.value))
+                      }
                       type="number"
                       step="1"
                       min="0"
@@ -302,7 +304,9 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-price"
-                      onChange={(e) => field.onChange(Number.parseFloat(e.target.value))}
+                      onChange={(e) =>
+                        field.onChange(Number.parseFloat(e.target.value))
+                      }
                       type="number"
                       step="0.01"
                       min="0"
@@ -344,7 +348,9 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-buffer-before"
-                      onChange={(e) => field.onChange(Number.parseInt(e.target.value))}
+                      onChange={(e) =>
+                        field.onChange(Number.parseInt(e.target.value))
+                      }
                       type="number"
                       step="1"
                       min="0"
@@ -385,7 +391,9 @@ export default function NewServiceButton() {
                     <input
                       {...field}
                       id="service-form-buffer-after"
-                      onChange={(e) => field.onChange(Number.parseInt(e.target.value))}
+                      onChange={(e) =>
+                        field.onChange(Number.parseInt(e.target.value))
+                      }
                       type="number"
                       step="1"
                       min="0"
