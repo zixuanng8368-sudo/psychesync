@@ -31,6 +31,7 @@ const schema = z.object({
     .min(1, "Duration must be at least 1 minute.")
     .int()
     .positive(),
+  isActive: z.boolean(),
   bufferBeforeMinute: z.number().min(0).int().positive(),
   bufferAfterMinute: z.number().min(0).int().positive(),
   price: z.number().min(0),
@@ -50,6 +51,7 @@ export default function NewServiceButton() {
       serviceCode: "",
       description: "",
       duration: 60,
+      isActive: true,
       bufferBeforeMinute: 10,
       bufferAfterMinute: 10,
       price: 100,
@@ -67,6 +69,7 @@ export default function NewServiceButton() {
         service_code: values.serviceCode,
         description: values.description,
         duration: values.duration,
+        is_active: values.isActive,
         buffer_before_minute: values.bufferBeforeMinute,
         buffer_after_minute: values.bufferAfterMinute,
         price: values.price,

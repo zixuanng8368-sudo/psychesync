@@ -48,6 +48,11 @@ const data = {
       icon: Bot,
     },
     {
+      title: "Manage New Service",
+      url: "/admin/new-service",
+      icon: Bot,
+    },
+    {
       title: "Settings",
       url: "#",
       icon: Settings2,

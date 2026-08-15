@@ -37,8 +37,8 @@ export default function ServiceError({
           </Button>
 
           <Button asChild variant="outline">
-            <Link href="/admin/service">
-              Back to Service Page
+            <Link href="/admin/dashboard">
+              Back to Dashboard Page
             </Link>
           </Button>
         </div>

@@ -126,12 +126,7 @@ export default async function PractitionerTable({
                 and appointments.
               </p>
             </div>
-
             <NewPractitionerButton />
-          </div>
-
-          <div className="flex items-center justify-center border-t p-4">
-            <span className="text-sm text-muted-foreground">Page 1 of 1</span>
           </div>
         </div>
       </div>
@@ -155,10 +150,6 @@ export default async function PractitionerTable({
               No practitioners match{" "}
               <span className="font-medium text-primary">{trimmedSearch}</span>.
             </p>
-          </div>
-
-          <div className="flex items-center justify-center border-t p-4">
-            <span className="text-sm text-muted-foreground">Page 1 of 1</span>
           </div>
         </div>
       </div>
