@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/table";
 
 import { requireRole } from "@/lib/auth";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import SearchPractitioner from "./search-practitioner";
 import NewPractitionerButton from "./new-practitioner";
 import DeletePractitionerDialog from "./delete-practitioner";

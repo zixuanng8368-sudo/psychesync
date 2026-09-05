@@ -23,6 +23,9 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { createClient } from "@/lib/supabase/client";
+import { redirect } from "next/navigation";
+import { toast } from "sonner";
 
 export function NavUser({
   user,
@@ -75,8 +78,8 @@ export function NavUser({
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem>
-              <Button variant="destructive" className="w-full">
+            <DropdownMenuItem asChild>
+              <Button variant="destructive" className="w-full" onClick={handleSignOut}>
                 <LogOut />
                 Log out
               </Button>
@@ -86,4 +89,15 @@ export function NavUser({
       </SidebarMenuItem>
     </SidebarMenu>
   );
+}
+
+async function handleSignOut() {
+  const supabase = await createClient()
+  const { error } = await supabase.auth.signOut()
+  if(error) {
+    toast.error("Failed to sign out the account.")
+  }
+  else {
+    redirect("/", "push");
+  }
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { createAdminClient } from "@/utils/supabase/admin";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { requireRole } from "@/lib/auth";
 
 interface CreatePractitionerInput {

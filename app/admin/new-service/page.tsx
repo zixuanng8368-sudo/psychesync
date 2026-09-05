@@ -1,5 +1,5 @@
 import { requireRole } from "@/lib/auth";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import ServiceList from "./_components/service-list";
 import { Suspense } from "react";
 import Pagination from "./_components/pagination";

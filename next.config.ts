@@ -5,7 +5,15 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   experimental: {
     authInterrupts: true,
-  }
+  },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "xfvbwyrztkreeigvgkik.supabase.co",
+      },
+    ],
+  },
 };
 
 export default nextConfig;

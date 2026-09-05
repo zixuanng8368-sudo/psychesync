@@ -1,5 +1,5 @@
 import { requireRole } from "@/lib/auth";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import DashboardCharts from "./_components/dashboard-charts";
 
 export default async function AdminDashboardPage() {

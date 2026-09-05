@@ -47,7 +47,7 @@ const data = {
     },
     {
       title: "Settings",
-      url: "#",
+      url: "/portal/settings",
       icon: Settings2,
     },
   ],

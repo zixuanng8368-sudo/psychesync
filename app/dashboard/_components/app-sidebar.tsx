@@ -43,7 +43,7 @@ const data = {
     },
     {
       title: "Resource Library",
-      url: "#",
+      url: "/dashboard/resources",
       icon: BookOpen,
     },
     {

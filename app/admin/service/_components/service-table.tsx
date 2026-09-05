@@ -8,7 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import SearchService from "./search-service";
 import NewServiceButton from "./new-service";
 import { requireRole } from "@/lib/auth";

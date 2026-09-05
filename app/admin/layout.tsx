@@ -18,7 +18,7 @@ export default async function AdminLayout({
             <SidebarTrigger className="-ml-1" />
           </div>
         </header>
-        <main className="flex flex-1 flex-col gap-4 p-4 pt-0 overflow-y-scroll">
+        <main className="flex flex-1 flex-col gap-4 p-4 pt-0">
           {children}
         </main>
       </SidebarInset>

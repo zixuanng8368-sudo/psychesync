@@ -1,4 +1,4 @@
-import { createClient } from "@/utils/supabase/server";
+import { createClient } from "@/lib/supabase/server";
 import Link from "next/link";
 import SignOutButton from "../components/signout-button";
 import FeedbackForm from "@/components/feedback-form";
@@ -27,14 +27,14 @@ async function LoginStatus() {
             <h2>Return from supabase.auth.getUser()</h2>
             <pre>{JSON.stringify(user, null, 2)}</pre>
           </div>
-          <div>
+          {/* <div>
             <h2>Return from supabase.auth.getSession()</h2>
             <pre>{JSON.stringify(session, null, 2)}</pre>
           </div>
           <div>
             <h2>Return from supabase.auth.getClaims()</h2>
             <pre>{JSON.stringify(claims, null, 2)}</pre>
-          </div>
+          </div> */}
           <SignOutButton />
         </>
       ) : (
@@ -70,6 +70,7 @@ const supabase = await createClient();
             </div>
           </div>)
 }
+
 export default function Home() {
   const items = {
     navigationLinks: [
@@ -109,12 +110,12 @@ export default function Home() {
         <Suspense fallback={<>Loading User Information</>}>
           <LoginStatus />
         </Suspense>
-        <Suspense fallback={<>Loading Feedback Form</>}>
+        {/* <Suspense fallback={<>Loading Feedback Form</>}>
           <FeedbackForm />
         </Suspense>
         <Suspense fallback={<>Loading Feedback Post</>}>
           <FeedbackPost/>
-        </Suspense>
+        </Suspense> */}
       </main>
     </div>
   );
