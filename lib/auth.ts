@@ -1,77 +1,75 @@
+import "server-only";
 import { cache } from "react";
-import { forbidden, unauthorized } from "next/navigation";
 
+import { forbidden, redirect, unauthorized } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 
 export type UserRole = "CLIENT" | "PRACTITIONER" | "ADMIN";
 
-const getCurrentUser = cache(async () => {
-  const supabase = await createClient();
 
+const getCurrentUser = cache(async () => {
+  const supabase = await createClient()
   const {
     data: { user },
-  } = await supabase.auth.getUser();
+  } = await supabase.auth.getUser()
 
   if (!user) {
     unauthorized();
   }
 
-  const { data: profile, error } = await supabase
-    .from("users")
-    .select("role")
-    .eq("id", user.id)
-    .single();
+  const [
+    { data: profile, error: profileError },
+    { data: aal, error: aalError },
+    { data: factors, error: factorsError },
+  ] = await Promise.all([
+    supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .single(),
+    supabase.auth.mfa.getAuthenticatorAssuranceLevel(),
+    supabase.auth.mfa.listFactors(),
+  ]);
 
-  if (error || !profile) {
+  if (profileError || !profile) {
     unauthorized();
   }
+
+  if (aalError || !aal) {
+    unauthorized();
+  }
+
+  if (factorsError || !factors) {
+    unauthorized();
+  }
+
+  const hasVerifiedTotp = factors.totp.some(
+    (factor) => factor.status === "verified",
+  );
 
   return {
     user,
     role: profile.role as UserRole,
+    userProfileId: profile.id,
+    currentAAL: aal.currentLevel,
+    hasVerifiedTotp,
   };
 });
 
-export async function requireRole(allowedRoles: UserRole[]) {
+export const requireRole = cache(async (allowedRoles: UserRole[]) => {
   const currentUser = await getCurrentUser();
 
+  // If MFA is enabled, the user must complete MFA
+  // before accessing any protected part of the system.
+  if (currentUser.hasVerifiedTotp && currentUser.currentAAL !== "aal2") {
+    redirect("/auth/mfa");
+  }
+
+  // Check role after authentication and MFA requirements.
   if (!allowedRoles.includes(currentUser.role)) {
     forbidden();
   }
 
   return currentUser;
-}
+});
 
-// import { forbidden, unauthorized } from "next/navigation";
-// import { createClient } from "@/lib/supabase/server";
-
-// export async function requireRole(allowedRoles: string[]) {
-//   const supabase = await createClient();
-
-//   const {
-//     data: { user },
-//   } = await supabase.auth.getUser();
-
-//   if (!user) {
-//     unauthorized();
-//   }
-
-//   const { data: profile, error } = await supabase
-//     .from("users")
-//     .select("role")
-//     .eq("id", user.id)
-//     .single();
-
-//   if (error || !profile) {
-//     unauthorized();
-//   }
-
-//   if (!allowedRoles.includes(profile.role)) {
-//     forbidden();
-//   }
-
-//   return {
-//     user,
-//     role: profile.role,
-//   };
-// }

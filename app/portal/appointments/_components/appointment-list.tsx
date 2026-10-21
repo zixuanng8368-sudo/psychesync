@@ -19,7 +19,7 @@ async function getUserAppointments(
       google_meet_url,
       appointment_status,
       billing_status,
-      client:users!appointment_client_id_fkey (
+      client:user_profile!appointment_client_id_fkey (
         id,
         first_name,
         middle_name,
@@ -27,7 +27,7 @@ async function getUserAppointments(
         image,
         email
       ),
-      practitioner:users!appointment_practitioner_id_fkey (
+      practitioner:user_profile!appointment_practitioner_id_fkey (
         id,
         first_name,
         middle_name,
@@ -64,7 +64,7 @@ export async function AppointmentList({
   const supabase = await createClient();
 
   const { data: profile } = await supabase
-    .from("users")
+    .from("user_profile")
     .select("id")
     .eq("user_id", userId)
     .single();

@@ -1,11 +1,6 @@
 "use client";
 
-import {
-  BadgeCheck,
-  Bell,
-  CreditCard,
-  LogOut,
-} from "lucide-react";
+import { BadgeCheck, Bell, CreditCard, LogOut } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -23,20 +18,34 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { Button } from "@/components/ui/button";
+import { useRouter } from "next/navigation";
+import { Profile } from "@/data-access/profile";
+import { use } from "react";
+import { formatFullName } from "@/util/formatter";
 import { createClient } from "@/lib/supabase/client";
-import { redirect } from "next/navigation";
 import { toast } from "sonner";
 
-export function NavUser({
-  user,
-}: Readonly<{
-  user: {
-    name: string;
-    email: string;
-    avatar: string;
-  };
-}>) {
+export function NavUser({ user }: Readonly<{ user: Promise<Profile> }>) {
   const { isMobile } = useSidebar();
+  const router = useRouter();
+
+  const userData = use(user);
+  const fullName = formatFullName(
+    userData.first_name,
+    userData.middle_name,
+    userData.last_name,
+  );
+  async function handleLogout() {
+    const supabase = createClient();
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Logout Successfully");
+    router.push("/auth/login");
+  }
 
   return (
     <SidebarMenu>
@@ -48,17 +57,20 @@ export function NavUser({
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <Avatar className="h-8 w-8 rounded-lg">
-                <AvatarImage src={user.avatar} alt={user.name} />
-                <AvatarFallback className="rounded-lg">CN</AvatarFallback>
+                <AvatarImage src={userData.image ?? undefined} alt={fullName} />
+                <AvatarFallback className="rounded-lg">
+                  {userData.first_name[0]}
+                  {userData.last_name[0]}
+                </AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
-                <span className="truncate font-medium">{user.name}</span>
-                <span className="truncate text-xs">{user.email}</span>
+                <span className="truncate font-medium">{fullName}</span>
+                <span className="truncate text-xs">{userData.email}</span>
               </div>
             </SidebarMenuButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent
-            className="w-(--radix-dropdown-menu-trigger-width) min-w-32 rounded-lg"
+            className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
             side={isMobile ? "bottom" : "top"}
             align="end"
             sideOffset={4}
@@ -78,8 +90,12 @@ export function NavUser({
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem asChild>
-              <Button variant="destructive" className="w-full" onClick={handleSignOut}>
+            <DropdownMenuItem>
+              <Button
+                variant="destructive"
+                className="w-full"
+                onClick={handleLogout}
+              >
                 <LogOut />
                 Log out
               </Button>
@@ -89,15 +105,4 @@ export function NavUser({
       </SidebarMenuItem>
     </SidebarMenu>
   );
-}
-
-async function handleSignOut() {
-  const supabase = await createClient()
-  const { error } = await supabase.auth.signOut()
-  if(error) {
-    toast.error("Failed to sign out the account.")
-  }
-  else {
-    redirect("/", "push");
-  }
 }

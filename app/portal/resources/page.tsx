@@ -1,69 +1,98 @@
-import { redirect } from "next/navigation";
+import ClearSearchFilter from "@/components/clear-search-filter";
+import Filter from "@/components/filter";
+import Pagination from "@/components/pagination";
+import ResourceList from "@/components/resources/resource-list";
+import ResourceListSkeleton from "@/components/resources/resource-list-skeleton";
+import SearchBar from "@/components/searchbar";
+import { getPublishedResources } from "@/data-access/resource";
+import { requireRole } from "@/lib/auth";
+import { RESOURCE_TYPE } from "@/type/resource";
+import { Suspense } from "react";
 
-import { createClient } from "@/lib/supabase/server";
-import ResourceList from "@/components/resource-list";
+type ResourcesPageProps = {
+  searchParams: Promise<{
+    search?: string;
+    resource_type?: string;
+    page?: string;
+    pageSize?: string;
+  }>;
+};
 
-export default async function ResourcesPage() {
-  const supabase = await createClient();
+export default async function ResourcesPage({
+  searchParams,
+}: Readonly<ResourcesPageProps>) {
+  return (
+    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6">
+      <div className="mb-6 flex flex-col">
+        <h1 className="text-2xl font-bold tracking-tight">View Resources</h1>
+      </div>
+
+      <div className="mb-6 flex gap-3 w-full justify-start items-center">
+        <SearchBar placeholder="Search resources..." />
+        <Filter
+          name="resource_type"
+          placeholder="Resource Type"
+          options={RESOURCE_TYPE}
+        />
+        <ClearSearchFilter />
+      </div>
+
+      <Suspense fallback={<ResourceListSkeleton />}>
+        <ResourceListContainer searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+type ResourceListContainerProps = {
+  searchParams: ResourcesPageProps["searchParams"];
+};
+
+async function ResourceListContainer({
+  searchParams,
+}: Readonly<ResourceListContainerProps>) {
+  await requireRole(["CLIENT"]);
+  const params = await searchParams;
+
+  const page = Math.max(1, Number(params.page) || 1);
+  const pageSize = Math.max(1, Number(params.pageSize) || 10);
+  const search = params.search ?? "";
+  const resourceType = params.resource_type ?? "";
+  const isFiltered = Boolean(search || resourceType);
 
   const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    redirect("/login");
-  }
-
-  const { data: resources, error } = await supabase
-    .from("resource")
-    .select(
-      `
-        id,
-        practitioner_id,
-        title,
-        description,
-        category,
-        resource_type,
-        status,
-        image_url,
-        file_url,
-        content,
-        created_at,
-        updated_at,
-        author:users (
-          id,
-          first_name,
-          middle_name,
-          last_name
-        )
-      `,
-    ).eq("status", "PUBLISHED")
-    .order("created_at", { ascending: false });
+    data: resources,
+    count,
+    error,
+  } = await getPublishedResources({
+    page,
+    pageSize,
+    search,
+    resourceType,
+  });
 
   if (error) {
     console.error("Failed to fetch resources:", error);
 
     return (
-      <div className="flex min-h-40 items-center justify-center">
+      <div className="flex h-full items-center justify-center">
         <p className="text-sm text-muted-foreground">
-          Failed to load resources.
+          Failed to load resources. Refresh the page to try again.
         </p>
       </div>
     );
   }
 
   return (
-    <main className="px-6 w-full mx-auto min-h-[70vh] flex flex-col">
-      <div className="flex flex-col mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">View Resources</h1>
-      </div>
-
+    <>
       <ResourceList
         resources={resources ?? []}
         isPractitioner={false}
+        isFiltered={isFiltered}
         basePath="/portal/resources"
       />
-    </main>
+
+      <Pagination count={count ?? 0} />
+    </>
   );
 }

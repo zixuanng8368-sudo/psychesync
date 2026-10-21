@@ -1,47 +1,99 @@
-import { redirect } from "next/navigation";
-
-import { createClient } from "@/lib/supabase/server";
-import ResourceList from "@/components/resource-list";
+import Filter from "@/components/filter";
+import SearchBar from "@/components/searchbar";
+import Pagination from "@/components/pagination";
+import ResourceList from "@/components/resources/resource-list";
+import ResourceListSkeleton from "@/components/resources/resource-list-skeleton";
+import { getPractitionerResources } from "@/data-access/resource";
+import { buttonVariants } from "@/components/ui/button";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { buttonVariants } from "@/components/ui/button";
+import { Suspense } from "react";
+import { RESOURCE_STATUS, RESOURCE_TYPE } from "@/type/resource";
+import ClearSearchFilter from "@/components/clear-search-filter";
 
-export default async function ResourcesPage() {
-  const supabase = await createClient();
+type ResourcesPageProps = {
+  searchParams: Promise<{
+    search?: string;
+    resource_type?: string;
+    status?: string;
+    page?: string;
+    pageSize?: string;
+  }>;
+};
+
+export default async function ResourcesPage({
+  searchParams,
+}: Readonly<ResourcesPageProps>) {
+  return (
+    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6">
+      <div className="mb-6 flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Resources</h1>
+        <Link
+          href="/dashboard/resources/new"
+          className={buttonVariants({ variant: "default" })}
+        >
+          Create New Resource
+          <Plus />
+        </Link>
+      </div>
+
+      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center">
+        <SearchBar placeholder="Search resources..." />
+
+        <div className="flex gap-3">
+          <Filter
+            name="resource_type"
+            placeholder="Resource Type"
+            options={RESOURCE_TYPE}
+          />
+
+          <Filter
+            name="status"
+            placeholder="Status"
+            options={RESOURCE_STATUS}
+          />
+          <ClearSearchFilter />
+        </div>
+      </div>
+
+      <Suspense fallback={<ResourceListSkeleton />}>
+        <ResourceContainer searchParams={searchParams} />
+      </Suspense>
+    </main>
+  );
+}
+
+type ResourceContainerProps = {
+  searchParams: ResourcesPageProps["searchParams"];
+};
+
+async function ResourceContainer({
+  searchParams,
+}: Readonly<ResourceContainerProps>) {
+  const params = await searchParams;
+
+  const page = Math.max(1, Number(params.page) || 1);
+  const pageSize = Math.max(1, Number(params.pageSize) || 10);
+
+  const search = params.search ?? "";
+  const resourceType = params.resource_type ?? "";
+  const status = params.status ?? "";
+
+  const isFiltered = Boolean(search || resourceType || status);
 
   const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    redirect("/login");
-  }
-
-  const { data: resources, error } = await supabase
-    .from("resource")
-    .select(
-      `
-        id,
-        practitioner_id,
-        title,
-        description,
-        category,
-        resource_type,
-        status,
-        image_url,
-        file_url,
-        content,
-        created_at,
-        updated_at
-      `,
-    )
-    .eq("practitioner_id", user.id)
-    .order("created_at", { ascending: false });
+    data: resources,
+    count,
+    error,
+  } = await getPractitionerResources({
+    page,
+    pageSize,
+    search,
+    resourceType,
+    status,
+  });
 
   if (error) {
-    console.error("Failed to fetch resources:", error);
-
     return (
       <div className="flex min-h-40 items-center justify-center">
         <p className="text-sm text-muted-foreground">
@@ -52,24 +104,15 @@ export default async function ResourcesPage() {
   }
 
   return (
-    <main className="px-6 w-full mx-auto min-h-[70vh] flex flex-col">
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-2xl font-semibold">Resources</h1>
-        
-        <Link
-          href="resources/new"
-          className={`${buttonVariants({variant: "default"})}`}
-        >
-          Create New Resources
-          <Plus />
-        </Link>
-      </div>
-
+    <>
       <ResourceList
         resources={resources ?? []}
         isPractitioner={true}
+        isFiltered={isFiltered}
         basePath="/dashboard/resources"
       />
-    </main>
+
+      <Pagination count={count ?? 0} />
+    </>
   );
 }

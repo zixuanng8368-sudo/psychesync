@@ -1,10 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
+import { Suspense } from "react";
 import { notFound } from "next/navigation";
-
-import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
 import Link from "next/link";
-import ResourceComments from "@/components/resource-comment";
 import Image from "next/image";
+
+import ResourceComments from "@/components/resources/resource-comment";
+import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
+import { getCurrentResource } from "@/data-access/resource";
+import ResourceDetailSkeleton from "@/components/skeleton/resource";
 
 type ResourcePageProps = {
   params: Promise<{
@@ -15,45 +17,32 @@ type ResourcePageProps = {
 export default async function ResourcePage({
   params,
 }: Readonly<ResourcePageProps>) {
+  return (
+    <main className="mx-auto w-full max-w-5xl p-6">
+      <Suspense fallback={<ResourceDetailSkeleton />}>
+        <ResourceContainer params={params} />
+      </Suspense>
+    </main>
+  );
+}
+
+type ResourceContainerProps = {
+  params: ResourcePageProps["params"];
+};
+
+async function ResourceContainer({
+  params,
+}: Readonly<ResourceContainerProps>) {
   const { id } = await params;
 
-  const supabase = await createClient();
-
-  const { data: resource, error } = await supabase
-    .from("resource")
-    .select(
-      `
-      id,
-      title,
-      description,
-      category,
-      resource_type,
-      status,
-      image_url,
-      file_url,
-      content,
-      created_at,
-      updated_at,
-      practitioner:users (
-        first_name,
-        last_name
-      )
-    `,
-    )
-    .eq("id", id)
-    .eq("status", "PUBLISHED")
-    .single();
+  const { data: resource, error } = await getCurrentResource({ id });
 
   if (error || !resource) {
     notFound();
   }
 
-  const practitioner = Array.isArray(resource.practitioner)
-    ? resource.practitioner[0]
-    : resource.practitioner;
-
   return (
-    <div className="mx-auto max-w-4xl space-y-8 p-6">
+    <div className="space-y-8">
       {/* Cover Image */}
       <div className="relative aspect-video w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
         <Image
@@ -84,20 +73,24 @@ export default async function ResourcePage({
         <div className="border-y py-4 text-sm text-muted-foreground">
           <p>
             By{" "}
-            {practitioner
-              ? `${practitioner.first_name} ${practitioner.last_name}`
+            {resource.author
+              ? `${resource.author.first_name} ${resource.author.last_name}`
               : "Unknown practitioner"}
           </p>
 
           <p>
-            Published on {new Date(resource.created_at).toLocaleDateString()}
+            Published on{" "}
+            {new Date(resource.created_at).toLocaleDateString()}
           </p>
         </div>
       </div>
 
       {/* Content */}
       <div className="prose max-w-none dark:prose-invert">
-        <RichTextEditor initialContent={resource.content} editable={false} />
+        <RichTextEditor
+          initialContent={resource.content}
+          editable={false}
+        />
       </div>
 
       {/* Attachment */}
@@ -105,10 +98,19 @@ export default async function ResourcePage({
         <div className="border-t pt-6">
           <p className="text-sm font-medium">Attachment</p>
 
-          <Link href={resource.file_url}>{resource.file_url}</Link>
+          <Link
+            href={resource.file_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-sm text-primary underline"
+          >
+            View attachment
+          </Link>
         </div>
       )}
+
       <ResourceComments resourceId={resource.id} />
     </div>
   );
 }
+

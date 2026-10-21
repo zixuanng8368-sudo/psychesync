@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
 import Link from "next/link";
 import Image from "next/image";
-import ResourceComments from "@/components/resource-comment";
+import ResourceComments from "@/components/resources/resource-comment";
 
 type ResourcePageProps = {
   params: Promise<{
@@ -33,7 +33,7 @@ export default async function ResourcePage({
       content,
       created_at,
       updated_at,
-      practitioner:users (
+      practitioner:user_profile (
         first_name,
         last_name
       )

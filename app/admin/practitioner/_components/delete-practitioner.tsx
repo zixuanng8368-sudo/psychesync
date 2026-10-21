@@ -16,7 +16,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-import { deletePractitioner } from "../action";
+import { deletePractitioner } from "@/actions/practitioner"
 
 interface DeletePractitionerProps {
   practitionerId: string;

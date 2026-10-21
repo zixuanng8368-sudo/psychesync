@@ -8,8 +8,6 @@ import {
   Settings2,
   SquareTerminal,
 } from "lucide-react";
-
-
 import {
   Sidebar,
   SidebarContent,
@@ -23,22 +21,26 @@ import Link from "next/link";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
 
+import { Profile } from "@/data-access/profile";
+import { Suspense } from "react";
+import { Skeleton } from "@/components/ui/skeleton";
+
 
 const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/my_avatar.png",
-  },
   navMain: [
     {
       title: "Appointment",
-      url: "#",
+      url: "/dashboard/appointment",
       icon: SquareTerminal,
     },
     {
-      title: "Chat",
-      url: "#",
+      title: "Client",
+      url: "/dashboard/client",
+      icon: SquareTerminal,
+    },
+    {
+      title: "Inbox",
+      url: "/dashboard/inbox",
       icon: Bot,
     },
     {
@@ -48,15 +50,21 @@ const data = {
     },
     {
       title: "Settings",
-      url: "#",
+      url: "/dashboard/settings",
       icon: Settings2,
     },
   ],
 };
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({
+  user,
+  ...props
+}: Readonly<
+  { user: Promise<Profile> } & React.ComponentProps<typeof Sidebar>
+>) {
+  
   return (
-    <Sidebar variant="inset" collapsible="icon"{...props}>
+    <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -68,6 +76,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">Pyschesync</span>
                   <span className="truncate text-xs">Enterprise</span>
+                 
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -78,7 +87,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <NavMain items={data.navMain} />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <Suspense
+          fallback={
+            <div className="flex items-center gap-2 p-2">
+              <Skeleton className="h-8 w-8 rounded-2xl bg-primary/20" />
+              <div className="flex flex-1 flex-col gap-1">
+                <Skeleton className="h-4 w-24 bg-primary/20" />
+                <Skeleton className="h-3 w-32 bg-primary/20" />
+              </div>
+            </div>
+          }
+        >
+          <NavUser user={user} />
+        </Suspense>
       </SidebarFooter>
     </Sidebar>
   );

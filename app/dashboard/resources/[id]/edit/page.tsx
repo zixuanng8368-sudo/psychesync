@@ -1,6 +1,7 @@
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import EditResourceForm from "@/components/edit-resource-form";
+import EditResourceForm from "@/components/resources/edit-resource-form";
+import { requireRole } from "@/lib/auth";
 
 type ResourceEditPageProps = {
   params: Promise<{
@@ -11,20 +12,9 @@ type ResourceEditPageProps = {
 export default async function ResourceEditPage({
   params,
 }: Readonly<ResourceEditPageProps>) {
+  const { userProfileId } = await requireRole(["PRACTITIONER"])
   const { id } = await params;
-
   const supabase = await createClient();
-
-  // Get authenticated user
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    redirect("/auth/login");
-  }
-
   // Get the resource
   const { data: resource, error: resourceError } = await supabase
     .from("resource")
@@ -45,7 +35,7 @@ export default async function ResourceEditPage({
       `,
     )
     .eq("id", id)
-    .eq("practitioner_id", user.id)
+    .eq("practitioner_id", userProfileId)
     .single();
 
   if (resourceError || !resource) {

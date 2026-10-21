@@ -1,0 +1,206 @@
+import "server-only";
+import { requireRole } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import {
+  CurrentResourceType,
+  ResourceCardItem,
+  ResourceFormValues,
+} from "@/type/resource";
+
+type GetPractitionerResourcesParams = {
+  page: number;
+  pageSize: number;
+  search?: string;
+  resourceType?: string;
+  status?: string;
+};
+
+export async function getPractitionerResources({
+  page,
+  pageSize,
+  search,
+  resourceType,
+  status,
+}: GetPractitionerResourcesParams): Promise<{
+  data: ResourceCardItem[] | null;
+  count: number | null;
+  error: Error | null;
+}> {
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabase
+    .from("resource")
+    .select(
+      `
+        id,
+        practitioner_id,
+        title,
+        description,
+        category,
+        resource_type,
+        status,
+        image_url,
+        updated_at,
+        author:user_profile!resource_practitioner_id_fkey (
+          id,
+          first_name,
+          middle_name,
+          last_name
+        )
+      `,
+      { count: "exact" },
+    )
+    .eq("practitioner_id", userProfileId);
+
+  if (search) {
+    query = query.ilike("title", `%${search}%`);
+  }
+
+  if (resourceType) {
+    query = query.eq("resource_type", resourceType);
+  }
+
+  if (status) {
+    query = query.eq("status", status);
+  }
+
+  const {
+    data: resources,
+    count,
+    error,
+  } = await query.order("updated_at", { ascending: false }).range(from, to);
+
+  return {
+    data: resources as unknown as ResourceCardItem[],
+    count,
+    error,
+  };
+}
+
+type GetPublishedResourcesParams = {
+  page: number;
+  pageSize: number;
+  search?: string;
+  resourceType?: string;
+};
+
+export async function getPublishedResources({
+  page,
+  pageSize,
+  search,
+  resourceType,
+}: GetPublishedResourcesParams): Promise<{
+  data: ResourceCardItem[] | null;
+  count: number | null;
+  error: Error | null;
+}> {
+  await requireRole(["CLIENT"]);
+  const supabase = await createClient();
+
+  const from = (page - 1) * pageSize;
+  const to = from + pageSize - 1;
+
+  let query = supabase
+    .from("resource")
+    .select(
+      `
+        id,
+        title,
+        description,
+        category,
+        resource_type,
+        status,
+        image_url,
+        updated_at,
+        author:user_profile!resource_practitioner_id_fkey (
+          id,
+          first_name,
+          middle_name,
+          last_name
+        )
+      `,
+      {
+        count: "exact",
+      },
+    )
+    .eq("status", "PUBLISHED")
+    .order("updated_at", {ascending: false});
+
+  if (search) {
+    query = query.ilike("title", `%${search}%`);
+  }
+
+  if (resourceType) {
+    query = query.eq("resource_type", resourceType);
+  }
+
+  const {
+    data: resources,
+    count,
+    error,
+  } = await query.order("updated_at", { ascending: false }).range(from, to);
+
+  return {
+    data: resources as unknown as ResourceCardItem[],
+    count,
+    error,
+  };
+}
+
+export async function getCurrentEditResource({
+  id,
+}: Readonly<{ id: string }>): Promise<{
+  data: ResourceFormValues | null;
+  error: Error | null;
+}> {
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+  const { data: resource, error } = await supabase
+    .from("resource")
+    .select(
+      ` id, practitioner_id, title, description, category, resource_type, status, image_url, file_url, content, created_at, updated_at `,
+    )
+    .eq("id", id)
+    .eq("practitioner_id", userProfileId)
+    .single();
+  return { data: resource as unknown as ResourceFormValues, error };
+}
+
+export async function getCurrentResource({
+  id,
+}: Readonly<{ id: string }>): Promise<{
+  data: CurrentResourceType | null;
+  error: Error | null;
+}> {
+  await requireRole(["CLIENT"]);
+  const supabase = await createClient();
+  const { data: resource, error } = await supabase
+    .from("resource")
+    .select(
+      `id, 
+      title, 
+      description, 
+      category, 
+      resource_type, 
+      image_url, 
+      file_url, 
+      content, 
+      created_at,
+      updated_at, 
+      author:user_profile!resource_practitioner_id_fkey (
+        id,
+        first_name,
+        middle_name,
+        last_name
+        )
+      `,
+    )
+    .eq("id", id)
+    .eq("status", "PUBLISHED")
+    .single();
+  return { data: resource as unknown as CurrentResourceType, error };
+}

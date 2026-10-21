@@ -1,77 +1,77 @@
-import { createClient } from "@/lib/supabase/client";
+import "server-only";
 
-const BUCKET_NAME = "resource-files";
+import { createClient } from "@/lib/supabase/server";
 
-export type ResourceFolder =
-  | "images"
-  | "files"
-  | "content";
+type UploadFileParams = {
+  bucket: string;
+  file: File;
+  folder: string;
+};
 
-export async function uploadResourceFile(
-  file: File,
-  folder: ResourceFolder,
-): Promise<string> {
-  const supabase = createClient();
+type UploadFileResult = {
+  path: string | null;
+  url: string | null;
+  error: Error | null;
+};
 
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
+export async function uploadFile({
+  bucket,
+  file,
+  folder,
+}: UploadFileParams): Promise<UploadFileResult> {
+  const supabase = await createClient();
 
-  if (userError) {
-    throw new Error(userError.message);
-  }
+  const extension = file.name.includes(".")
+    ? `.${file.name.split(".").pop()}`
+    : "";
 
-  if (!user) {
-    throw new Error("User is not authenticated.");
-  }
+  const fileName = `${crypto.randomUUID()}${extension}`;
+  const path = `${folder}/${fileName}`;
 
-  const extension = file.name
-    .split(".")
-    .pop()
-    ?.toLowerCase();
-
-  if (!extension) {
-    throw new Error(
-      "File does not have an extension.",
-    );
-  }
-
-  /*
-   * Generate unique filename.
-   */
-  const fileName = `${crypto.randomUUID()}.${extension}`;
-
-  /*
-   * Storage structure:
-   *
-   * images/{userId}/file.png
-   * files/{userId}/file.pdf
-   * content/{userId}/file.png
-   */
-  const filePath =
-    `${folder}/${user.id}/${fileName}`;
-
-  /*
-   * Upload file.
-   */
   const { error } = await supabase.storage
-    .from(BUCKET_NAME)
-    .upload(filePath, file, {
-      contentType: file.type,
-      upsert: false,
-    });
+    .from(bucket)
+    .upload(path, file);
 
   if (error) {
-    throw new Error(error.message);
+    return {
+      path: null,
+      url: null,
+      error,
+    };
   }
 
-  /*
-   * Get public URL.
-   */
-  const { data } = supabase.storage
-    .from(BUCKET_NAME)
-    .getPublicUrl(filePath);
+  const {
+    data: { publicUrl },
+  } = supabase.storage
+    .from(bucket)
+    .getPublicUrl(path);
 
-  return data.publicUrl;
+  return {
+    path,
+    url: publicUrl,
+    error: null,
+  };
 }
+
+type DeleteFileParams = {
+  bucket: string;
+  path: string;
+};
+
+export async function deleteFile({
+  bucket,
+  path,
+}: DeleteFileParams): Promise<{
+  error: Error | null;
+}> {
+  const supabase = await createClient();
+
+  const { error } = await supabase.storage
+    .from(bucket)
+    .remove([path]);
+
+  return {
+    error,
+  };
+}
+

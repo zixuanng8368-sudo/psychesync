@@ -9,7 +9,6 @@ import {
   SquareTerminal,
 } from "lucide-react";
 
-
 import {
   Sidebar,
   SidebarContent,
@@ -22,14 +21,10 @@ import {
 import Link from "next/link";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
-
+import { Profile } from "@/data-access/profile";
+import { Skeleton } from "@/components/ui/skeleton";
 
 const data = {
-  user: {
-    name: "shadcn",
-    email: "m@example.com",
-    avatar: "/my_avatar.png",
-  },
   navMain: [
     {
       title: "Dashboard",
@@ -47,11 +42,6 @@ const data = {
       icon: Bot,
     },
     {
-      title: "Manage New Service",
-      url: "/admin/new-service",
-      icon: Bot,
-    },
-    {
       title: "Settings",
       url: "#",
       icon: Settings2,
@@ -59,9 +49,14 @@ const data = {
   ],
 };
 
-export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
+export function AppSidebar({
+  user,
+  ...props
+}: Readonly<
+  { user: Promise<Profile> } & React.ComponentProps<typeof Sidebar>
+>) {
   return (
-    <Sidebar variant="inset" collapsible="icon"{...props}>
+    <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -83,7 +78,19 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <NavMain items={data.navMain} />
       </SidebarContent>
       <SidebarFooter>
-        <NavUser user={data.user} />
+        <React.Suspense
+          fallback={
+            <div className="flex items-center gap-2 p-2">
+              <Skeleton className="h-8 w-8 rounded-2xl bg-primary/20" />
+              <div className="flex flex-1 flex-col gap-1">
+                <Skeleton className="h-4 w-24 bg-primary/20" />
+                <Skeleton className="h-3 w-32 bg-primary/20" />
+              </div>
+            </div>
+          }
+        >
+          <NavUser user={user} />
+        </React.Suspense>
       </SidebarFooter>
     </Sidebar>
   );

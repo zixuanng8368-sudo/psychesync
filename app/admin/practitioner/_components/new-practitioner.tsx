@@ -17,7 +17,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useRouter } from "next/navigation";
-import { createPractitioner } from "../action";
+
+import { PasswordSchema } from "@/type/password";
+import { createPractitioner } from "@/actions/practitioner";
 
 
 const schema = z
@@ -38,13 +40,9 @@ const schema = z
       .email("Please enter a valid email address.")
       .trim(),
 
-    password: z
-      .string()
-      .min(6, "Password must be at least 8 characters."),
+    password: PasswordSchema,
 
-    confirmPassword: z
-      .string()
-      .min(6, "Please confirm the password."),
+    confirmPassword: PasswordSchema,
 
     qualification: z.string().trim(),
 
@@ -109,10 +107,9 @@ export default function NewPractitionerButton() {
       form.reset();
       setOpen(false);
 
-      // Refresh the practitioner table so the new practitioner appears.
       router.refresh();
     } catch (error) {
-      console.error("Create practitioner error:", error);
+
 
       toast.error(
         error instanceof Error

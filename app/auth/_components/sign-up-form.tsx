@@ -1,5 +1,6 @@
 "use client";
 import { createClient } from "@/lib/supabase/client";
+import { PasswordSchema } from "@/type/password";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
@@ -15,8 +16,8 @@ const SignUpFormSchema = z
     middleName: z.string().trim(),
     lastName: z.string().min(1, "Last name is required").trim(),
     email: z.email("Enter a valid email address").trim(),
-    password: z.string().min(1, "Password is required").trim(),
-    confirmPassword: z.string().min(1, "Password is required").trim(),
+    password: PasswordSchema,
+    confirmPassword: PasswordSchema,
   })
   .refine((data) => data.password === data.confirmPassword, {
     message: "Password do not match.",
@@ -47,13 +48,40 @@ export default function SignUpForm() {
   });
 
   async function handleSignUp(values: SignUpFormValues) {
-  
-    console.log(values);
-    toast.info(JSON.stringify(values, null, 2));
+    setLoading(true);
+
+    try {
+      const { error } = await supabase.auth.signUp({
+        email: values.email,
+        password: values.password,
+        options: {
+          data: {
+            first_name: values.firstName,
+            middle_name: values.middleName || null,
+            last_name: values.lastName,
+          },
+        },
+      });
+
+      if (error) {
+        console.error(error);
+        toast.error(error.message);
+        return;
+      }
+
+      toast.success("Account created successfully.");
+
+      router.push("/auth/login");
+    } catch (error) {
+      console.error(error);
+      toast.error("Something went wrong.");
+    } finally {
+      setLoading(false);
+    }
   }
 
   return (
-    <section className="flex min-h-screen items-center justify-center bg-muted px-4">
+    <section className="flex items-center justify-center bg-muted px-4">
       <div className="w-full max-w-md rounded-2xl border bg-background p-6 shadow-md">
         {/* Header */}
         <div className="mb-8 text-center">
@@ -71,23 +99,23 @@ export default function SignUpForm() {
           noValidate
         >
           {/* Name */}
-            <Controller
-              name="firstName"
-              control={SignUpForm.control}
-              render={({ field, fieldState }) => (
-                <div className="space-y-2">
-                  <label
-                    htmlFor="sign-up-form-first-name"
-                    className="block text-md font-medium"
-                  >
-                    First Name
-                  </label>
-                  <input
-                    {...field}
-                    id="sign-up-form-first-name"
-                    type="text"
-                    disabled={loading}
-                    className="
+          <Controller
+            name="firstName"
+            control={SignUpForm.control}
+            render={({ field, fieldState }) => (
+              <div className="space-y-2">
+                <label
+                  htmlFor="sign-up-form-first-name"
+                  className="block text-md font-medium"
+                >
+                  First Name
+                </label>
+                <input
+                  {...field}
+                  id="sign-up-form-first-name"
+                  type="text"
+                  disabled={loading}
+                  className="
                         w-full
                         rounded-md
                         border
@@ -100,32 +128,32 @@ export default function SignUpForm() {
                         focus:ring-2
                         focus:ring-primary
                     "
-                  />
-                  {fieldState.error && (
-                    <p className="text-sm text-destructive">
-                      {fieldState.error.message}
-                    </p>
-                  )}
-                </div>
-              )}
-            />
-            <Controller
-              name="middleName"
-              control={SignUpForm.control}
-              render={({ field }) => (
-                <div className="space-y-2">
-                  <label
-                    htmlFor="sign-up-form-first-name"
-                    className="block text-md font-medium"
-                  >
-                    Middle Name
-                  </label>
-                  <input
-                    {...field}
-                    id="sign-up-form-first-name"
-                    type="text"
-                    disabled={loading}
-                    className="
+                />
+                {fieldState.error && (
+                  <p className="text-sm text-destructive">
+                    {fieldState.error.message}
+                  </p>
+                )}
+              </div>
+            )}
+          />
+          <Controller
+            name="middleName"
+            control={SignUpForm.control}
+            render={({ field }) => (
+              <div className="space-y-2">
+                <label
+                  htmlFor="sign-up-form-first-name"
+                  className="block text-md font-medium"
+                >
+                  Middle Name
+                </label>
+                <input
+                  {...field}
+                  id="sign-up-form-first-name"
+                  type="text"
+                  disabled={loading}
+                  className="
                         w-full
                         rounded-md
                         border
@@ -138,27 +166,27 @@ export default function SignUpForm() {
                         focus:ring-2
                         focus:ring-primary
                     "
-                  />
-                </div>
-              )}
-            />
-            <Controller
-              name="lastName"
-              control={SignUpForm.control}
-              render={({ field, fieldState }) => (
-                <div className="space-y-2">
-                  <label
-                    htmlFor="sign-up-form-first-name"
-                    className="block text-md font-medium"
-                  >
-                    Last Name
-                  </label>
-                  <input
-                    {...field}
-                    id="sign-up-form-first-name"
-                    type="text"
-                    disabled={loading}
-                    className="
+                />
+              </div>
+            )}
+          />
+          <Controller
+            name="lastName"
+            control={SignUpForm.control}
+            render={({ field, fieldState }) => (
+              <div className="space-y-2">
+                <label
+                  htmlFor="sign-up-form-first-name"
+                  className="block text-md font-medium"
+                >
+                  Last Name
+                </label>
+                <input
+                  {...field}
+                  id="sign-up-form-first-name"
+                  type="text"
+                  disabled={loading}
+                  className="
                         w-full
                         rounded-md
                         border
@@ -171,15 +199,15 @@ export default function SignUpForm() {
                         focus:ring-2
                         focus:ring-primary
                     "
-                  />
-                  {fieldState.error && (
-                    <p className="text-sm text-destructive">
-                      {fieldState.error.message}
-                    </p>
-                  )}
-                </div>
-              )}
-            />
+                />
+                {fieldState.error && (
+                  <p className="text-sm text-destructive">
+                    {fieldState.error.message}
+                  </p>
+                )}
+              </div>
+            )}
+          />
           {/* Email */}
           <Controller
             name="email"

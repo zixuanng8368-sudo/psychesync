@@ -105,7 +105,7 @@ export default function EditPractitionerDialog({
        * Update personal information in users.
        */
       const { error: userError } = await supabase
-        .from("users")
+        .from("user_profile")
         .update({
           first_name: values.firstName,
           middle_name: values.middleName || null,

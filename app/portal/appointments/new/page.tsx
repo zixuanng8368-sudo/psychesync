@@ -21,7 +21,7 @@ export default async function NewAppointmentPage() {
   const supabase = await createClient();
 
   const { data: clientProfile } = await supabase
-    .from("users")
+    .from("user_profile")
     .select("id")
     .eq("user_id", user.id)
     .single();

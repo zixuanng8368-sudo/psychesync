@@ -6,16 +6,18 @@ import { useState } from "react";
 export default function PasswordInput({
   field,
   disabled,
+  id,
 }: Readonly<{
   field: any;
   disabled: boolean;
-}>) {
+} & React.ComponentProps<'input'>>) {
   const [show, setShow] = useState(false);
 
   return (
     <div className="relative">
       <input
         {...field}
+        id={id}
         type={show ? "text" : "password"}
         disabled={disabled}
         className="

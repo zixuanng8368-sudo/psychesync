@@ -73,7 +73,7 @@ export function EditAppointmentForm({
   useEffect(() => {
     async function fetchPractitioners() {
       const { data, error } = await supabase
-        .from("users")
+        .from("user_profile")
         .select("id, first_name, middle_name, last_name")
         .eq("role", "PRACTITIONER");
 

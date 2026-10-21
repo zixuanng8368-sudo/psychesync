@@ -35,7 +35,7 @@ export default async function PractitionerTable({
 
   // Count matching practitioners so we can calculate pagination.
   let countQuery = supabase
-    .from("users")
+    .from("user_profile")
     .select("*", {
       count: "exact",
       head: true,
@@ -64,7 +64,7 @@ export default async function PractitionerTable({
 
   // Fetch practitioners together with their profile.
   let practitionersQuery = supabase
-    .from("users")
+    .from("user_profile")
     .select(
       `
       id,
