@@ -4,9 +4,10 @@ import * as React from "react";
 import {
   BookOpen,
   Bot,
+  Calendar,
   Command,
   Settings2,
-  SquareTerminal,
+  Users,
 } from "lucide-react";
 import {
   Sidebar,
@@ -25,18 +26,17 @@ import { Profile } from "@/data-access/profile";
 import { Suspense } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 
-
 const data = {
   navMain: [
     {
       title: "Appointment",
       url: "/dashboard/appointment",
-      icon: SquareTerminal,
+      icon: Calendar,
     },
     {
       title: "Client",
       url: "/dashboard/client",
-      icon: SquareTerminal,
+      icon: Users,
     },
     {
       title: "Inbox",
@@ -62,21 +62,19 @@ export function AppSidebar({
 }: Readonly<
   { user: Promise<Profile> } & React.ComponentProps<typeof Sidebar>
 >) {
-  
   return (
     <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="#">
+              <Link href="/dashboard">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <Command className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">Pyschesync</span>
-                  <span className="truncate text-xs">Enterprise</span>
-                 
+                  <span className="truncate font-medium">PsycheSync</span>
+                  <span className="truncate text-xs">Practitioner</span>
                 </div>
               </Link>
             </SidebarMenuButton>

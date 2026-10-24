@@ -11,7 +11,7 @@ import {
   formatPrice,
   formatTime,
 } from "@/util/formatter";
-import { AppointmentItem } from "../page";
+import { AppointmentItem } from "@/type/appointment";
 
 const statusColorMap: Record<string, string> = {
   CONFIRMED: "bg-blue-100 text-blue-700 border-blue-200",

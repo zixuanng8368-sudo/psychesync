@@ -1,12 +1,12 @@
 // utils/formatter.ts
 
 /**
- * Combines first, last, and middle names into a clean single string.
+ * Combines first, middle, and last names into a clean single string.
  */
 export function formatFullName(
-  firstName: string,
-  lastName: string,
+  firstName?: string | null,
   middleName?: string | null,
+  lastName?: string | null,
 ): string {
   const parts = [firstName, middleName, lastName].filter(
     (name): name is string => typeof name === "string" && name.trim().length > 0

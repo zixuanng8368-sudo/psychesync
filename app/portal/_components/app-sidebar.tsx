@@ -7,8 +7,8 @@ import {
   Command,
   Settings2,
   SquareTerminal,
+  User,
 } from "lucide-react";
-
 
 import {
   Sidebar,
@@ -27,8 +27,8 @@ import { Profile } from "@/data-access/profile";
 
 const data = {
   user: {
-    name: "shadcn",
-    email: "m@example.com",
+    name: "Client",
+    email: "client@example.com",
     avatar: "/my_avatar.png",
   },
   navMain: [
@@ -39,7 +39,7 @@ const data = {
     },
     {
       title: "Inbox",
-      url: "/portal/inboxs",
+      url: "/portal/inbox",
       icon: Bot,
     },
     {
@@ -50,7 +50,7 @@ const data = {
     {
       title: "Profile",
       url: "/portal/profile",
-      icon: Settings2,
+      icon: User,
     },
     {
       title: "Settings",
@@ -66,21 +66,19 @@ export function AppSidebar({
 }: Readonly<
   { user: Promise<Profile> } & React.ComponentProps<typeof Sidebar>
 >) {
-  
   return (
     <Sidebar variant="inset" collapsible="icon" {...props}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="#">
+              <Link href="/portal">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <Command className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
-                  <span className="truncate font-medium">Pyschesync</span>
-                  <span className="truncate text-xs">Enterprise</span>
-                 
+                  <span className="truncate font-medium">PsycheSync</span>
+                  <span className="truncate text-xs">Client Portal</span>
                 </div>
               </Link>
             </SidebarMenuButton>

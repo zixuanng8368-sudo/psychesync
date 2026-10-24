@@ -1,20 +1,7 @@
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { AppointmentBookingForm } from "./_components/booking-form";
-
-export type AvailableService = {
-  id: string;
-  service_name: string;
-  duration: number;
-  buffer_before_minute: number;
-  buffer_after_minute: number;
-  price: number;
-  service_modes: {
-    id: string;
-    service_method: "PHYSICAL" | "ONLINE" | "HYBRID";
-    is_active: boolean;
-  }[];
-};
+import { AvailableService } from "@/type/appointment";
 
 export default async function NewAppointmentPage() {
   const { user } = await requireRole(["CLIENT"]);
@@ -46,18 +33,20 @@ export default async function NewAppointmentPage() {
   const services = (servicesData ?? []) as unknown as AvailableService[];
 
   return (
-    <main className="max-w-2xl mx-auto p-6">
+    <main className="px-6 w-full max-w-4xl mx-auto min-h-[90vh] py-6 flex flex-col">
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight">Book an Appointment</h1>
-        <p className="text-sm text-muted-foreground">
-          Select a service, practitioner, mode, and scheduled slot.
+        <p className="text-sm text-muted-foreground mt-1">
+          Select a service, practitioner, and your preferred schedule.
         </p>
       </div>
 
-      <AppointmentBookingForm
-        clientId={clientProfile?.id ?? ""}
-        services={services}
-      />
+      <div className="bg-card border rounded-xl p-6 shadow-sm">
+        <AppointmentBookingForm
+          clientId={clientProfile?.id ?? ""}
+          services={services}
+        />
+      </div>
     </main>
   );
 }

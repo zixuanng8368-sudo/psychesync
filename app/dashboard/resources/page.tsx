@@ -37,24 +37,26 @@ export default async function ResourcesPage({
         </Link>
       </div>
 
-      <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center">
-        <SearchBar placeholder="Search resources..." />
+      <Suspense fallback={null}>
+        <div className="mb-6 flex flex-col gap-3 md:flex-row md:items-center">
+          <SearchBar placeholder="Search resources..." />
 
-        <div className="flex gap-3">
-          <Filter
-            name="resource_type"
-            placeholder="Resource Type"
-            options={RESOURCE_TYPE}
-          />
+          <div className="flex gap-3">
+            <Filter
+              name="resource_type"
+              placeholder="Resource Type"
+              options={RESOURCE_TYPE}
+            />
 
-          <Filter
-            name="status"
-            placeholder="Status"
-            options={RESOURCE_STATUS}
-          />
-          <ClearSearchFilter />
+            <Filter
+              name="status"
+              placeholder="Status"
+              options={RESOURCE_STATUS}
+            />
+            <ClearSearchFilter />
+          </div>
         </div>
-      </div>
+      </Suspense>
 
       <Suspense fallback={<ResourceListSkeleton />}>
         <ResourceContainer searchParams={searchParams} />

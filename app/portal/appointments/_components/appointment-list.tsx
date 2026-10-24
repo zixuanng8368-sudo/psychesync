@@ -1,7 +1,7 @@
 import { createClient } from "@/lib/supabase/server";
 import { AppointmentCard } from "./appointment-card";
 import { EmptyAppointmentState } from "./empty-appointment-state";
-import { AppointmentItem } from "../page";
+import { AppointmentItem } from "@/type/appointment";
 
 async function getUserAppointments(
   clientId: string,

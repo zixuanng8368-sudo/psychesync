@@ -2,7 +2,7 @@ import Link from "next/link";
 
 export function EmptyAppointmentState() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-border p-12 text-center bg-muted/20 my-auto">
+    <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-border p-12 text-center bg-muted/20 my-auto h-screen">
       <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary mb-4">
         <svg
           className="h-7 w-7"
@@ -24,7 +24,7 @@ export function EmptyAppointmentState() {
         to book your next session.
       </p>
       <Link
-        href="portal/appointments/new"
+        href="appointments/new"
         className="rounded-lg bg-primary px-4 py-2.5 text-xs font-semibold text-primary-foreground shadow hover:opacity-90 transition"
       >
         Browse Services & Book

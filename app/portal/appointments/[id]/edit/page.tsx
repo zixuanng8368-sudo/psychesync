@@ -2,21 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import { EditAppointmentForm } from "./_components/edit-form";
-
-
-export type AvailableService = {
-  id: string;
-  service_name: string;
-  duration: number;
-  buffer_before_minute: number;
-  buffer_after_minute: number;
-  price: number;
-  service_modes: {
-    id: string;
-    service_method: "PHYSICAL" | "ONLINE" | "HYBRID";
-    is_active: boolean;
-  }[];
-};
+import { AvailableService } from "@/type/appointment";
 
 export default async function EditAppointmentPage({
   params,

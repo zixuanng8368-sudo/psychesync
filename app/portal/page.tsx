@@ -1,52 +1,71 @@
 import { requireRole } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-
-async function getAuthData() {
-  await requireRole(["CLIENT"]);
-  const supabase = await createClient();
-
-  // ----------------------------------------
-  // User
-  // ----------------------------------------
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  // ----------------------------------------
-  // MFA / AAL
-  // ----------------------------------------
-  const { data: aal, error: aalError } =
-    await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-
-  // ----------------------------------------
-  // MFA factors
-  // ----------------------------------------
-  const { data: factors, error: factorError } =
-    await supabase.auth.mfa.listFactors();
-
-  return {
-    user,
-    userError,
-
-    aal,
-    aalError,
-
-    factors,
-    factorError,
-  };
-}
+import Link from "next/link";
+import { BookOpen, Calendar, Settings2, User } from "lucide-react";
 
 export default async function PortalPage() {
-  const supabase = await createClient()
-  const data = await supabase.auth.getClaims()
-  return (
-    <main className="p-8">
-      <h1 className="mb-6 text-2xl font-bold">Portal Page</h1>
+  const { user } = await requireRole(["CLIENT"]);
 
-      <pre className="overflow-auto rounded-lg border bg-muted p-4 text-sm">
-        {JSON.stringify(data, null, 2)}
-      </pre>
+  const quickLinks = [
+    {
+      title: "Appointments",
+      description: "View upcoming sessions or book a new counselling appointment.",
+      href: "/portal/appointments",
+      icon: Calendar,
+    },
+    {
+      title: "Resource Library",
+      description: "Explore psychoeducational articles, self-help guides, and worksheets.",
+      href: "/portal/resources",
+      icon: BookOpen,
+    },
+    {
+      title: "Your Profile",
+      description: "Update your personal details and contact information.",
+      href: "/portal/profile",
+      icon: User,
+    },
+    {
+      title: "Security & Settings",
+      description: "Manage your password and configure two-factor authentication (2FA).",
+      href: "/portal/settings",
+      icon: Settings2,
+    },
+  ];
+
+  return (
+    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6 py-4">
+      <div className="mb-8 flex flex-col">
+        <h1 className="text-3xl font-bold tracking-tight">Client Portal</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Welcome to PsycheSync, {user.email}. Access your mental health resources and appointments below.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+        {quickLinks.map((link) => {
+          const Icon = link.icon;
+          return (
+            <Link
+              key={link.title}
+              href={link.href}
+              className="flex flex-col justify-between rounded-xl border bg-card p-6 shadow-sm transition-all hover:border-primary/50 hover:shadow-md"
+            >
+              <div>
+                <div className="mb-4 inline-flex rounded-lg bg-primary/10 p-3 text-primary">
+                  <Icon className="h-6 w-6" />
+                </div>
+                <h2 className="text-lg font-semibold">{link.title}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {link.description}
+                </p>
+              </div>
+              <div className="mt-4 text-xs font-medium text-primary">
+                View &rarr;
+              </div>
+            </Link>
+          );
+        })}
+      </div>
     </main>
   );
 }

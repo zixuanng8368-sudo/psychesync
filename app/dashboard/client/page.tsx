@@ -4,22 +4,35 @@ import { Skeleton } from "@/components/ui/skeleton";
 import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
+import { requireRole } from "@/lib/auth";
+import { MessageButton } from "@/components/inbox/message-button";
 
-export default function ClientPage() {
+export default async function ClientPage() {
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6">
+    <main className="mx-auto flex min-h-[70vh] w-full max-w-7xl flex-col px-6 py-4">
       <div className="mb-6 flex flex-col">
-        <h1 className="text-2xl font-bold tracking-tight">Clients</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          Assigned Clients
+        </h1>
+        <p className="text-sm text-muted-foreground">
+          Manage your client roster and initiate direct clinical messaging.
+        </p>
       </div>
 
       <Suspense fallback={<ClientListSkeleton />}>
-        <ClientContainer />
+        <ClientContainer practitionerProfileId={userProfileId} />
       </Suspense>
     </main>
   );
 }
 
-async function ClientContainer() {
+async function ClientContainer({
+  practitionerProfileId,
+}: {
+  practitionerProfileId: string;
+}) {
   const { data, error } = await getClients();
 
   if (error) {
@@ -30,7 +43,12 @@ async function ClientContainer() {
     );
   }
 
-  return <ClientList clients={data ?? []} />;
+  return (
+    <ClientList
+      clients={data ?? []}
+      practitionerProfileId={practitionerProfileId}
+    />
+  );
 }
 
 function ClientListSkeleton() {
@@ -42,19 +60,15 @@ function ClientListSkeleton() {
             <th scope="col" className="px-6 py-3.5">
               Client
             </th>
-
             <th scope="col" className="px-6 py-3.5">
               Email
             </th>
-
             <th scope="col" className="px-6 py-3.5">
               Phone
             </th>
-
             <th scope="col" className="px-6 py-3.5">
               Joined
             </th>
-
             <th scope="col" className="px-6 py-3.5 text-right">
               Action
             </th>
@@ -67,23 +81,18 @@ function ClientListSkeleton() {
               <td className="px-6 py-4">
                 <div className="flex items-center gap-3">
                   <Skeleton className="h-8 w-8 shrink-0 rounded-full" />
-
                   <Skeleton className="h-4 w-32" />
                 </div>
               </td>
-
               <td className="px-6 py-4">
                 <Skeleton className="h-4 w-44" />
               </td>
-
               <td className="px-6 py-4">
                 <Skeleton className="h-4 w-28" />
               </td>
-
               <td className="px-6 py-4">
                 <Skeleton className="h-4 w-24" />
               </td>
-
               <td className="px-6 py-4">
                 <div className="flex justify-end">
                   <Skeleton className="h-4 w-10" />
@@ -99,7 +108,11 @@ function ClientListSkeleton() {
 
 function ClientList({
   clients,
-}: Readonly<{ clients: ClientListItem[] }>) {
+  practitionerProfileId,
+}: Readonly<{
+  clients: ClientListItem[];
+  practitionerProfileId: string;
+}>) {
   if (clients.length === 0) {
     return <p className="text-muted-foreground">No clients found.</p>;
   }
@@ -112,19 +125,15 @@ function ClientList({
             <th scope="col" className="px-6 py-3.5">
               Client
             </th>
-
             <th scope="col" className="px-6 py-3.5">
               Email
             </th>
-
             <th scope="col" className="px-6 py-3.5">
               Phone
             </th>
-
             <th scope="col" className="px-6 py-3.5">
               Joined
             </th>
-
             <th scope="col" className="px-6 py-3.5 text-right">
               Action
             </th>
@@ -181,12 +190,23 @@ function ClientList({
                 </td>
 
                 <td className="whitespace-nowrap px-6 py-4 text-right">
-                  <Link
-                    href={`/dashboard/client/${client.id}`}
-                    className="font-medium text-primary underline-offset-4 hover:underline"
-                  >
-                    View
-                  </Link>
+                  <div className="flex items-center justify-end gap-3">
+                    <MessageButton
+                      clientId={client.id}
+                      practitionerId={practitionerProfileId}
+                      navigatePrefix="/dashboard/inbox"
+                      buttonText="Message"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 px-2 text-primary hover:text-primary hover:bg-primary/10"
+                    />
+                    <Link
+                      href={`/dashboard/client/${client.id}`}
+                      className="font-medium text-primary underline-offset-4 hover:underline text-xs"
+                    >
+                      View
+                    </Link>
+                  </div>
                 </td>
               </tr>
             );

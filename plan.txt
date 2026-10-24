@@ -1,0 +1,422 @@
+# PsycheSync — System Architecture & Design Document
+
+> **Project Name:** PsycheSync (Final Year Project)  
+> **Tech Stack:** Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Supabase (PostgreSQL, Realtime, Auth with TOTP MFA, Storage), Tiptap v3 Editor, Shadcn UI / Radix UI, Sonner, Third-Party WebRTC (LiveKit / Daily.co).  
+> **Document Status:** Complete Architecture, Schema Audit & Technical Specifications  
+> **Last Updated:** 2026-10-24  
+
+---
+
+## 1. Executive Summary & Purpose
+
+**PsycheSync** is an enterprise-grade mental healthcare and counselling clinic web platform designed to facilitate interactions between clinic administrators, mental health practitioners (counsellors/psychologists), and clients (patients).
+
+### Core System Goals:
+1. **Clinical Administration:** Manage clinic practitioners, counselling services, pricing, durations, buffer times, and service modes (`PHYSICAL`, `ONLINE`, `BOTH`), and oversee billing, invoices, and clinic reports.
+2. **Clinical Case & Practitioner Hub:** Manage client records, formal counselling cases (`case`), appointment schedules, session availability (`availability`), and author psychoeducational resources (`resource`) with rich-text content.
+3. **Client Self-Service Portal:** Allow clients to browse services, book appointments with real-time slot conflict calculation, pay online or track invoice status, attend in-app voice consultations, read resources, and engage in comments.
+4. **Strictly Isolated Realtime Messaging (Confidentiality):** Enable 1-on-1 messaging between clients and practitioners via Supabase Realtime **only** if an active clinical relationship exists (via `appointment` or `case`). Client-to-client communication is strictly prohibited.
+5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) — **strictly avoiding Google Meet**.
+6. **Billing & Invoicing System:** Complete financial tracking leveraging existing `invoice`, `invoice_item`, and appointment billing statuses (`BILLED`, `UNBILLED`).
+
+---
+
+## 2. Actual Supabase Database Schema (Current State)
+
+The following tables and enums represent the **exact current database schema** in Supabase:
+
+### 2.1. Current Database Tables
+
+| Table | Primary Key | Foreign Keys / Key Columns | Notes |
+| :--- | :--- | :--- | :--- |
+| **`user_profile`** | `id` (UUID) | `user_id` -> `auth.users(id)` ON DELETE CASCADE | Stores role (`CLIENT`, `PRACTITIONER`, `ADMIN`), name, image, phone, email. |
+| **`client_profile`** | `id` (UUID) | `client_id` -> `user_profile(id)` ON DELETE CASCADE | Stores emergency contacts, NRIC/ID, gender, race, religion, marital status. |
+| **`practitioner_profile`**| `id` (UUID) | `practitioner_id` -> `user_profile(id)` ON DELETE CASCADE | Stores qualifications, specialization, license number, bio. |
+| **`service`** | `id` (UUID) | Unique `service_code`, unique `service_name` | Stores duration, buffer_before, buffer_after, price, is_active. |
+| **`service_mode`** | `id` (UUID) | `service_id` -> `service(id)` ON DELETE CASCADE | Stores `service_method` (`PHYSICAL`, `ONLINE`, `BOTH`), is_active. |
+| **`practitioner_service`**| `id` (UUID) | `practitioner_id` -> `user_profile`, `service_id` -> `service` | Junction table assigning practitioners to services. |
+| **`availability`** | `id` (UUID) | `practitioner_id` -> `user_profile(id)` | Stores working days (`day_of_week`), `start_time`, `end_time`. |
+| **`"case"`** | `id` (UUID) | `client_id` -> `user_profile`, `practitioner_id` -> `user_profile` | Manages counselling cases, diagnosis, treatment plans, case status. |
+| **`appointment`** | `id` (UUID) | `client_id`, `practitioner_id`, `service_id`, `service_mode_id`, `case_id` | Stores session date, start/end/occupied times, appointment & billing statuses, `google_meet_url`. |
+| **`appointment_feedback`**| `id` (UUID) | `appointment_id`, `client_id`, `practitioner_id` | Client ratings & session feedback text. |
+| **`invoice`** | `id` (UUID) | Unique `invoice_number` (IDENTITY) | Stores invoice date, subtotal, discount, total amount, status (`DRAFT`, `ISSUED`, `PAID`, `VOID`). |
+| **`invoice_item`** | `id` (UUID) | `invoice_id` -> `invoice(id)`, `appointment_id` -> `appointment(id)` | Line items for appointments/fees, quantity, unit price, line total. |
+| **`payment`** | `id` (UUID) | `invoice_id` -> `invoice(id)` ON DELETE CASCADE | Stores `amount_paid`, `payment_method`, `transaction_reference`, `payment_status`. |
+| **`notification`** | `id` (BIGINT) | `user_id` -> `user_profile(id)` | System alerts, notification type, title, message, is_read, read_at. |
+| **`feedback`** | `id` (UUID) | None | General system-wide user feedback. |
+| **`resource`** | `id` (UUID) | `practitioner_id` -> `user_profile(id)` | Psychoeducational content, category, JSONB Tiptap content, cover image, file URL, status. |
+| **`resource_comment`** | `id` (UUID) | `resource_id` -> `resource`, `user_id` -> `user_profile`, `parent_comment_id` -> self | Nested comments & replies on resources. |
+| **`conversation`** | `id` (UUID) | `client_id` -> `user_profile(id)`, `practitioner_id` -> `user_profile(id)` | 1-on-1 isolated thread, unique `(client_id, practitioner_id)`, status (`ACTIVE`, `ARCHIVED`), `last_message`, `last_message_at`. |
+| **`message`** | `id` (UUID) | `conversation_id` -> `conversation(id)`, `sender_id` -> `user_profile(id)` | Direct messages, `message_text`, `is_read`, `read_at`, `created_at`. |
+
+### 2.2. Current Supabase Enum Types
+
+| Enum Name | Defined Values |
+| :--- | :--- |
+| **`user_role`** | `CLIENT`, `PRACTITIONER`, `ADMIN` |
+| **`service_type`** | `ONLINE`, `PHYSICAL`, `BOTH` |
+| **`gender`** | `MALE`, `FEMALE` |
+| **`case_status`** | `OPEN`, `CLOSED` |
+| **`appointment_status`** | `CONFIRMED`, `CANCEL`, `NO_SHOW`, `COMPLETED`, `REJECTED` |
+| **`billing_status`** | `BILLED`, `UNBILLED` |
+| **`day_of_week`** | `SUNDAY`, `MONDAY`, `TUESDAY`, `WEDNESDAY`, `THURSDAY`, `FRIDAY`, `SATURDAY` |
+| **`resource_type`** | `ARTICLE`, `WORKSHEET`, `GUIDE`, `VIDEO`, `LINK` |
+| **`resource_status`** | `PUBLISHED`, `ARCHIVED`, `DRAFT` |
+| **`invoice_status`** | `DRAFT`, `ISSUED`, `PAID`, `VOID` |
+| **`payment_status`** | `PENDING`, `COMPLETED`, `FAILED`, `REFUNDED` |
+| **`payment_method`** | `CASH`, `ONLINE_BANKING`, `CARD`, `E_WALLET` |
+
+---
+
+## 3. Critical Schema Audit & Discrepancy Report
+
+> [!CAUTION]
+> Below are critical schema bugs, type mismatches, and structural gaps identified in the current database tables. As requested, these are highlighted for review before altering the database:
+
+### 1. `client_profile."dateOfBirth"` Data Type Bug
+- **Issue:** Column is defined as `"dateOfBirth" time without time zone null`.
+- **Severity:** **HIGH (Data Corruption Bug)**.
+- **Problem:** Date of Birth cannot be stored as a `TIME` (`HH:MM:SS`). Attempting to save `'1998-05-14'` will fail with a Postgres type error. Furthermore, it is the only column using camelCase in quotes (`"dateOfBirth"`), whereas all other columns follow Postgres snake_case convention (`date_of_birth`).
+- **Correction Required:** Change type to `date null` and rename to `date_of_birth`.
+
+### 2. `"case".closed_date` Not-Null Constraint on Open Cases
+- **Issue:** `closed_date date not null`.
+- **Severity:** **HIGH (Business Logic Blocker)**.
+- **Problem:** When a practitioner opens a new case (`case_status = 'OPEN'`), the case is ongoing. Setting `closed_date` to `NOT NULL` forces fake/dummy future dates to be entered upon creation.
+- **Correction Required:** Change column to `closed_date date null`.
+
+### 3. Missing Client Linkage on `invoice` Table
+- **Issue:** `invoice` table has `id`, `invoice_number`, `invoice_date`, `subtotal`, `discount_amount`, `total_amount`, and `invoice_status`, but **no `client_id`**.
+- **Severity:** **MEDIUM (Performance & Relational Gap)**.
+- **Problem:** To find all invoices belonging to a client, the query must join `invoice -> invoice_item -> appointment -> client_id`. If an invoice has miscellaneous items not tied to an appointment, it becomes an orphan with no owner.
+- **Correction Required:** Add `client_id uuid not null references user_profile(id)` to the `invoice` table.
+
+### 4. Direct Client Identification on Financial Entities
+- **State in Schema:** `payment` references `invoice(id)` via foreign key, and `invoice_item` optionally references `appointment(id)`.
+- **Architectural Observation:** Neither `invoice` nor `payment` possesses a direct `client_id` column.
+- **Impact:** To fetch all payments or invoices for a given client, queries must traverse `payment -> invoice -> invoice_item -> appointment -> client_id`. If an invoice has miscellaneous non-appointment fees or if line items are unlinked, the owner of the payment cannot be directly determined via a foreign key constraint.
+- **Recommendation:** Adding `client_id uuid null references user_profile(id)` directly to `invoice` significantly simplifies billing history queries and improves reporting performance.
+
+### 5. `appointment_status` Enum Code Mismatch (`NO_SHOW` vs `"NO SHOW"`)
+- **Issue:** Supabase enum defines `NO_SHOW` (with underscore).
+- **Severity:** **MEDIUM (Runtime Query Error)**.
+- **Problem:** In TypeScript file `app/portal/appointments/page.tsx` (line 18), the status is typed as `"NO SHOW"` (with a space). If the frontend sends `"NO SHOW"`, Postgres will throw: `invalid input value for enum appointment_status: "NO SHOW"`.
+- **Correction Required:** Update TypeScript definitions across the codebase to use `NO_SHOW`.
+
+### 6. `notification` Table Missing Default Timestamps
+- **Issue:** `created_at` and `updated_at` are `timestamp with time zone not null` without `default now()`.
+- **Severity:** **LOW (Developer Ergonomics)**.
+- **Problem:** Every insert into `notification` must manually supply timestamps.
+- **Correction Required:** Add `DEFAULT now()` to both columns.
+
+### 7. Missing Tables for Requested Modules
+- **Inbox Module (COMPLETED):** Implemented via `inbox_migration.sql` with `conversation` and `message` tables, auto-sync and notification triggers, clinical confidentiality RLS policies, and Supabase Realtime publication. Full UI stack implemented across portal and dashboard.
+- **Voice Consultation:** `appointment` currently has `google_meet_url text null`. Needs to be transitioned to third-party WebRTC room tokens.
+
+---
+
+## 4. Entity-Relationship Architecture (Updated)
+
+```mermaid
+erDiagram
+    auth_users ||--|| user_profile : "creates via trigger"
+    user_profile ||--o| practitioner_profile : "practitioner details"
+    user_profile ||--o| client_profile : "client details"
+    user_profile ||--o{ "case" : "client / practitioner"
+    user_profile ||--o{ availability : "schedule"
+    user_profile ||--o{ resource : "authors"
+    user_profile ||--o{ resource_comment : "comments"
+    
+    service ||--o{ service_mode : "offers (PHYSICAL, ONLINE, BOTH)"
+    service ||--o{ practitioner_service : "assigned to"
+    user_profile ||--o{ practitioner_service : "practitioner"
+    
+    "case" ||--o{ appointment : "groups"
+    user_profile ||--o{ appointment : "client / practitioner"
+    service ||--|| appointment : "booked service"
+    service_mode ||--|| appointment : "booked mode"
+    
+    appointment ||--o{ invoice_item : "billed in"
+    invoice ||--o{ invoice_item : "contains"
+    appointment ||--o{ appointment_feedback : "rates"
+    
+    user_profile ||--o{ conversation : "participant (Client & Practitioner)"
+    conversation ||--o{ message : "contains"
+    
+    invoice ||--o{ payment : "paid via (using enums)"
+```
+
+---
+
+## 5. Billing and Payment Module Design (ToyyibPay Sandbox Integration)
+
+The clinic's financial model utilizes the existing `service`, `appointment`, `invoice`, `invoice_item`, and `payment` tables, with ToyyibPay Sandbox powering online transactions alongside in-clinic physical payments.
+
+### 5.1. Business Requirements & Architectural Specifications
+
+1. **Multi-Appointment Billing:**
+   - A practitioner or clinic admin can generate a single bill (`invoice`) grouping one or multiple `UNBILLED` appointments belonging to the same client.
+   - Example: If a client has 3 appointments, the practitioner can select appointments 1 and 2 to include in the bill. Once the bill is paid, appointments 1 and 2 transition to `billing_status = 'BILLED'`, while appointment 3 remains strictly `'UNBILLED'`.
+
+2. **Ad-Hoc / Custom Bill Items:**
+   - Practitioners can append custom line items directly to an invoice (e.g. ad-hoc psychoeducational worksheets, extended consultation minutes, or on-the-spot therapy services).
+   - In `invoice_item`:
+     - Appointment line items store `appointment_id` pointing to the respective appointment.
+     - Custom ad-hoc line items store `appointment_id = NULL` with a custom `description`, `quantity`, `unit_price`, and calculated `line_total`.
+
+3. **Invoice-First / Pay-Later Workflow:**
+   - Appointments are created with `billing_status = 'UNBILLED'`.
+   - Practitioner/Admin issues the `invoice` (`invoice_status = 'ISSUED'`).
+   - The client can view the issued invoice in their portal and choose to:
+     - **Pay Online (ToyyibPay):** Creates a ToyyibPay bill and redirects to ToyyibPay's payment page.
+     - **Pay In Clinic (Physical):** Clinic admin/practitioner logs in-person Cash/Card payment.
+
+### 5.2. ToyyibPay Gateway Specifications
+
+- **Environment:** ToyyibPay Sandbox / Dev (`https://dev.toyyibpay.com/index.php/api/`).
+- **Payment Channels:** FPX and Credit/Debit Card only (`billPaymentChannel = '2'`).
+- **Category Code:** To be created manually in the ToyyibPay Sandbox dashboard (User Secret Key & Category Code stored in `.env.local`: `TOYYIBPAY_USER_SECRET_KEY`, `TOYYIBPAY_CATEGORY_CODE`).
+- **Amount Format:** Sent in cents (`amount * 100`, e.g. RM 100.00 $\rightarrow$ `10000`).
+- **MD5 Hash Verification for Callbacks:**
+  $$\text{Hash} = \text{MD5}(\text{userSecretKey} + \text{status} + \text{order\_id} + \text{refno} + \text{"ok"})$$
+- **Localhost Development & Verification Strategy:**
+  - *Server-side Callback (`billCallbackUrl`):* ToyyibPay cannot POST to `localhost` without a public tunnel (such as ngrok or Cloudflare Tunnel).
+  - *Return URL Fallback (`billReturnUrl`):* When the payer is redirected back to `/portal/invoices/[id]/payment-return`, the server automatically verifies the bill status against ToyyibPay's `getBillTransactions` API as a fallback. This allows local development and testing to proceed smoothly even without a webhook tunnel.
+- **Payment Method Mapping & Enum Note:**
+  - Online FPX $\rightarrow$ `ONLINE_BANKING`
+  - Online Card $\rightarrow$ `CARD`
+  - In-Clinic Cash $\rightarrow$ `CASH`
+  - *(Note: `E_WALLET` enum value in Supabase `payment_method` will be deprecated/removed in a later migration).*
+
+### 5.3. State Transition Sequence
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Practitioner as Practitioner / Admin
+    actor Client as Client (Payer)
+    participant App as PsycheSync App
+    participant DB as Supabase DB
+    participant TP as ToyyibPay Sandbox
+
+    Practitioner->>App: Create Invoice (Select Appointments 1 & 2 + Add Custom Items)
+    App->>DB: Insert invoice (status: 'ISSUED') & invoice_items
+    DB-->>App: Invoice Created
+    
+    alt Online Payment via ToyyibPay
+        Client->>App: Click "Pay with ToyyibPay"
+        App->>TP: POST /api/createBill (amount in cents, externalRef = invoice.id)
+        TP-->>App: Returns { BillCode }
+        App->>Client: Redirect to https://dev.toyyibpay.com/{BillCode}
+        Client->>TP: Completes FPX / Card Payment
+        TP->>App: POST Webhook Callback (or GET Return URL verified via getBillTransactions)
+        App->>App: Validate MD5 Hash / Transaction Status = '1'
+        App->>DB: Insert payment (amount, method, refno, status: 'COMPLETED')
+        App->>DB: Update invoice (status = 'PAID')
+        App->>DB: Update linked appointments (billing_status = 'BILLED')
+    else Physical Payment at Clinic
+        Practitioner->>App: Log In-Clinic Payment (Cash / Card Terminal)
+        App->>DB: Insert payment (method: CASH/CARD, status: 'COMPLETED')
+        App->>DB: Update invoice (status = 'PAID')
+        App->>DB: Update linked appointments (billing_status = 'BILLED')
+    end
+```
+
+### 5.4. Actual `payment` Table Schema (Current State):
+```sql
+create table public.payment (
+  id uuid not null default gen_random_uuid (),
+  invoice_id uuid not null,
+  amount_paid numeric not null,
+  payment_method public.payment_method not null,
+  transaction_reference text not null,
+  payment_status public.payment_status not null,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now(),
+  constraint payment_pkey primary key (id),
+  constraint payment_invoice_id_fkey foreign KEY (invoice_id) references invoice (id) on update CASCADE on delete CASCADE
+) TABLESPACE pg_default;
+```
+
+---
+
+## 6. Supabase Realtime Inbox Module (Strict 1-on-1 Isolation) - [COMPLETED]
+
+### 6.1. Medical Confidentiality & Access Rules
+1. **Client Isolation:** Clients **cannot** browse or message other clients.
+2. **Clinical Relationship Precondition:** A client can **only** start or participate in a conversation with a practitioner if they have an appointment or case with that practitioner:
+   $$\text{Allowed}(C, P) \iff \exists A \in \text{appointment} : (A.\text{client\_id} = C \land A.\text{practitioner\_id} = P) \lor \exists K \in \text{"case"} : (K.\text{client\_id} = C \land K.\text{practitioner\_id} = P)$$
+3. **No Unsolicited Messages:** Unrelated clients cannot contact random practitioners without booking a session first.
+4. **Practitioner Moderation:** Practitioners can toggle "Archive" or "Re-open" on consultation threads. When archived, conversation history remains visible to both parties, but new message input is disabled and blocked by database RLS.
+
+### 6.2. Implemented Schema & Triggers (`inbox_migration.sql`):
+```sql
+-- Helper function to resolve user profile id
+create or replace function public.current_profile_id()
+returns uuid language sql stable security definer set search_path = public as $$
+  select id from public.user_profile where user_id = auth.uid() limit 1;
+$$;
+
+-- Conversation table (isolated 1-on-1 thread)
+create table if not exists public.conversation (
+  id uuid not null default gen_random_uuid(),
+  client_id uuid not null references public.user_profile(id) on delete cascade,
+  practitioner_id uuid not null references public.user_profile(id) on delete cascade,
+  status text not null default 'ACTIVE' check (status in ('ACTIVE', 'ARCHIVED')),
+  last_message text null,
+  last_message_at timestamp with time zone not null default now(),
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now(),
+  constraint conversation_pkey primary key (id),
+  constraint conversation_unique_pair unique (client_id, practitioner_id),
+  constraint conversation_distinct_participants check (client_id <> practitioner_id)
+);
+
+-- Message table
+create table if not exists public.message (
+  id uuid not null default gen_random_uuid(),
+  conversation_id uuid not null references public.conversation(id) on delete cascade,
+  sender_id uuid not null references public.user_profile(id) on delete cascade,
+  message_text text not null check (char_length(trim(message_text)) > 0),
+  is_read boolean not null default false,
+  read_at timestamp with time zone null,
+  created_at timestamp with time zone not null default now(),
+  constraint message_pkey primary key (id)
+);
+
+-- Indexes for performance
+create index if not exists idx_conversation_client_id on public.conversation(client_id);
+create index if not exists idx_conversation_practitioner_id on public.conversation(practitioner_id);
+create index if not exists idx_conversation_last_message_at on public.conversation(last_message_at desc);
+create index if not exists idx_message_conversation_created on public.message(conversation_id, created_at asc);
+create index if not exists idx_message_unread_badge on public.message(conversation_id, sender_id, is_read);
+create index if not exists idx_notification_user_unread on public.notification(user_id, is_read, created_at desc);
+
+-- Trigger 1: Auto-sync last_message and last_message_at on conversation
+create trigger trg_sync_conversation_on_message
+after insert on public.message
+for each row execute function public.fn_sync_conversation_on_message();
+
+-- Trigger 2: Auto-dispatch recipient notifications
+create trigger trg_notify_message_recipient
+after insert on public.message
+for each row execute function public.fn_notify_message_recipient();
+```
+
+### 6.3. Row Level Security (RLS) Policies & Realtime:
+- **Conversation Select:** `public.current_profile_id() = client_id or public.current_profile_id() = practitioner_id`
+- **Conversation Insert:** Must be a participant AND must satisfy clinical relationship (`exists appointment or exists "case"`).
+- **Conversation Update:** Participants can update status ('ACTIVE' / 'ARCHIVED') or timestamps.
+- **Message Select:** Conversation participant only.
+- **Message Insert:** `sender_id = public.current_profile_id()` AND conversation status must be `'ACTIVE'`.
+- **Message Update:** Only the recipient can mark incoming messages as `is_read = true` with `read_at`.
+- **Supabase Realtime:** `alter publication supabase_realtime add table public.conversation, public.message, public.notification;` with `REPLICA IDENTITY FULL`.
+
+### 6.4. Codebase Architecture & Implementation:
+1. **Types (`type/inbox.ts`):** `ConversationItem`, `MessageItem`, `UserProfileSummary`, `ConversationStatus`, and Zod validation `sendMessageSchema`.
+2. **Server Data Access (`data-access/inbox.ts`):** Enforces `"server-only"` and role checks:
+   - `getUserConversations()`: Queries all active/archived threads for current user with unread message counts.
+   - `getConversationById(id)`: Validates membership and returns thread metadata.
+   - `getConversationMessages(id)`: Chronological message history with participant profile joins.
+   - `getTotalUnreadCount()`: Unread counter across all conversations.
+   - `checkClinicalRelationship(targetProfileId)`: Verifies appointment/case link.
+3. **Client Mutations (`data-mutate/inbox.ts`):** `"use client"` functions using browser Supabase client (no Next.js server actions):
+   - `getOrCreateConversation({ clientId, practitionerId })`: Safe retrieval or insertion of conversation thread.
+   - `sendMessage({ conversationId, messageText })`: Sends text message and returns inserted item.
+   - `markConversationAsRead(conversationId)`: Marks incoming messages as read with `read_at` timestamp.
+   - `toggleConversationStatus({ conversationId, status })`: Practitioner toggle between `'ACTIVE'` and `'ARCHIVED'`.
+4. **UI Components (`components/inbox/`):**
+   - `inbox-shell.tsx`: Two-column split layout with responsive mobile support and live Supabase Realtime WebSocket subscriptions.
+   - `chat-thread.tsx`: Message stream with date separators, delivery receipts (`✓`/`✓✓`), practitioner archive controls, archive warning banner, and auto-expanding composer.
+   - `conversation-card.tsx`: Thread card with initials avatar, full name, role badge, timestamp, preview, and unread pill.
+   - `message-button.tsx`: Direct action button navigating to `/inbox?id=[conversationId]`.
+   - `empty-state.tsx`: Empathetic UI placeholders.
+5. **Entry Points & Routes:**
+   - Client Portal: `/portal/inbox` (`app/portal/inbox/page.tsx`) & "Message Practitioner" on `AppointmentCard`.
+   - Practitioner Dashboard: `/dashboard/inbox` (`app/dashboard/inbox/page.tsx`) & "Message" on `/dashboard/client`.
+
+---
+
+## 7. In-Appointment Voice Calling (Third-Party WebRTC, No Google Meet)
+
+### 7.1. Transitioning Away from `google_meet_url`
+The existing `appointment` table contains `google_meet_url text null`. To eliminate third-party Google branding, login friction, and privacy leaks:
+- We use in-browser WebRTC via **LiveKit** or **Daily.co**.
+- A deterministic, private call room identifier is created per appointment: `room_id = 'psyche-' || appointment.id`.
+- Clients and practitioners join the consultation directly within PsycheSync at `/portal/appointments/[id]/call` and `/dashboard/appointment/[id]/call`.
+
+### 7.2. Telehealth Token Generation Sequence
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Participant as Client or Practitioner
+    participant Next as Next.js API (/api/appointments/[id]/call-token)
+    participant DB as Supabase DB
+    participant WebRTC as LiveKit / Daily.co Cloud
+
+    Participant->>Next: Request Voice Session Token
+    Next->>DB: Check Appointment status = 'CONFIRMED'
+    Next->>DB: Verify user is client_id or practitioner_id on appointment
+    Next->>Next: Validate current time is within [start_time - 10m, end_time + buffer]
+    Next->>WebRTC: Generate signed JWT token with room = psyche-[appointment.id]
+    WebRTC-->>Next: Returns ephemeral access token
+    Next-->>Participant: Returns token & room configuration
+    Participant->>WebRTC: Connects directly via WebRTC Voice Engine
+```
+
+### 7.3. Voice Consultation Room Features:
+- **Audio-first session UI:** Visual audio waveform / speaking indicator for both practitioner and client.
+- **Hardware controls:** Microphone mute/unmute, output speaker selection, audio input level gauge.
+- **Consultation Timer:** Displays remaining session duration calculated against `appointment.end_time`.
+- **Session End Trigger:** Practitioner can end session, triggering status transition to `'COMPLETED'` and opening the `appointment_feedback` prompt for the client.
+
+---
+
+## 8. Development Roadmap
+
+```mermaid
+flowchart TD
+    S1["1. Schema Corrections (Fix client_profile & case constraints)"] --> S2["2. Realtime Inbox (conversation & message tables + RLS + UI) [COMPLETED]"]
+    S2 --> S3["3. In-App WebRTC Voice Call (LiveKit / Daily.co)"]
+    S3 --> S4["4. Invoicing & Payment Gateway Integration"]
+    S4 --> S5["5. Admin & Practitioner Analytics Dashboards"]
+```
+
+This updated document serves as the single source of truth, aligning strictly with your Supabase schema and highlighting all items requiring database adjustments.
+
+
+---
+
+## 9. UI Layout & Page Design Architecture
+
+### 9.1. Container & Width Design Standards
+
+1. **Main Hub / Dashboard Pages (`w-full` / `max-w-7xl`):**
+   - **`app/portal/inbox/page.tsx` & `app/dashboard/inbox/page.tsx`:** Standard clinical width (`w-full max-w-7xl mx-auto px-6 py-4`), housing the 2-column split responsive consultation inbox with real-time WebSocket messaging and mobile drawer toggle.
+   - **`app/dashboard/appointment/page.tsx`:** Full workspace width (`w-full px-6 py-2`), housing dynamic top analytics (Shadcn Donut Charts) and the full 24-hour interactive scrollable calendar grid.
+   - **`app/dashboard/client/page.tsx`:** Standard clinical width (`w-full max-w-7xl mx-auto px-6 py-4`).
+   - **`app/portal/resources/page.tsx`:** Full container layout (`w-full min-h-[70vh] px-6`).
+
+2. **Inner Clinical Workspace Pages (`w-full`):**
+   - **`app/dashboard/appointment/[id]/page.tsx`:**
+     - **Full Width (`w-full`):** Standardized to take the entire width of the page (matching `/dashboard/appointment`), ensuring side-by-side clinical records, video meeting controls, and status actions have maximum breathing room.
+     - **Mandatory Return Link:** Always features a top return button (`← Back to Appointments Calendar` targeting `/dashboard/appointment`).
+     - **Layout Grid:** 2-column responsive layout (`lg:grid-cols-3`): Left 2-column for Client Profile and Appointment Overview, Right 1-column for Telehealth Launcher & Clinical Session Actions.
+
+3. **Inner Resource & Content Pages (`max-w-4xl` / `max-w-5xl`):**
+   - **`app/portal/resources/[id]/page.tsx` (Client Portal) & `app/dashboard/resources/[id]/page.tsx` (Practitioner Portal):**
+     - Centered reading container (`max-w-4xl` or `max-w-5xl`) optimized for long-form psychoeducational articles and typography.
+     - **Mandatory Return Navigation Button:** Every inner resource page must include an explicit return button at the top (`← Back to Resources` / `← Back to Resource Library`) navigating back to the parent catalog.
+
+### 9.2. Layout Format Reference Table
+
+| Route | View Type | Layout Container Width | Return / Back Button | Key Features |
+| :--- | :--- | :--- | :--- | :--- |
+| **`/portal/inbox`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | 2-column split inbox, active/archived filters, search, real-time message stream, unread badges. |
+| **`/dashboard/inbox`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | 2-column split clinical inbox, practitioner archive controls, real-time WebSocket chat feed. |
+| **`/dashboard/appointment`** | Main Hub | `w-full px-6 py-2` | None (Top-level) | Shadcn Status & Mode Donut Charts, 24-Hour Calendar Grid (1-Day, 3-Day, 1-Week view toggle). |
+| **`/dashboard/appointment/[id]`**| Inner Detail | `w-full px-6 py-2` | **Yes** (`/dashboard/appointment`) | Full width workspace, client profile card, direct chat button, meeting launcher, Mark Completed / No Show / Cancel. |
+| **`/portal/resources`** | Main Catalog | `w-full px-6 min-h-[70vh]` | None (Top-level) | Resource search bar, category & type filters, card grid, pagination. |
+| **`/portal/resources/[id]`** | Inner Detail | `max-w-5xl mx-auto p-6` | **Yes** (`/portal/resources`) | Top return button, cover hero image, rich text article body, attachments, discussion comments. |
+| **`/dashboard/resources`** | Main Library | `w-full px-6 min-h-[70vh]` | None (Top-level) | Practitioner resource manager, draft/published filters, create new button. |
+| **`/dashboard/resources/[id]`**| Inner Detail | `max-w-4xl mx-auto p-6` | **Yes** (`/dashboard/resources`) | Top return button, cover image, article viewer, comments. |

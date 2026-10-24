@@ -2,17 +2,16 @@ import { requireRole } from "@/lib/auth";
 import { Suspense } from "react";
 import PractitionerTable from "./_components/practitioner-table";
 
-
-interface ServicePageProp {
+interface PractitionerPageProps {
   searchParams: Promise<{
     page?: string;
     search?: string;
   }>;
 }
 
-export default async function ServicePage({
+export default async function PractitionerPage({
   searchParams,
-}: Readonly<ServicePageProp>) {
+}: Readonly<PractitionerPageProps>) {
   await requireRole(["ADMIN"]);
   const { page, search } = await searchParams;
   const currentPage = Math.max(1, Number(page ?? "1"));

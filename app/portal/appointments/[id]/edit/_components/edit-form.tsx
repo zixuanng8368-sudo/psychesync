@@ -7,7 +7,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { createClient } from "@/lib/supabase/client";
 import { formatFullName, formatPrice } from "@/util/formatter";
 import { NewAppointmentFormData, newAppointmentSchema } from "../../../new/_components/booking-form";
-import { AvailableService } from "../page";
+import { AvailableService } from "@/type/appointment";
 
 
 interface EditAppointmentFormProps {

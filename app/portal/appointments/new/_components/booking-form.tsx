@@ -6,7 +6,7 @@ import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createClient } from "@/lib/supabase/client";
 import { formatFullName, formatPrice } from "@/util/formatter";
-import { AvailableService } from "../page";
+import { AvailableService } from "@/type/appointment";
 import z from "zod";
 
 

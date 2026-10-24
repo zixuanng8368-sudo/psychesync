@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { ArrowLeft } from "lucide-react";
 
 import ResourceComments from "@/components/resources/resource-comment";
 import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
@@ -42,7 +43,18 @@ async function ResourceContainer({
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
+      {/* Return Button */}
+      <div>
+        <Link
+          href="/portal/resources"
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-medium transition-colors"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Resources
+        </Link>
+      </div>
+
       {/* Cover Image */}
       <div className="relative aspect-video w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
         <Image
@@ -69,48 +81,42 @@ async function ResourceContainer({
           </p>
         </div>
 
-        {/* Practitioner / Date */}
-        <div className="border-y py-4 text-sm text-muted-foreground">
-          <p>
-            By{" "}
-            {resource.author
-              ? `${resource.author.first_name} ${resource.author.last_name}`
-              : "Unknown practitioner"}
-          </p>
-
-          <p>
-            Published on{" "}
-            {new Date(resource.created_at).toLocaleDateString()}
-          </p>
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span>By</span>
+          <span className="font-medium text-foreground">
+            {resource.author.first_name} {resource.author.last_name}
+          </span>
+          <span>•</span>
+          <span>
+            Updated {new Date(resource.updated_at).toLocaleDateString()}
+          </span>
         </div>
       </div>
 
-      {/* Content */}
-      <div className="prose max-w-none dark:prose-invert">
-        <RichTextEditor
-          initialContent={resource.content}
-          editable={false}
-        />
+      {/* Rich Text Content */}
+      <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <RichTextEditor initialContent={resource.content} editable={false} />
       </div>
 
-      {/* Attachment */}
+      {/* Attachment Link */}
       {resource.file_url && (
-        <div className="border-t pt-6">
-          <p className="text-sm font-medium">Attachment</p>
-
-          <Link
+        <div className="rounded-xl border bg-card p-4 shadow-sm">
+          <h2 className="text-base font-semibold">Attached File</h2>
+          <a
             href={resource.file_url}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-sm text-primary underline"
+            className="mt-2 inline-flex items-center text-sm font-medium text-primary hover:underline"
           >
-            View attachment
-          </Link>
+            Download / View Attachment
+          </a>
         </div>
       )}
 
-      <ResourceComments resourceId={resource.id} />
+      {/* Comments */}
+      <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <ResourceComments resourceId={resource.id} />
+      </div>
     </div>
   );
 }
-

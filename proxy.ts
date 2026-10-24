@@ -15,12 +15,6 @@ export const config = {
      * - favicon.ico (favicon file)
      * - Static asset extensions
      */
-    String.raw`/((?!_next/static|_next/image|favicon.ico|.*\.(?:svg|png|jpg|jpeg|gif|webp)$).*)`,
+    '/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)',
   ],
 }
-// export const config = {
-//   matcher: [
-//     // Exclude API routes, static files, image optimizations, and .png files
-//     '/((?!api|_next/static|_next/image|.*\\.png$).*)',
-//   ],
-// }

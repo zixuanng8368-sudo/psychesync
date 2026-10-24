@@ -6,7 +6,7 @@ import Pagination from "./_components/pagination";
 
 const PAGE_SIZE = 10;
 
-interface ServicePageProp {
+interface ServicePageProps {
   searchParams: Promise<{
     page?: string;
     search?: string;
@@ -45,9 +45,9 @@ async function fetchServicePages(search: string) {
   );
 }
 
-export default async function NewServicePage({
+export default async function ServicePage({
   searchParams,
-}: Readonly<ServicePageProp>) {
+}: Readonly<ServicePageProps>) {
   await requireRole(["ADMIN"]);
 
   const { page, search } = await searchParams;

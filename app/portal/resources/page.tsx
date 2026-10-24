@@ -27,15 +27,17 @@ export default async function ResourcesPage({
         <h1 className="text-2xl font-bold tracking-tight">View Resources</h1>
       </div>
 
-      <div className="mb-6 flex gap-3 w-full justify-start items-center">
-        <SearchBar placeholder="Search resources..." />
-        <Filter
-          name="resource_type"
-          placeholder="Resource Type"
-          options={RESOURCE_TYPE}
-        />
-        <ClearSearchFilter />
-      </div>
+      <Suspense fallback={null}>
+        <div className="mb-6 flex gap-3 w-full justify-start items-center">
+          <SearchBar placeholder="Search resources..." />
+          <Filter
+            name="resource_type"
+            placeholder="Resource Type"
+            options={RESOURCE_TYPE}
+          />
+          <ClearSearchFilter />
+        </div>
+      </Suspense>
 
       <Suspense fallback={<ResourceListSkeleton />}>
         <ResourceListContainer searchParams={searchParams} />
