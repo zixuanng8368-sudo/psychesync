@@ -8,8 +8,19 @@ export type AppointmentStatus =
 
 export type ServiceMethod = "PHYSICAL" | "ONLINE" | "HYBRID" | "BOTH";
 
+export type AppointmentFeedback = {
+  id: string;
+  appointment_id: string;
+  client_id: string;
+  practitioner_id: string;
+  rating: number; // 1 to 5
+  feedback_text: string | null;
+  created_at: string;
+};
+
 export type AppointmentItem = {
   id: string;
+  case_id?: string | null;
   appointment_date: string;
   start_time: string;
   end_time: string;
@@ -45,6 +56,7 @@ export type AppointmentItem = {
     id: string;
     service_method: ServiceMethod;
   } | null;
+  feedback?: AppointmentFeedback | null;
 };
 
 export type AvailableService = {

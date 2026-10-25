@@ -4,11 +4,10 @@ import { NextResponse, type NextRequest } from 'next/server'
 const ROLE_HOME_PAGES: Record<string, string> = {
   CLIENT: '/portal',
   PRACTITIONER: '/dashboard',
-  ADMIN: '/admin',
+  ADMIN: '/admin/dashboard',
 }
 
 const protectedPrefixes = ['/portal', '/dashboard', '/admin']
-
 const authPrefixes = ['/auth/login', '/auth/sign-up']
 
 export async function updateSession(request: NextRequest) {
@@ -73,6 +72,20 @@ export async function updateSession(request: NextRequest) {
     path.startsWith('/auth/mfa/')
 
   // --------------------------------------------------
+  // User role resolution
+  // --------------------------------------------------
+
+  const userRole = (
+    user?.user_role ||
+    (user?.app_metadata as Record<string, unknown> | undefined)?.role ||
+    (user?.user_metadata as Record<string, unknown> | undefined)?.role
+  ) as string | undefined
+
+  const normalizedRole = userRole?.toUpperCase()
+  const defaultHome =
+    (normalizedRole && ROLE_HOME_PAGES[normalizedRole]) || '/portal'
+
+  // --------------------------------------------------
   // Redirect helper
   // --------------------------------------------------
 
@@ -80,9 +93,7 @@ export async function updateSession(request: NextRequest) {
     targetPath: string,
     searchParams?: Record<string, string>
   ) => {
-    const url = request.nextUrl.clone()
-
-    url.pathname = targetPath
+    const url = new URL(targetPath, request.url)
 
     if (searchParams) {
       Object.entries(searchParams).forEach(([key, val]) =>
@@ -105,8 +116,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // --------------------------------------------------
-  // 1. Unauthenticated users cannot access protected
-  //    routes
+  // 1. Unauthenticated users cannot access protected routes
   // --------------------------------------------------
 
   if (isProtectedRoute && !user) {
@@ -116,7 +126,7 @@ export async function updateSession(request: NextRequest) {
   }
 
   // --------------------------------------------------
-  // 2. MFA page
+  // 2. MFA page access
   // --------------------------------------------------
 
   if (isMfaRoute) {
@@ -126,20 +136,13 @@ export async function updateSession(request: NextRequest) {
     }
 
     const currentAAL = user.aal
-    const maxAAL = user.max_aal
 
     // Already AAL2 → no reason to stay on MFA page.
     if (currentAAL === 'aal2') {
-      return createRedirect('/portal')
+      return createRedirect(defaultHome)
     }
 
-    // No MFA configured → nothing to verify.
-    if (maxAAL !== 'aal2') {
-      return createRedirect('/portal')
-    }
-
-    // MFA is configured and the current session is AAL1.
-    // Allow the MFA page to render.
+    // Allow user to proceed with MFA verification
     return supabaseResponse
   }
 
@@ -148,59 +151,32 @@ export async function updateSession(request: NextRequest) {
   // --------------------------------------------------
 
   if (isAuthRoute && user) {
-    return createRedirect('/portal')
+    return createRedirect(defaultHome)
   }
 
   // --------------------------------------------------
-  // 4. Get role from JWT custom claim
+  // 4. Role-based access control (only when role claim is present)
+  // Server-side layout guards enforce DB-level role checks
   // --------------------------------------------------
 
-  const userRole = user?.user_role?.toUpperCase()
-
-  const defaultHome =
-    (userRole && ROLE_HOME_PAGES[userRole]) || '/portal'
-
-  // --------------------------------------------------
-  // 5. MFA protection for protected routes
-  // --------------------------------------------------
-
-  if (user && isProtectedRoute) {
-    const currentAAL = user.aal
-    const maxAAL = user.max_aal
-
-    // MFA is configured but the current session is only AAL1.
-    if (
-      maxAAL === 'aal2' &&
-      currentAAL !== 'aal2'
-    ) {
-      return createRedirect('/auth/mfa', {
-        redirectTo: path,
-      })
-    }
-  }
-
-  // --------------------------------------------------
-  // 6. Role-based access control
-  // --------------------------------------------------
-
-  if (user) {
+  if (user && normalizedRole) {
     if (
       path.startsWith('/admin') &&
-      userRole !== 'ADMIN'
+      normalizedRole !== 'ADMIN'
     ) {
       return createRedirect(defaultHome)
     }
 
     if (
       path.startsWith('/dashboard') &&
-      userRole !== 'PRACTITIONER'
+      normalizedRole !== 'PRACTITIONER'
     ) {
       return createRedirect(defaultHome)
     }
 
     if (
       path.startsWith('/portal') &&
-      userRole !== 'CLIENT'
+      normalizedRole !== 'CLIENT'
     ) {
       return createRedirect(defaultHome)
     }

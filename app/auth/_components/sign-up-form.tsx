@@ -20,7 +20,7 @@ const SignUpFormSchema = z
     confirmPassword: PasswordSchema,
   })
   .refine((data) => data.password === data.confirmPassword, {
-    message: "Password do not match.",
+    message: "Passwords do not match.",
     path: ["confirmPassword"],
   });
 
@@ -51,7 +51,7 @@ export default function SignUpForm() {
     setLoading(true);
 
     try {
-      const { error } = await supabase.auth.signUp({
+      const { data, error } = await supabase.auth.signUp({
         email: values.email,
         password: values.password,
         options: {
@@ -69,8 +69,20 @@ export default function SignUpForm() {
         return;
       }
 
-      toast.success("Account created successfully.");
+      if (data.session) {
+        toast.success("Account created successfully!");
+        router.push("/portal");
+        router.refresh();
+        return;
+      }
 
+      if (data.user?.identities && data.user.identities.length === 0) {
+        toast.info("An account with this email already exists. Please log in.");
+        router.push("/auth/login");
+        return;
+      }
+
+      toast.success("Account created! Please check your email to verify your account.");
       router.push("/auth/login");
     } catch (error) {
       console.error(error);
@@ -93,12 +105,12 @@ export default function SignUpForm() {
 
         {/* Form */}
         <form
-          id="login-form"
+          id="sign-up-form"
           onSubmit={SignUpForm.handleSubmit(handleSignUp)}
           className="space-y-5"
           noValidate
         >
-          {/* Name */}
+          {/* First Name */}
           <Controller
             name="firstName"
             control={SignUpForm.control}
@@ -115,19 +127,20 @@ export default function SignUpForm() {
                   id="sign-up-form-first-name"
                   type="text"
                   disabled={loading}
+                  autoComplete="given-name"
                   className="
-                        w-full
-                        rounded-md
-                        border
-                        border-input
-                        bg-background
-                        px-3
-                        py-2
-                        text-sm
-                        outline-none
-                        focus:ring-2
-                        focus:ring-primary
-                    "
+                    w-full
+                    rounded-md
+                    border
+                    border-input
+                    bg-background
+                    px-3
+                    py-2
+                    text-sm
+                    outline-none
+                    focus:ring-2
+                    focus:ring-primary
+                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -137,68 +150,74 @@ export default function SignUpForm() {
               </div>
             )}
           />
+
+          {/* Middle Name */}
           <Controller
             name="middleName"
             control={SignUpForm.control}
             render={({ field }) => (
               <div className="space-y-2">
                 <label
-                  htmlFor="sign-up-form-first-name"
+                  htmlFor="sign-up-form-middle-name"
                   className="block text-md font-medium"
                 >
                   Middle Name
                 </label>
                 <input
                   {...field}
-                  id="sign-up-form-first-name"
+                  id="sign-up-form-middle-name"
                   type="text"
                   disabled={loading}
+                  autoComplete="additional-name"
                   className="
-                        w-full
-                        rounded-md
-                        border
-                        border-input
-                        bg-background
-                        px-3
-                        py-2
-                        text-sm
-                        outline-none
-                        focus:ring-2
-                        focus:ring-primary
-                    "
+                    w-full
+                    rounded-md
+                    border
+                    border-input
+                    bg-background
+                    px-3
+                    py-2
+                    text-sm
+                    outline-none
+                    focus:ring-2
+                    focus:ring-primary
+                  "
                 />
               </div>
             )}
           />
+
+          {/* Last Name */}
           <Controller
             name="lastName"
             control={SignUpForm.control}
             render={({ field, fieldState }) => (
               <div className="space-y-2">
                 <label
-                  htmlFor="sign-up-form-first-name"
+                  htmlFor="sign-up-form-last-name"
                   className="block text-md font-medium"
                 >
                   Last Name
                 </label>
                 <input
                   {...field}
-                  id="sign-up-form-first-name"
+                  id="sign-up-form-last-name"
                   type="text"
                   disabled={loading}
+                  autoComplete="family-name"
                   className="
-                        w-full
-                        rounded-md
-                        border
-                        border-input
-                        bg-background
-                        px-3
-                        py-2
-                        text-sm
-                        outline-none
-                        focus:ring-2
-                        focus:ring-primary
-                    "
+                    w-full
+                    rounded-md
+                    border
+                    border-input
+                    bg-background
+                    px-3
+                    py-2
+                    text-sm
+                    outline-none
+                    focus:ring-2
+                    focus:ring-primary
+                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -208,6 +227,7 @@ export default function SignUpForm() {
               </div>
             )}
           />
+
           {/* Email */}
           <Controller
             name="email"
@@ -240,7 +260,7 @@ export default function SignUpForm() {
                     outline-none
                     focus:ring-2
                     focus:ring-primary
-              "
+                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -266,24 +286,24 @@ export default function SignUpForm() {
                 <div className="relative">
                   <input
                     {...field}
-                    id="login-form-password"
+                    id="sign-up-form-password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Enter your password"
                     disabled={loading}
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     className="
-                        w-full
-                        rounded-md
-                        border
-                        border-input
-                        bg-background
-                        px-3
-                        py-2
-                        text-sm
-                        outline-none
-                        focus:ring-2
-                        focus:ring-primary
-                        "
+                      w-full
+                      rounded-md
+                      border
+                      border-input
+                      bg-background
+                      px-3
+                      py-2
+                      text-sm
+                      outline-none
+                      focus:ring-2
+                      focus:ring-primary
+                    "
                   />
                   <button
                     type="button"
@@ -302,6 +322,7 @@ export default function SignUpForm() {
               </div>
             )}
           />
+
           {/* Confirm Password */}
           <Controller
             name="confirmPassword"
@@ -309,7 +330,7 @@ export default function SignUpForm() {
             render={({ field, fieldState }) => (
               <div className="space-y-2">
                 <label
-                  htmlFor="sign-up-form-password"
+                  htmlFor="sign-up-form-confirm-password"
                   className="block text-md font-medium"
                 >
                   Re-enter your password
@@ -317,24 +338,24 @@ export default function SignUpForm() {
                 <div className="relative">
                   <input
                     {...field}
-                    id="login-form-password"
+                    id="sign-up-form-confirm-password"
                     type={showConfirmPassword ? "text" : "password"}
-                    placeholder="Enter your password"
+                    placeholder="Re-enter your password"
                     disabled={loading}
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     className="
-                        w-full
-                        rounded-md
-                        border
-                        border-input
-                        bg-background
-                        px-3
-                        py-2
-                        text-sm
-                        outline-none
-                        focus:ring-2
-                        focus:ring-primary
-                        "
+                      w-full
+                      rounded-md
+                      border
+                      border-input
+                      bg-background
+                      px-3
+                      py-2
+                      text-sm
+                      outline-none
+                      focus:ring-2
+                      focus:ring-primary
+                    "
                   />
                   <button
                     type="button"
@@ -358,16 +379,16 @@ export default function SignUpForm() {
             type="submit"
             disabled={loading}
             className="
-                w-full
-                rounded-md
-                bg-primary
-                py-2
-                font-medium
-                text-primary-foreground
-                transition
-                hover:opacity-90
-                disabled:opacity-50
-        "
+              w-full
+              rounded-md
+              bg-primary
+              py-2
+              font-medium
+              text-primary-foreground
+              transition
+              hover:opacity-90
+              disabled:opacity-50
+            "
           >
             {loading ? "Creating account..." : "Sign Up"}
           </button>

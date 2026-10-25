@@ -35,7 +35,15 @@ export function InboxShell({
     }
     return initialConversations[0]?.id ?? null;
   });
-  const [activeTab, setActiveTab] = useState<"active" | "archived">("active");
+  const [activeTab, setActiveTab] = useState<"active" | "archived">(() => {
+    if (defaultConversationId) {
+      const match = initialConversations.find(
+        (c) => c.id === defaultConversationId,
+      );
+      if (match?.status === "ARCHIVED") return "archived";
+    }
+    return "active";
+  });
   const [searchQuery, setSearchQuery] = useState("");
   const [messages, setMessages] = useState<MessageItem[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
@@ -233,6 +241,11 @@ export function InboxShell({
   const handleSelectConversation = (id: string) => {
     setSelectedId(id);
     setIsMobileThreadOpen(true);
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("id", id);
+      window.history.replaceState(null, "", url.toString());
+    }
   };
 
   const handleMessageSent = (newMessage: MessageItem) => {

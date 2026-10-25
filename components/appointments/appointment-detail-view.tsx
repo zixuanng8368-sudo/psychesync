@@ -20,6 +20,7 @@ import {
   Edit2,
   Loader2,
   FileText,
+  Star,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -38,15 +39,26 @@ import {
   updateAppointmentMeetingUrl,
 } from "@/data-mutate/appointment";
 import { toast } from "sonner";
+import { SoapNoteEditor } from "@/components/clinical-notes/soap-note-editor";
+import { MoveCaseDialog } from "@/components/cases/move-case-dialog";
+import { ClinicalNoteItem } from "@/type/clinical-notes";
+import { CaseItem } from "@/type/case";
+import { Folder } from "lucide-react";
 
 interface AppointmentDetailViewProps {
   appointment: AppointmentItem;
   practitionerId: string;
+  initialNote?: ClinicalNoteItem | null;
+  linkedCase?: CaseItem | null;
+  clientCases?: CaseItem[];
 }
 
 export function AppointmentDetailView({
   appointment,
   practitionerId,
+  initialNote,
+  linkedCase,
+  clientCases = [],
 }: Readonly<AppointmentDetailViewProps>) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -317,6 +329,132 @@ export function AppointmentDetailView({
               </div>
             </div>
           </div>
+
+          {/* Linked Clinical Case Management Card */}
+          <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
+              <div className="flex items-center gap-2">
+                <Folder className="h-4 w-4 text-primary" />
+                <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                  Clinical Case Assignment
+                </h3>
+              </div>
+
+              {appointment.client?.id && (
+                <MoveCaseDialog
+                  appointmentId={appointment.id}
+                  currentCaseId={appointment.case_id || null}
+                  clientCases={clientCases}
+                />
+              )}
+            </div>
+
+            {linkedCase ? (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg bg-muted/20 border p-4">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-sm text-foreground">
+                      {linkedCase.case_title}
+                    </span>
+                    <span
+                      className={`inline-flex items-center rounded-sm px-2 py-0.2 text-[10px] font-semibold ${
+                        linkedCase.case_status === "OPEN"
+                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
+                          : "bg-zinc-500/10 text-zinc-600"
+                      }`}
+                    >
+                      ● {linkedCase.case_status}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Opened on {formatDate(linkedCase.opened_date)}
+                    {linkedCase.case_description && ` • ${linkedCase.case_description}`}
+                  </p>
+                </div>
+
+                {appointment.client?.id && (
+                  <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs shrink-0">
+                    <Link href={`/dashboard/client/${appointment.client.id}/case/${linkedCase.id}`}>
+                      <span>Case Workspace</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-dashed p-4 text-xs">
+                <div>
+                  <p className="font-medium text-foreground">Standalone Consultation Session</p>
+                  <p className="text-muted-foreground mt-0.5">
+                    This appointment is currently not assigned to any formal clinical case.
+                  </p>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Embedded SOAP Clinical Session Note Editor */}
+          <SoapNoteEditor
+            appointmentId={appointment.id}
+            initialNote={initialNote}
+          />
+
+          {/* Client Session Feedback Card */}
+          {isCompleted && (
+            <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-3">
+              <div className="flex items-center justify-between border-b border-border pb-3">
+                <div className="flex items-center gap-2">
+                  <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
+                  <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                    Client Session Feedback
+                  </h3>
+                </div>
+                {appointment.feedback && (
+                  <span className="text-xs text-muted-foreground">
+                    Submitted {formatDate(appointment.feedback.created_at)}
+                  </span>
+                )}
+              </div>
+
+              {appointment.feedback ? (
+                <div className="space-y-3">
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`h-4 w-4 ${
+                            star <= appointment.feedback!.rating
+                              ? "text-amber-400 fill-amber-400"
+                              : "text-muted-foreground/30"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-sm font-bold text-foreground">
+                      {appointment.feedback.rating} / 5
+                    </span>
+                  </div>
+
+                  {appointment.feedback.feedback_text ? (
+                    <div className="rounded-lg bg-muted/20 border p-3.5 text-xs text-foreground leading-relaxed italic">
+                      &ldquo;{appointment.feedback.feedback_text}&rdquo;
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      Client left a star rating without written comments.
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed p-4 text-center">
+                  <p className="text-xs text-muted-foreground">
+                    The client has not yet submitted feedback for this completed consultation.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Right Column (1 Col): Meeting Link & Status Actions */}

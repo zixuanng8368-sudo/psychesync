@@ -6,13 +6,16 @@ import {
 import type { ReactNode } from "react";
 import { AppSidebar } from "./_components/app-sidebar";
 import { getCurrentUserProfile } from "@/data-access/profile";
+import { requireRole } from "@/lib/auth";
 
 export default async function AdminLayout({
   children,
 }: Readonly<{
   children: ReactNode;
 }>) {
+  await requireRole(["ADMIN"]);
   const user = getCurrentUserProfile();
+
   return (
     <SidebarProvider>
       <AppSidebar user={user} />

@@ -23,19 +23,38 @@ import {
 } from "@/components/ui/dialog";
 
 import { createClient } from "@/lib/supabase/client";
+import { createService, ServiceMethod } from "@/actions/service";
 
 // ==========================================
 // 1. Zod Validation Schema
 // ==========================================
 const schema = z.object({
-  serviceName: z.string().min(3, "Service name must be at least 3 characters.").trim(),
-  serviceCode: z.string().min(2, "Service code is required.").trim(),
-  description: z.string().min(1, "Description is required.").trim(),
-  duration: z.number("Duration is required.").min(1, "At least 1 min.").int(),
+  serviceName: z
+    .string()
+    .min(3, "Service name must be at least 3 characters.")
+    .trim(),
+  serviceCode: z
+    .string()
+    .min(2, "Service code must be at least 2 characters.")
+    .trim()
+    .toUpperCase(),
+  description: z.string().trim(),
+  duration: z
+    .number()
+    .min(1, "Duration must be at least 1 minute.")
+    .int("Duration must be a whole number."),
   isActive: z.boolean(),
-  bufferBeforeMinute: z.number("Buffer is required.").min(0).int(),
-  bufferAfterMinute: z.number("Buffer is required.").min(0).int(),
-  price: z.number("Price is required.").min(0),
+  bufferBeforeMinute: z
+    .number()
+    .min(0, "Buffer cannot be negative.")
+    .int("Buffer must be a whole number."),
+  bufferAfterMinute: z
+    .number()
+    .min(0, "Buffer cannot be negative.")
+    .int("Buffer must be a whole number."),
+  price: z
+    .number()
+    .min(0, "Price cannot be negative."),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -46,8 +65,6 @@ interface Practitioner {
   middle_name: string | null;
   last_name: string;
 }
-
-type ServiceMethod = "PHYSICAL" | "ONLINE";
 
 function getPractitionerName(p: Practitioner) {
   return [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ");
@@ -63,11 +80,16 @@ export default function NewServiceButton() {
   const [loading, setLoading] = useState(false);
 
   const [practitioners, setPractitioners] = useState<Practitioner[]>([]);
-  const [selectedPractitioners, setSelectedPractitioners] = useState<string[]>([]);
+  const [selectedPractitioners, setSelectedPractitioners] = useState<string[]>(
+    [],
+  );
   const [practitionerSearch, setPractitionerSearch] = useState("");
   const [loadingPractitioners, setLoadingPractitioners] = useState(false);
 
-  const [selectedModes, setSelectedModes] = useState<ServiceMethod[]>(["PHYSICAL", "ONLINE"]);
+  const [selectedModes, setSelectedModes] = useState<ServiceMethod[]>([
+    "PHYSICAL",
+    "ONLINE",
+  ]);
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
@@ -83,7 +105,7 @@ export default function NewServiceButton() {
     },
   });
 
-  // Load practitioners on dialog load
+  // Load active practitioners on dialog open
   useEffect(() => {
     if (!open) return;
 
@@ -103,9 +125,7 @@ export default function NewServiceButton() {
         return;
       }
 
-      const practitionerData = data ?? [];
-      setPractitioners(practitionerData);
-      setSelectedPractitioners(practitionerData.map((p) => p.id));
+      setPractitioners(data ?? []);
       setLoadingPractitioners(false);
     }
 
@@ -117,101 +137,72 @@ export default function NewServiceButton() {
     if (!value) {
       setPractitionerSearch("");
       setSelectedModes(["PHYSICAL", "ONLINE"]);
+      setSelectedPractitioners([]);
       form.reset();
     }
   }
 
   function toggleMode(mode: ServiceMethod) {
     setSelectedModes((curr) =>
-      curr.includes(mode) ? curr.filter((m) => m !== mode) : [...curr, mode]
+      curr.includes(mode) ? curr.filter((m) => m !== mode) : [...curr, mode],
     );
   }
 
   function togglePractitioner(id: string) {
     setSelectedPractitioners((curr) =>
-      curr.includes(id) ? curr.filter((item) => item !== id) : [...curr, id]
+      curr.includes(id) ? curr.filter((item) => item !== id) : [...curr, id],
     );
   }
 
-  // Handle Form Submission
+  // Handle Form Submission via Server Action
   async function onSubmit(values: FormValues) {
     if (selectedModes.length === 0) {
-      toast.error("Select at least one service mode.");
+      toast.error("Please select at least one service mode.");
       return;
     }
 
     if (selectedPractitioners.length === 0) {
-      toast.error("Select at least one practitioner.");
+      toast.error("Please assign at least one practitioner.");
       return;
     }
 
     setLoading(true);
-    const supabase = createClient();
 
     try {
-      // 1. Create main service record
-      const { data: service, error: serviceError } = await supabase
-        .from("service")
-        .insert({
-          service_name: values.serviceName,
-          service_code: values.serviceCode,
-          description: values.description,
-          duration: values.duration,
-          is_active: values.isActive,
-          buffer_before_minute: values.bufferBeforeMinute,
-          buffer_after_minute: values.bufferAfterMinute,
-          price: values.price,
-        })
-        .select("id")
-        .single();
+      const res = await createService({
+        serviceName: values.serviceName,
+        serviceCode: values.serviceCode,
+        description: values.description,
+        duration: values.duration,
+        isActive: values.isActive,
+        bufferBeforeMinute: values.bufferBeforeMinute,
+        bufferAfterMinute: values.bufferAfterMinute,
+        price: values.price,
+        serviceModes: selectedModes,
+        practitionerIds: selectedPractitioners,
+      });
 
-      if (serviceError) {
-        toast.error(
-          serviceError.code === "23505"
-            ? "Service name or service code already exists."
-            : serviceError.message
-        );
-        setLoading(false);
+      if (!res.success) {
+        toast.error(res.error || "Failed to create service.");
         return;
       }
 
-      // 2. Insert modes & practitioners in parallel
-      const serviceModeData = selectedModes.map((mode) => ({
-        service_id: service.id,
-        service_method: mode,
-        is_active: true,
-      }));
-
-      const practitionerServiceData = selectedPractitioners.map((pId) => ({
-        practitioner_id: pId,
-        service_id: service.id,
-      }));
-
-      const [modeRes, practitionerRes] = await Promise.all([
-        supabase.from("service_mode").insert(serviceModeData),
-        supabase.from("practitioner_service").insert(practitionerServiceData),
-      ]);
-
-      if (modeRes.error || practitionerRes.error) {
-        // Rollback created service if related relations fail
-        await supabase.from("service").delete().eq("id", service.id);
-        toast.error("Failed to associate modes or practitioners to service.");
-        setLoading(false);
-        return;
-      }
-
-      toast.success("Service created successfully.");
+      toast.success(res.message || "Service created successfully.");
       handleOpenChange(false);
       router.refresh();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "An unexpected error occurred.");
+      toast.error(
+        err instanceof Error ? err.message : "An unexpected error occurred.",
+      );
     } finally {
       setLoading(false);
     }
   }
 
   const filteredPractitioners = practitioners.filter((p) =>
-    getPractitionerName(p).toLowerCase().includes(practitionerSearch.toLowerCase().trim())
+    getPractitionerName(p)
+      .toLowerCase()
+      .includes(practitionerSearch.toLowerCase().trim()),
   );
 
   return (
@@ -227,18 +218,24 @@ export default function NewServiceButton() {
         <DialogHeader>
           <DialogTitle>Create Service</DialogTitle>
           <DialogDescription>
-            Add a counselling service and configure availability, modes, and providers.
+            Add a counselling service and configure availability, modes, and
+            providers.
           </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6" noValidate>
+        <form
+          onSubmit={form.handleSubmit(onSubmit)}
+          className="space-y-6"
+          noValidate
+        >
           <div className="max-h-[65vh] space-y-6 overflow-y-auto px-1 py-2">
-            
             {/* Basic Information */}
             <section className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold">Basic Information</h3>
-                <p className="text-sm text-muted-foreground">Core details for this service.</p>
+                <p className="text-xs text-muted-foreground">
+                  Core details for this service.
+                </p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -247,9 +244,23 @@ export default function NewServiceButton() {
                   control={form.control}
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
-                      <label htmlFor="serviceName" className="block text-sm font-medium">Service Name</label>
-                      <Input {...field} id="serviceName" disabled={loading} placeholder="Individual Counselling" />
-                      {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                      <label
+                        htmlFor="newServiceName"
+                        className="block text-sm font-medium"
+                      >
+                        Service Name <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        {...field}
+                        id="newServiceName"
+                        disabled={loading}
+                        placeholder="Individual Counselling"
+                      />
+                      {fieldState.error && (
+                        <p className="text-xs text-destructive">
+                          {fieldState.error.message}
+                        </p>
+                      )}
                     </div>
                   )}
                 />
@@ -259,9 +270,23 @@ export default function NewServiceButton() {
                   control={form.control}
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
-                      <label htmlFor="serviceCode" className="block text-sm font-medium">Service Code</label>
-                      <Input {...field} id="serviceCode" disabled={loading} placeholder="SRV001" />
-                      {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                      <label
+                        htmlFor="newServiceCode"
+                        className="block text-sm font-medium"
+                      >
+                        Service Code <span className="text-destructive">*</span>
+                      </label>
+                      <Input
+                        {...field}
+                        id="newServiceCode"
+                        disabled={loading}
+                        placeholder="SRV001"
+                      />
+                      {fieldState.error && (
+                        <p className="text-xs text-destructive">
+                          {fieldState.error.message}
+                        </p>
+                      )}
                     </div>
                   )}
                 />
@@ -272,9 +297,24 @@ export default function NewServiceButton() {
                 control={form.control}
                 render={({ field, fieldState }) => (
                   <div className="space-y-2">
-                    <label htmlFor="description" className="block text-sm font-medium">Description</label>
-                    <Textarea {...field} id="description" rows={3} disabled={loading} placeholder="Describe the service..." />
-                    {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                    <label
+                      htmlFor="newDescription"
+                      className="block text-sm font-medium"
+                    >
+                      Description
+                    </label>
+                    <Textarea
+                      {...field}
+                      id="newDescription"
+                      rows={3}
+                      disabled={loading}
+                      placeholder="Describe what clients can expect from this service..."
+                    />
+                    {fieldState.error && (
+                      <p className="text-xs text-destructive">
+                        {fieldState.error.message}
+                      </p>
+                    )}
                   </div>
                 )}
               />
@@ -284,7 +324,9 @@ export default function NewServiceButton() {
             <section className="space-y-4">
               <div>
                 <h3 className="text-sm font-semibold">Service Settings</h3>
-                <p className="text-sm text-muted-foreground">Configure timing and pricing.</p>
+                <p className="text-xs text-muted-foreground">
+                  Configure session timing and pricing.
+                </p>
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
@@ -293,15 +335,29 @@ export default function NewServiceButton() {
                   control={form.control}
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
-                      <label htmlFor="duration" className="block text-sm font-medium">Duration (Minutes)</label>
+                      <label
+                        htmlFor="newDuration"
+                        className="block text-sm font-medium"
+                      >
+                        Duration (Minutes){" "}
+                        <span className="text-destructive">*</span>
+                      </label>
                       <Input
-                        {...field}
-                        id="duration"
+                        id="newDuration"
                         type="number"
+                        min="1"
+                        step="1"
                         disabled={loading}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                        value={field.value || ""}
+                        onChange={(e) =>
+                          field.onChange(Number(e.target.value) || 0)
+                        }
                       />
-                      {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                      {fieldState.error && (
+                        <p className="text-xs text-destructive">
+                          {fieldState.error.message}
+                        </p>
+                      )}
                     </div>
                   )}
                 />
@@ -311,16 +367,28 @@ export default function NewServiceButton() {
                   control={form.control}
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
-                      <label htmlFor="price" className="block text-sm font-medium">Price (RM)</label>
+                      <label
+                        htmlFor="newPrice"
+                        className="block text-sm font-medium"
+                      >
+                        Price (RM) <span className="text-destructive">*</span>
+                      </label>
                       <Input
-                        {...field}
-                        id="price"
+                        id="newPrice"
                         type="number"
                         step="0.01"
+                        min="0"
                         disabled={loading}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                        value={field.value || ""}
+                        onChange={(e) =>
+                          field.onChange(Number(e.target.value) || 0)
+                        }
                       />
-                      {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                      {fieldState.error && (
+                        <p className="text-xs text-destructive">
+                          {fieldState.error.message}
+                        </p>
+                      )}
                     </div>
                   )}
                 />
@@ -330,15 +398,28 @@ export default function NewServiceButton() {
                   control={form.control}
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
-                      <label htmlFor="bufferBefore" className="block text-sm font-medium">Buffer Before (Mins)</label>
+                      <label
+                        htmlFor="newBufferBefore"
+                        className="block text-sm font-medium"
+                      >
+                        Buffer Before (Mins)
+                      </label>
                       <Input
-                        {...field}
-                        id="bufferBefore"
+                        id="newBufferBefore"
                         type="number"
+                        min="0"
+                        step="1"
                         disabled={loading}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                        value={field.value ?? 0}
+                        onChange={(e) =>
+                          field.onChange(Number(e.target.value) || 0)
+                        }
                       />
-                      {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                      {fieldState.error && (
+                        <p className="text-xs text-destructive">
+                          {fieldState.error.message}
+                        </p>
+                      )}
                     </div>
                   )}
                 />
@@ -348,15 +429,28 @@ export default function NewServiceButton() {
                   control={form.control}
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
-                      <label htmlFor="bufferAfter" className="block text-sm font-medium">Buffer After (Mins)</label>
+                      <label
+                        htmlFor="newBufferAfter"
+                        className="block text-sm font-medium"
+                      >
+                        Buffer After (Mins)
+                      </label>
                       <Input
-                        {...field}
-                        id="bufferAfter"
+                        id="newBufferAfter"
                         type="number"
+                        min="0"
+                        step="1"
                         disabled={loading}
-                        onChange={(e) => field.onChange(e.target.valueAsNumber)}
+                        value={field.value ?? 0}
+                        onChange={(e) =>
+                          field.onChange(Number(e.target.value) || 0)
+                        }
                       />
-                      {fieldState.error && <p className="text-sm text-destructive">{fieldState.error.message}</p>}
+                      {fieldState.error && (
+                        <p className="text-xs text-destructive">
+                          {fieldState.error.message}
+                        </p>
+                      )}
                     </div>
                   )}
                 />
@@ -371,10 +465,16 @@ export default function NewServiceButton() {
                     <div>
                       <p className="text-sm font-medium">Service Status</p>
                       <p className="text-xs text-muted-foreground">
-                        {field.value ? "Available for booking" : "Unavailable for booking"}
+                        {field.value
+                          ? "Available for client booking"
+                          : "Hidden from client booking"}
                       </p>
                     </div>
-                    <Switch checked={field.value} onCheckedChange={field.onChange} disabled={loading} />
+                    <Switch
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                      disabled={loading}
+                    />
                   </div>
                 )}
               />
@@ -382,7 +482,13 @@ export default function NewServiceButton() {
 
             {/* Modes Section */}
             <section className="space-y-3">
-              <h3 className="text-sm font-semibold">Service Mode</h3>
+              <div>
+                <h3 className="text-sm font-semibold">Service Mode</h3>
+                <p className="text-xs text-muted-foreground">
+                  Select available consultation methods.
+                </p>
+              </div>
+
               <div className="grid gap-3 sm:grid-cols-2">
                 {(["PHYSICAL", "ONLINE"] as ServiceMethod[]).map((mode) => {
                   const active = selectedModes.includes(mode);
@@ -393,14 +499,20 @@ export default function NewServiceButton() {
                       disabled={loading}
                       onClick={() => toggleMode(mode)}
                       className={`rounded-lg border p-4 text-left transition ${
-                        active ? "border-primary bg-primary/5" : "border-input hover:bg-muted/50"
+                        active
+                          ? "border-primary bg-primary/5"
+                          : "border-input hover:bg-muted/50"
                       }`}
                     >
                       <div className="flex items-center justify-between">
                         <div>
-                          <p className="font-medium capitalize">{mode.toLowerCase()}</p>
+                          <p className="font-medium capitalize text-sm">
+                            {mode.toLowerCase()}
+                          </p>
                           <p className="text-xs text-muted-foreground">
-                            {mode === "PHYSICAL" ? "In-person attendance." : "Online virtual session."}
+                            {mode === "PHYSICAL"
+                              ? "In-person clinic attendance."
+                              : "Virtual telehealth session."}
                           </p>
                         </div>
                         {active && <Check className="h-4 w-4 text-primary" />}
@@ -417,7 +529,8 @@ export default function NewServiceButton() {
                 <div>
                   <h3 className="text-sm font-semibold">Practitioners</h3>
                   <p className="text-xs text-muted-foreground">
-                    {selectedPractitioners.length} of {practitioners.length} selected
+                    {selectedPractitioners.length} of {practitioners.length}{" "}
+                    assigned
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -425,7 +538,10 @@ export default function NewServiceButton() {
                     type="button"
                     variant="ghost"
                     size="sm"
-                    onClick={() => setSelectedPractitioners(practitioners.map((p) => p.id))}
+                    className="h-8 text-xs"
+                    onClick={() =>
+                      setSelectedPractitioners(practitioners.map((p) => p.id))
+                    }
                   >
                     Select all
                   </Button>
@@ -433,6 +549,7 @@ export default function NewServiceButton() {
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="h-8 text-xs"
                     onClick={() => setSelectedPractitioners([])}
                   >
                     Clear
@@ -445,8 +562,8 @@ export default function NewServiceButton() {
                   <div className="relative">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                     <Input
-                      placeholder="Search..."
-                      className="pl-8 text-sm"
+                      placeholder="Search practitioners..."
+                      className="pl-8 text-xs h-9"
                       value={practitionerSearch}
                       onChange={(e) => setPractitionerSearch(e.target.value)}
                     />
@@ -455,9 +572,13 @@ export default function NewServiceButton() {
 
                 <div className="max-h-48 overflow-y-auto divide-y">
                   {loadingPractitioners ? (
-                    <p className="p-4 text-center text-xs text-muted-foreground">Loading...</p>
+                    <p className="p-4 text-center text-xs text-muted-foreground">
+                      Loading practitioners...
+                    </p>
                   ) : filteredPractitioners.length === 0 ? (
-                    <p className="p-4 text-center text-xs text-muted-foreground">No practitioners found.</p>
+                    <p className="p-4 text-center text-xs text-muted-foreground">
+                      No practitioners found.
+                    </p>
                   ) : (
                     filteredPractitioners.map((p) => {
                       const selected = selectedPractitioners.includes(p.id);
@@ -468,10 +589,14 @@ export default function NewServiceButton() {
                           onClick={() => togglePractitioner(p.id)}
                           className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-muted/50"
                         >
-                          <span className="text-sm font-medium">{getPractitionerName(p)}</span>
+                          <span className="text-xs font-medium">
+                            {getPractitionerName(p)}
+                          </span>
                           <div
                             className={`flex h-4 w-4 items-center justify-center rounded border ${
-                              selected ? "bg-primary text-primary-foreground" : "border-input"
+                              selected
+                                ? "bg-primary text-primary-foreground"
+                                : "border-input"
                             }`}
                           >
                             {selected && <Check className="h-3 w-3" />}
@@ -483,11 +608,15 @@ export default function NewServiceButton() {
                 </div>
               </div>
             </section>
-
           </div>
 
-          <DialogFooter>
-            <Button type="button" variant="outline" disabled={loading} onClick={() => handleOpenChange(false)}>
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={loading}
+              onClick={() => handleOpenChange(false)}
+            >
               Cancel
             </Button>
             <Button type="submit" disabled={loading}>

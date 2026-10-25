@@ -6,12 +6,11 @@ import { createClient } from "@/lib/supabase/server";
 
 export type UserRole = "CLIENT" | "PRACTITIONER" | "ADMIN";
 
-
 const getCurrentUser = cache(async () => {
-  const supabase = await createClient()
+  const supabase = await createClient();
   const {
     data: { user },
-  } = await supabase.auth.getUser()
+  } = await supabase.auth.getUser();
 
   if (!user) {
     unauthorized();
@@ -73,3 +72,29 @@ export const requireRole = cache(async (allowedRoles: UserRole[]) => {
   return currentUser;
 });
 
+export const getOptionalUser = cache(async () => {
+  try {
+    const supabase = await createClient();
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) {
+      return null;
+    }
+
+    const { data: profile } = await supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    return {
+      user,
+      role: (profile?.role as UserRole) || null,
+      userProfileId: profile?.id || null,
+    };
+  } catch {
+    return null;
+  }
+});

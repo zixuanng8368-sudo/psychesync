@@ -3,20 +3,30 @@
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
 
+type FormFieldProps = {
+  name: string;
+  value: string;
+  onChange: (...event: unknown[]) => void;
+  onBlur: () => void;
+  ref?: React.Ref<HTMLInputElement>;
+};
+
 export default function PasswordInput({
   field,
   disabled,
   id,
+  ...props
 }: Readonly<{
-  field: any;
+  field: FormFieldProps;
   disabled: boolean;
-} & React.ComponentProps<'input'>>) {
+} & React.ComponentProps<"input">>) {
   const [show, setShow] = useState(false);
 
   return (
     <div className="relative">
       <input
         {...field}
+        {...props}
         id={id}
         type={show ? "text" : "password"}
         disabled={disabled}

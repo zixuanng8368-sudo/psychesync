@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import MFACard from "@/components/settings/mfa-card";
 import PasswordCard from "@/components/settings/password-card";
-import ProfileCard from "@/components/profile/profile-card";
 import GoogleCard from "@/components/settings/google";
 
 export default async function SettingPage() {
@@ -12,9 +11,9 @@ export default async function SettingPage() {
       </div>
       <Suspense fallback="Loading resources...">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <PasswordCard />
-        <MFACard />
-        <GoogleCard/>
+          <PasswordCard />
+          <MFACard />
+          <GoogleCard />
         </div>
       </Suspense>
     </main>

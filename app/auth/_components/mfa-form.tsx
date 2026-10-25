@@ -2,7 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
@@ -22,6 +22,8 @@ export default function MFAForm() {
 
   const supabase = createClient();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = searchParams.get("redirectTo");
 
   const {
     register,
@@ -158,7 +160,7 @@ export default function MFAForm() {
         await supabase
           .from("user_profile")
           .select("role")
-          .eq("id", user.id)
+          .eq("user_id", user.id)
           .single();
 
       if (profileError) {
@@ -175,10 +177,16 @@ export default function MFAForm() {
       }
 
       // ----------------------------------------
-      // 6. Redirect according to role
+      // 6. Redirect according to deep-link or role
       // ----------------------------------------
 
       toast.success("MFA verification successful!");
+
+      if (redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+        router.push(redirectTo);
+        router.refresh();
+        return;
+      }
 
       switch (profile.role) {
         case "CLIENT":
@@ -190,7 +198,7 @@ export default function MFAForm() {
           break;
 
         case "ADMIN":
-          router.push("/admin");
+          router.push("/admin/dashboard");
           break;
 
         default:
@@ -201,6 +209,8 @@ export default function MFAForm() {
           console.error("Unknown user role:", profile.role);
           break;
       }
+
+      router.refresh();
     } catch (error) {
       console.error("MFA verification error:", error);
 

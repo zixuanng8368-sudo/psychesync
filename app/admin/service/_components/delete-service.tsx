@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
-import { createClient } from "@/lib/supabase/client";
+import { deleteService } from "@/actions/service";
 
 interface DeleteServiceDialogProps {
   serviceId: string;
@@ -35,34 +35,20 @@ export default function DeleteServiceDialog({
   async function handleDelete() {
     setLoading(true);
 
-    const supabase = createClient();
-
     try {
-      const { error } = await supabase
-        .from("service")
-        .delete()
-        .eq("id", serviceId);
+      const res = await deleteService(serviceId);
 
-      if (error) {
-        console.error("Delete service error:", error);
-
-        toast.error("Failed to delete service.");
+      if (!res.success) {
+        toast.error(res.error || "Failed to delete service.");
         return;
       }
 
-      toast.success(
-        `Service "${serviceName}" deleted successfully.`,
-      );
-
+      toast.success(res.message || `Service "${serviceName}" deleted.`);
       setOpen(false);
       router.refresh();
     } catch (error) {
-      console.error("Unexpected error:", error);
-
       toast.error(
-        error instanceof Error
-          ? error.message
-          : "Something went wrong.",
+        error instanceof Error ? error.message : "Something went wrong.",
       );
     } finally {
       setLoading(false);
@@ -76,7 +62,7 @@ export default function DeleteServiceDialog({
           type="button"
           variant="ghost"
           size="icon"
-          className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+          className="h-8 w-8 text-destructive hover:bg-destructive/10 hover:text-destructive"
           aria-label={`Delete ${serviceName}`}
         >
           <Trash2 className="h-4 w-4" />
@@ -85,11 +71,11 @@ export default function DeleteServiceDialog({
 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Delete service?</DialogTitle>
+          <DialogTitle>Delete Service?</DialogTitle>
 
           <DialogDescription>
             Are you sure you want to permanently delete{" "}
-            <span className="font-medium text-foreground">
+            <span className="font-semibold text-foreground">
               {serviceName}
             </span>
             ?
@@ -97,14 +83,14 @@ export default function DeleteServiceDialog({
         </DialogHeader>
 
         <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
-          <p className="text-sm text-muted-foreground">
-            This action cannot be undone. The associated service
-            modes and practitioner assignments will also be
-            deleted.
+          <p className="text-xs text-muted-foreground">
+            This action cannot be undone. Associated service modes and practitioner
+            assignments will also be removed. Note: Services with active appointment
+            histories cannot be deleted and should be deactivated instead.
           </p>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-0">
           <Button
             type="button"
             variant="outline"

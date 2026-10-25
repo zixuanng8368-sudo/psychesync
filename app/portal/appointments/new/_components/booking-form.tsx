@@ -7,8 +7,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { createClient } from "@/lib/supabase/client";
 import { formatFullName, formatPrice } from "@/util/formatter";
 import { AvailableService } from "@/type/appointment";
+import { toast } from "sonner";
 import z from "zod";
-
 
 export const newAppointmentSchema = z.object({
   serviceId: z.string().min(1, "Please choose a service"),
@@ -34,6 +34,12 @@ const DAY_MAP: Record<number, string> = {
   5: "FRIDAY",
   6: "SATURDAY",
 };
+
+function parseTimeToMinutes(timeStr: string): number {
+  const clean = timeStr.includes("T") ? timeStr.split("T")[1] : timeStr;
+  const [h, m] = clean.split(":").map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
 
 function calculateTimeWithOffset(timeString: string, offsetMinutes: number): string {
   const [hours, minutes] = timeString.split(":").map(Number);
@@ -138,7 +144,7 @@ export function AppointmentBookingForm({
             apptData.map((slot) => ({
               start: slot.occupied_start.slice(0, 5),
               end: slot.occupied_end.slice(0, 5),
-            }))
+            })),
           );
         }
       }
@@ -155,16 +161,24 @@ export function AppointmentBookingForm({
       return [];
     }
 
-    const dayName = DAY_MAP[new Date(selectedDate).getDay()];
+    // Timezone-safe day resolution
+    const [year, month, day] = selectedDate.split("-").map(Number);
+    const dayName = DAY_MAP[new Date(year, month - 1, day).getDay()];
     const dayRule = practitionerAvailability.find((a) => a.day_of_week === dayName);
     if (!dayRule) return [];
 
     // Extract start and end hours (HH:mm)
-    const startHour = Number.parseInt(dayRule.start_time.slice(11, 13) || dayRule.start_time.slice(0, 2), 10);
-    const endHour = Number.parseInt(dayRule.end_time.slice(11, 13) || dayRule.end_time.slice(0, 2), 10);
+    const startHour = Number.parseInt(
+      dayRule.start_time.slice(11, 13) || dayRule.start_time.slice(0, 2),
+      10,
+    );
+    const endHour = Number.parseInt(
+      dayRule.end_time.slice(11, 13) || dayRule.end_time.slice(0, 2),
+      10,
+    );
 
     const slots: string[] = [];
-    const step = Math.max(30, selectedService.duration); // Step through working hours
+    const step = 30; // 30-min standard step increments
 
     let currentMinutes = startHour * 60;
     const endMinutes = endHour * 60;
@@ -179,8 +193,31 @@ export function AppointmentBookingForm({
     return slots;
   }, [selectedDate, selectedService, practitionerAvailability]);
 
-  const isSlotBooked = (time: string) => {
-    return bookedSlots.some((slot) => time >= slot.start && time < slot.end);
+  // Evaluates candidate slot buffer window against all existing bookings
+  const isSlotBooked = (slotTime: string) => {
+    if (!selectedService) return false;
+
+    const slotMinutes = parseTimeToMinutes(slotTime);
+    const candOccupiedStart = slotMinutes - selectedService.buffer_before_minute;
+    const candOccupiedEnd =
+      slotMinutes + selectedService.duration + selectedService.buffer_after_minute;
+
+    // Check against today past time
+    const now = new Date();
+    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    if (selectedDate === todayStr) {
+      const currentMinutes = now.getHours() * 60 + now.getMinutes();
+      if (slotMinutes <= currentMinutes) {
+        return true;
+      }
+    }
+
+    // Overlap math: candOccupiedStart < bookedEnd && candOccupiedEnd > bookedStart
+    return bookedSlots.some((slot) => {
+      const bookedStart = parseTimeToMinutes(slot.start);
+      const bookedEnd = parseTimeToMinutes(slot.end);
+      return candOccupiedStart < bookedEnd && candOccupiedEnd > bookedStart;
+    });
   };
 
   const onSubmit = async (data: NewAppointmentFormData) => {
@@ -195,25 +232,48 @@ export function AppointmentBookingForm({
     const formattedEndTime = calculateTimeWithOffset(data.startTime, selectedService.duration);
     const formattedOccupiedStart = calculateTimeWithOffset(
       data.startTime,
-      -selectedService.buffer_before_minute
+      -selectedService.buffer_before_minute,
     );
     const formattedOccupiedEnd = calculateTimeWithOffset(
       data.startTime,
-      selectedService.duration + selectedService.buffer_after_minute
+      selectedService.duration + selectedService.buffer_after_minute,
     );
 
-    // Final conflict safety check
-    const { data: conflicts } = await supabase
+    // Final interval conflict safety check
+    const { data: conflicts, error: conflictErr } = await supabase
       .from("appointment")
       .select("id")
       .eq("practitioner_id", data.practitionerId)
       .eq("appointment_date", data.appointmentDate)
       .not("appointment_status", "in", '("CANCEL","REJECTED")')
-      .or(`occupied_start.lte.${formattedOccupiedEnd},occupied_end.gte.${formattedOccupiedStart}`);
+      .lt("occupied_start", formattedOccupiedEnd)
+      .gt("occupied_end", formattedOccupiedStart);
+
+    if (conflictErr) {
+      setErrorMessage(conflictErr.message);
+      return;
+    }
 
     if (conflicts && conflicts.length > 0) {
-      setErrorMessage("This time slot is already booked. Please choose another.");
+      setErrorMessage("This time slot has just been booked. Please choose another slot.");
       return;
+    }
+
+    // Resolve latest open case if one exists
+    let assignedCaseId: string | null = null;
+    const { data: openCase } = await supabase
+      .from("case")
+      .select("id")
+      .eq("client_id", clientId)
+      .eq("practitioner_id", data.practitionerId)
+      .eq("case_status", "OPEN")
+      .order("opened_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (openCase?.id) {
+      assignedCaseId = openCase.id;
     }
 
     const { error } = await supabase.from("appointment").insert({
@@ -228,6 +288,7 @@ export function AppointmentBookingForm({
       occupied_end: formattedOccupiedEnd,
       appointment_status: "CONFIRMED",
       billing_status: "UNBILLED",
+      ...(assignedCaseId ? { case_id: assignedCaseId } : {}),
     });
 
     if (error) {
@@ -235,14 +296,15 @@ export function AppointmentBookingForm({
       return;
     }
 
+    toast.success("Appointment successfully booked!");
     router.push("/portal/appointments");
     router.refresh();
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6 rounded-xl border bg-card p-6 shadow-sm">
+    <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
       {errorMessage && (
-        <div className="p-3 text-sm text-red-700 bg-red-100 border border-red-200 rounded-lg">
+        <div className="p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg">
           {errorMessage}
         </div>
       )}
@@ -270,13 +332,13 @@ export function AppointmentBookingForm({
               <option value="">-- Choose a service --</option>
               {services.map((service) => (
                 <option key={service.id} value={service.id}>
-                  {service.service_name} ({service.duration} mins) - {formatPrice(service.price)}
+                  {service.service_name} ({service.duration} mins) – {formatPrice(service.price)}
                 </option>
               ))}
             </select>
           )}
         />
-        {errors.serviceId && <p className="text-xs text-red-500">{errors.serviceId.message}</p>}
+        {errors.serviceId && <p className="text-xs text-destructive">{errors.serviceId.message}</p>}
       </div>
 
       {/* 2. Select Practitioner */}
@@ -307,13 +369,13 @@ export function AppointmentBookingForm({
             </select>
           )}
         />
-        {errors.practitionerId && <p className="text-xs text-red-500">{errors.practitionerId.message}</p>}
+        {errors.practitionerId && <p className="text-xs text-destructive">{errors.practitionerId.message}</p>}
       </div>
 
       {/* 3. Select Mode */}
       <div className="space-y-1.5">
         <label htmlFor="serviceModeId" className="text-sm font-medium">
-          Select Mode
+          Attendance Mode
         </label>
         <Controller
           name="serviceModeId"
@@ -328,13 +390,17 @@ export function AppointmentBookingForm({
               <option value="">-- Choose attendance mode --</option>
               {availableModes.map((mode) => (
                 <option key={mode.id} value={mode.id}>
-                  {mode.service_method}
+                  {mode.service_method === "ONLINE"
+                    ? "Online (Telehealth Conference)"
+                    : mode.service_method === "PHYSICAL"
+                      ? "Physical (In-Clinic Consultation)"
+                      : mode.service_method}
                 </option>
               ))}
             </select>
           )}
         />
-        {errors.serviceModeId && <p className="text-xs text-red-500">{errors.serviceModeId.message}</p>}
+        {errors.serviceModeId && <p className="text-xs text-destructive">{errors.serviceModeId.message}</p>}
       </div>
 
       {/* 4. Select Date */}
@@ -360,7 +426,7 @@ export function AppointmentBookingForm({
             />
           )}
         />
-        {errors.appointmentDate && <p className="text-xs text-red-500">{errors.appointmentDate.message}</p>}
+        {errors.appointmentDate && <p className="text-xs text-destructive">{errors.appointmentDate.message}</p>}
       </div>
 
       {/* 5. Select Time Slot */}
@@ -378,7 +444,7 @@ export function AppointmentBookingForm({
                     : "Select a practitioner and date to view time slots."}
                 </p>
               ) : (
-                <div className="grid grid-cols-4 gap-2 pt-1">
+                <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2 pt-1">
                   {availableTimeSlots.map((slot) => {
                     const booked = isSlotBooked(slot);
                     const isSelected = field.value === slot;
@@ -393,8 +459,8 @@ export function AppointmentBookingForm({
                           isSelected
                             ? "bg-primary text-primary-foreground border-primary"
                             : booked
-                            ? "bg-muted/40 text-muted-foreground line-through cursor-not-allowed border-transparent"
-                            : "bg-background hover:bg-muted border-input"
+                              ? "bg-muted/40 text-muted-foreground line-through cursor-not-allowed border-transparent"
+                              : "bg-background hover:bg-muted border-input"
                         }`}
                       >
                         {slot}
@@ -406,7 +472,7 @@ export function AppointmentBookingForm({
             </div>
           )}
         />
-        {errors.startTime && <p className="text-xs text-red-500">{errors.startTime.message}</p>}
+        {errors.startTime && <p className="text-xs text-destructive">{errors.startTime.message}</p>}
       </div>
 
       {/* Submit Button */}

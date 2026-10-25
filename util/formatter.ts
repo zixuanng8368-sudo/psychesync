@@ -68,3 +68,21 @@ export function formatPrice(
     currencyDisplay: "narrowSymbol",
   }).format(price);
 }
+
+/**
+ * Formats ISO timestamps into readable date and time (e.g., "Oct 25, 2026, 2:30 PM").
+ */
+export function formatDateTime(isoString?: string | null): string {
+  if (!isoString) return "";
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return isoString;
+
+  return new Intl.DateTimeFormat("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).format(date);
+}

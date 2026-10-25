@@ -1,48 +1,14 @@
 import { requireRole } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import ServiceList from "./_components/service-list";
 import { Suspense } from "react";
-import Pagination from "./_components/pagination";
-
-const PAGE_SIZE = 10;
+import ServiceList from "./_components/service-list";
+import ServiceSkeleton from "./_components/service-skeleton";
 
 interface ServicePageProps {
   searchParams: Promise<{
     page?: string;
+    pageSize?: string;
     search?: string;
   }>;
-}
-
-async function fetchServicePages(search: string) {
-  const supabase = await createClient();
-
-  const trimmedSearch = search.trim();
-
-  let query = supabase
-    .from("service")
-    .select("*", {
-      count: "exact",
-      head: true,
-    });
-
-  if (trimmedSearch) {
-    query = query.or(
-      `service_name.ilike.%${trimmedSearch}%,service_code.ilike.%${trimmedSearch}%`,
-    );
-  }
-
-  const { count, error } = await query;
-
-  if (error) {
-    throw new Error(
-      `Failed to count services: ${error.message}`,
-    );
-  }
-
-  return Math.max(
-    1,
-    Math.ceil((count ?? 0) / PAGE_SIZE),
-  );
 }
 
 export default async function ServicePage({
@@ -50,11 +16,11 @@ export default async function ServicePage({
 }: Readonly<ServicePageProps>) {
   await requireRole(["ADMIN"]);
 
-  const { page, search } = await searchParams;
+  const { page, pageSize, search } = await searchParams;
 
-  const currentPage = Number(page) || 1;
-
-  const totalPages = await fetchServicePages(search || "");
+  const currentPage = Math.max(1, Number(page) || 1);
+  const currentPageSize = Math.max(1, Number(pageSize) || 10);
+  const currentSearch = search || "";
 
   return (
     <div className="space-y-6">
@@ -63,19 +29,21 @@ export default async function ServicePage({
           Service Management
         </h1>
 
-        <p className="text-muted-foreground">
-          Create, edit and manage counselling services.
+        <p className="text-muted-foreground text-sm mt-1">
+          Create, edit, and manage counselling services and consultation modes.
         </p>
       </div>
 
-      <Suspense fallback={<p>Loading services...</p>}>
+      <Suspense
+        key={`${currentPage}-${currentPageSize}-${currentSearch}`}
+        fallback={<ServiceSkeleton />}
+      >
         <ServiceList
-          search={search || ""}
+          search={currentSearch}
           currentPage={currentPage}
+          pageSize={currentPageSize}
         />
       </Suspense>
-
-      <Pagination totalPages={totalPages} />
     </div>
   );
 }

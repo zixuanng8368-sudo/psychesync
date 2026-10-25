@@ -98,3 +98,308 @@ export async function updateAppointmentMeetingUrl(
 
   return { success: true, error: null };
 }
+
+/**
+ * Allows a client to cancel an upcoming CONFIRMED appointment.
+ * Future sessions only constraint enforced.
+ */
+export async function cancelClientAppointment(
+  appointmentId: string,
+): Promise<MutationResult> {
+  const supabase = createClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Authentication required." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("user_profile")
+    .select("id, role")
+    .eq("user_id", user.id)
+    .single();
+
+  if (profileError || !profile || profile.role !== "CLIENT") {
+    return {
+      success: false,
+      error: "Only clients can perform this cancellation.",
+    };
+  }
+
+  // Fetch appointment to verify ownership and future date
+  const { data: appointment, error: fetchError } = await supabase
+    .from("appointment")
+    .select("id, client_id, appointment_date, start_time, appointment_status")
+    .eq("id", appointmentId)
+    .single();
+
+  if (fetchError || !appointment) {
+    return { success: false, error: "Appointment not found." };
+  }
+
+  if (appointment.client_id !== profile.id) {
+    return {
+      success: false,
+      error: "You are not authorized to cancel this appointment.",
+    };
+  }
+
+  if (appointment.appointment_status !== "CONFIRMED") {
+    return {
+      success: false,
+      error: "Only confirmed appointments can be cancelled.",
+    };
+  }
+
+  // Check if session date/time has already passed
+  const sessionDateTime = new Date(
+    `${appointment.appointment_date}T${appointment.start_time.slice(0, 5)}:00`,
+  );
+  if (sessionDateTime < new Date()) {
+    return {
+      success: false,
+      error: "Past or in-progress appointments cannot be cancelled.",
+    };
+  }
+
+  const { error: updateError } = await supabase
+    .from("appointment")
+    .update({ appointment_status: "CANCEL" })
+    .eq("id", appointmentId)
+    .eq("client_id", profile.id);
+
+  if (updateError) {
+    console.error("Failed to cancel appointment:", updateError);
+    return { success: false, error: updateError.message };
+  }
+
+  return { success: true, error: null };
+}
+
+/**
+ * Submits client feedback and 1-5 star rating for a COMPLETED session.
+ */
+export async function submitAppointmentFeedback({
+  appointmentId,
+  rating,
+  feedbackText,
+}: {
+  appointmentId: string;
+  rating: number;
+  feedbackText?: string | null;
+}): Promise<MutationResult> {
+  const supabase = createClient();
+
+  if (rating < 1 || rating > 5) {
+    return { success: false, error: "Rating must be between 1 and 5 stars." };
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Authentication required." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("user_profile")
+    .select("id, role")
+    .eq("user_id", user.id)
+    .single();
+
+  if (profileError || !profile || profile.role !== "CLIENT") {
+    return {
+      success: false,
+      error: "Only clients can submit session feedback.",
+    };
+  }
+
+  // Verify appointment is COMPLETED and belongs to client
+  const { data: appt, error: apptError } = await supabase
+    .from("appointment")
+    .select("id, client_id, practitioner_id, appointment_status")
+    .eq("id", appointmentId)
+    .single();
+
+  if (apptError || !appt) {
+    return { success: false, error: "Appointment not found." };
+  }
+
+  if (appt.client_id !== profile.id) {
+    return {
+      success: false,
+      error: "You are not authorized to submit feedback for this session.",
+    };
+  }
+
+  if (appt.appointment_status !== "COMPLETED") {
+    return {
+      success: false,
+      error: "Feedback can only be provided for completed appointments.",
+    };
+  }
+
+  // Check if feedback already submitted
+  const { data: existingFeedback } = await supabase
+    .from("appointment_feedback")
+    .select("id")
+    .eq("appointment_id", appointmentId)
+    .maybeSingle();
+
+  if (existingFeedback) {
+    return {
+      success: false,
+      error: "Feedback has already been submitted for this session.",
+    };
+  }
+
+  const { error: insertError } = await supabase
+    .from("appointment_feedback")
+    .insert({
+      appointment_id: appointmentId,
+      client_id: profile.id,
+      practitioner_id: appt.practitioner_id,
+      rating,
+      feedback_text: feedbackText?.trim() || null,
+    });
+
+  if (insertError) {
+    console.error("Failed to submit feedback:", insertError);
+    return { success: false, error: insertError.message };
+  }
+
+  return { success: true, error: null };
+}
+
+function calculateTimeWithOffset(
+  timeString: string,
+  offsetMinutes: number,
+): string {
+  const [hours, minutes] = timeString.split(":").map(Number);
+  const date = new Date(2000, 0, 1, hours, minutes + offsetMinutes);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:00+00`;
+}
+
+/**
+ * Practitioner books an appointment for a client under an active case.
+ */
+export async function createCaseAppointment({
+  caseId,
+  clientId,
+  serviceId,
+  serviceModeId,
+  appointmentDate,
+  startTime,
+}: {
+  caseId: string;
+  clientId: string;
+  serviceId: string;
+  serviceModeId: string;
+  appointmentDate: string;
+  startTime: string;
+}): Promise<MutationResult> {
+  const supabase = createClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Authentication required." };
+  }
+
+  const { data: profile, error: profileError } = await supabase
+    .from("user_profile")
+    .select("id, role")
+    .eq("user_id", user.id)
+    .single();
+
+  if (
+    profileError ||
+    !profile ||
+    (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")
+  ) {
+    return {
+      success: false,
+      error: "Only practitioners or admins can schedule case appointments.",
+    };
+  }
+
+  // 1. Fetch service details for duration & buffer minutes
+  const { data: service, error: serviceError } = await supabase
+    .from("service")
+    .select("id, duration, buffer_before_minute, buffer_after_minute")
+    .eq("id", serviceId)
+    .single();
+
+  if (serviceError || !service) {
+    return { success: false, error: "Invalid counselling service selected." };
+  }
+
+  const formattedStartTime = `${startTime}:00+00`;
+  const formattedEndTime = calculateTimeWithOffset(
+    startTime,
+    service.duration,
+  );
+  const formattedOccupiedStart = calculateTimeWithOffset(
+    startTime,
+    -service.buffer_before_minute,
+  );
+  const formattedOccupiedEnd = calculateTimeWithOffset(
+    startTime,
+    service.duration + service.buffer_after_minute,
+  );
+
+  // 2. Strict interval collision check: candOccupiedStart < bookedOccupiedEnd && candOccupiedEnd > bookedOccupiedStart
+  const { data: conflicts, error: conflictError } = await supabase
+    .from("appointment")
+    .select("id")
+    .eq("practitioner_id", profile.id)
+    .eq("appointment_date", appointmentDate)
+    .not("appointment_status", "in", '("CANCEL","REJECTED")')
+    .lt("occupied_start", formattedOccupiedEnd)
+    .gt("occupied_end", formattedOccupiedStart);
+
+  if (conflictError) {
+    return { success: false, error: conflictError.message };
+  }
+
+  if (conflicts && conflicts.length > 0) {
+    return {
+      success: false,
+      error:
+        "This time slot conflicts with an existing booking or buffer window. Please select another slot.",
+    };
+  }
+
+  // 3. Insert appointment with case_id
+  const { error: insertError } = await supabase.from("appointment").insert({
+    case_id: caseId,
+    client_id: clientId,
+    practitioner_id: profile.id,
+    service_id: serviceId,
+    service_mode_id: serviceModeId,
+    appointment_date: appointmentDate,
+    start_time: formattedStartTime,
+    end_time: formattedEndTime,
+    occupied_start: formattedOccupiedStart,
+    occupied_end: formattedOccupiedEnd,
+    appointment_status: "CONFIRMED",
+    billing_status: "UNBILLED",
+  });
+
+  if (insertError) {
+    console.error("Failed to create case appointment:", insertError);
+    return { success: false, error: insertError.message };
+  }
+
+  return { success: true, error: null };
+}

@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { createClient } from "@/lib/supabase/client";
+import { updateService, ServiceMethod } from "@/actions/service";
 
 // ==========================================
 // 1. Zod Validation Schema
@@ -33,37 +34,28 @@ const schema = z.object({
     .string()
     .min(3, "Service name must be at least 3 characters.")
     .trim(),
-
   serviceCode: z
     .string()
-    .min(2, "Service code is required.")
-    .trim(),
-
-  description: z
-    .string()
-    .min(1, "Description is required.")
-    .trim(),
-
+    .min(2, "Service code must be at least 2 characters.")
+    .trim()
+    .toUpperCase(),
+  description: z.string().trim(),
   duration: z
-    .number("Duration is required.")
-    .min(1, "At least 1 min.")
-    .int(),
-
+    .number()
+    .min(1, "Duration must be at least 1 minute.")
+    .int("Duration must be a whole number."),
   isActive: z.boolean(),
-
   bufferBeforeMinute: z
-    .number("Buffer is required.")
-    .min(0)
-    .int(),
-
+    .number()
+    .min(0, "Buffer cannot be negative.")
+    .int("Buffer must be a whole number."),
   bufferAfterMinute: z
-    .number("Buffer is required.")
-    .min(0)
-    .int(),
-
+    .number()
+    .min(0, "Buffer cannot be negative.")
+    .int("Buffer must be a whole number."),
   price: z
-    .number("Price is required.")
-    .min(0),
+    .number()
+    .min(0, "Price cannot be negative."),
 });
 
 type FormValues = z.infer<typeof schema>;
@@ -91,16 +83,12 @@ interface Practitioner {
   last_name: string;
 }
 
-type ServiceMethod = "PHYSICAL" | "ONLINE";
-
 // ==========================================
 // 3. Helper
 // ==========================================
 
 function getPractitionerName(p: Practitioner) {
-  return [p.first_name, p.middle_name, p.last_name]
-    .filter(Boolean)
-    .join(" ");
+  return [p.first_name, p.middle_name, p.last_name].filter(Boolean).join(" ");
 }
 
 // ==========================================
@@ -115,18 +103,16 @@ interface EditServiceProps {
 // 5. Main Component
 // ==========================================
 
-export default function EditService({
-  service,
-}: Readonly<EditServiceProps>) {
+export default function EditService({ service }: Readonly<EditServiceProps>) {
   const router = useRouter();
 
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const [practitioners, setPractitioners] = useState<Practitioner[]>([]);
-  const [selectedPractitioners, setSelectedPractitioners] = useState<
-    string[]
-  >([]);
+  const [selectedPractitioners, setSelectedPractitioners] = useState<string[]>(
+    [],
+  );
 
   const [practitionerSearch, setPractitionerSearch] = useState("");
   const [loadingPractitioners, setLoadingPractitioners] = useState(false);
@@ -139,7 +125,6 @@ export default function EditService({
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
-
     defaultValues: {
       serviceName: service.service_name,
       serviceCode: service.service_code,
@@ -159,89 +144,65 @@ export default function EditService({
   useEffect(() => {
     if (!open) return;
 
+    // Reset form values to current service state
+    form.reset({
+      serviceName: service.service_name,
+      serviceCode: service.service_code,
+      description: service.description ?? "",
+      duration: service.duration,
+      isActive: service.is_active,
+      bufferBeforeMinute: service.buffer_before_minute,
+      bufferAfterMinute: service.buffer_after_minute,
+      price: service.price,
+    });
+
     async function loadServiceData() {
       setLoadingPractitioners(true);
-
       const supabase = createClient();
 
       try {
-        // ======================================
-        // Load All Practitioners
-        // ======================================
+        const [practitionersRes, assignedPractitionersRes, modesRes] =
+          await Promise.all([
+            supabase
+              .from("user_profile")
+              .select("id, first_name, middle_name, last_name")
+              .eq("role", "PRACTITIONER")
+              .order("first_name", { ascending: true }),
+            supabase
+              .from("practitioner_service")
+              .select("practitioner_id")
+              .eq("service_id", service.id),
+            supabase
+              .from("service_mode")
+              .select("service_method")
+              .eq("service_id", service.id)
+              .eq("is_active", true),
+          ]);
 
-        const {
-          data: practitionerData,
-          error: practitionerError,
-        } = await supabase
-          .from("user_profile")
-          .select("id, first_name, middle_name, last_name")
-          .eq("role", "PRACTITIONER")
-          .order("first_name", { ascending: true });
-
-        if (practitionerError) {
+        if (practitionersRes.error) {
           toast.error(
-            `Failed to load practitioners: ${practitionerError.message}`
+            `Failed to load practitioners: ${practitionersRes.error.message}`,
           );
-          return;
+        } else {
+          setPractitioners(practitionersRes.data ?? []);
         }
 
-        setPractitioners(practitionerData ?? []);
-
-        // ======================================
-        // Load Selected Practitioners
-        // ======================================
-
-        const {
-          data: practitionerServiceData,
-          error: practitionerServiceError,
-        } = await supabase
-          .from("practitioner_service")
-          .select("practitioner_id")
-          .eq("service_id", service.id);
-
-        if (practitionerServiceError) {
-          toast.error(
-            `Failed to load service practitioners: ${practitionerServiceError.message}`
+        if (assignedPractitionersRes.data) {
+          setSelectedPractitioners(
+            assignedPractitionersRes.data.map((item) => item.practitioner_id),
           );
-          return;
         }
 
-        setSelectedPractitioners(
-          (practitionerServiceData ?? []).map(
-            (item) => item.practitioner_id
-          )
-        );
-
-        // ======================================
-        // Load Selected Service Modes
-        // ======================================
-
-        const {
-          data: serviceModeData,
-          error: serviceModeError,
-        } = await supabase
-          .from("service_mode")
-          .select("service_method")
-          .eq("service_id", service.id)
-          .eq("is_active", true);
-
-        if (serviceModeError) {
-          toast.error(
-            `Failed to load service modes: ${serviceModeError.message}`
+        if (modesRes.data) {
+          setSelectedModes(
+            modesRes.data.map((item) => item.service_method as ServiceMethod),
           );
-          return;
         }
-
-        setSelectedModes(
-          (serviceModeData ?? []).map(
-            (item) => item.service_method as ServiceMethod
-          )
-        );
       } catch (error) {
         toast.error(
           error instanceof Error
             ? error.message
-            : "Failed to load service data."
+            : "Failed to load service configuration.",
         );
       } finally {
         setLoadingPractitioners(false);
@@ -249,7 +210,7 @@ export default function EditService({
     }
 
     loadServiceData();
-  }, [open, service.id]);
+  }, [open, service, form]);
 
   // ==========================================
   // Open / Close Dialog
@@ -257,20 +218,8 @@ export default function EditService({
 
   function handleOpenChange(value: boolean) {
     setOpen(value);
-
     if (!value) {
       setPractitionerSearch("");
-
-      form.reset({
-        serviceName: service.service_name,
-        serviceCode: service.service_code,
-        description: service.description ?? "",
-        duration: service.duration,
-        isActive: service.is_active,
-        bufferBeforeMinute: service.buffer_before_minute,
-        bufferAfterMinute: service.buffer_after_minute,
-        price: service.price,
-      });
     }
   }
 
@@ -282,7 +231,7 @@ export default function EditService({
     setSelectedModes((current) =>
       current.includes(mode)
         ? current.filter((item) => item !== mode)
-        : [...current, mode]
+        : [...current, mode],
     );
   }
 
@@ -294,7 +243,7 @@ export default function EditService({
     setSelectedPractitioners((current) =>
       current.includes(id)
         ? current.filter((item) => item !== id)
-        : [...current, id]
+        : [...current, id],
     );
   }
 
@@ -304,165 +253,61 @@ export default function EditService({
 
   async function onSubmit(values: FormValues) {
     if (selectedModes.length === 0) {
-      toast.error("Select at least one service mode.");
+      toast.error("Please select at least one service mode.");
       return;
     }
 
     if (selectedPractitioners.length === 0) {
-      toast.error("Select at least one practitioner.");
+      toast.error("Please assign at least one practitioner.");
       return;
     }
 
     setLoading(true);
 
-    const supabase = createClient();
-
     try {
-      // ========================================
-      // 1. Update Main Service
-      // ========================================
+      const res = await updateService({
+        id: service.id,
+        serviceName: values.serviceName,
+        serviceCode: values.serviceCode,
+        description: values.description,
+        duration: values.duration,
+        isActive: values.isActive,
+        bufferBeforeMinute: values.bufferBeforeMinute,
+        bufferAfterMinute: values.bufferAfterMinute,
+        price: values.price,
+        serviceModes: selectedModes,
+        practitionerIds: selectedPractitioners,
+      });
 
-      const { error: serviceError } = await supabase
-        .from("service")
-        .update({
-          service_name: values.serviceName,
-          service_code: values.serviceCode,
-          description: values.description,
-          duration: values.duration,
-          is_active: values.isActive,
-          buffer_before_minute: values.bufferBeforeMinute,
-          buffer_after_minute: values.bufferAfterMinute,
-          price: values.price,
-        })
-        .eq("id", service.id);
-
-      if (serviceError) {
-        toast.error(
-          serviceError.code === "23505"
-            ? "Service name or service code already exists."
-            : serviceError.message
-        );
-
+      if (!res.success) {
+        toast.error(res.error || "Failed to update service.");
         return;
       }
 
-      // ========================================
-      // 2. Delete Existing Service Modes
-      // ========================================
-
-      const { error: deleteModeError } = await supabase
-        .from("service_mode")
-        .delete()
-        .eq("service_id", service.id);
-
-      if (deleteModeError) {
-        toast.error(
-          `Failed to update service modes: ${deleteModeError.message}`
-        );
-
-        return;
-      }
-
-      // ========================================
-      // 3. Insert New Service Modes
-      // ========================================
-
-      const serviceModeData = selectedModes.map((mode) => ({
-        service_id: service.id,
-        service_method: mode,
-        is_active: true,
-      }));
-
-      const { error: modeInsertError } = await supabase
-        .from("service_mode")
-        .insert(serviceModeData);
-
-      if (modeInsertError) {
-        toast.error(
-          `Failed to update service modes: ${modeInsertError.message}`
-        );
-
-        return;
-      }
-
-      // ========================================
-      // 4. Delete Existing Practitioner Relations
-      // ========================================
-
-      const { error: deletePractitionerError } = await supabase
-        .from("practitioner_service")
-        .delete()
-        .eq("service_id", service.id);
-
-      if (deletePractitionerError) {
-        toast.error(
-          `Failed to update practitioners: ${deletePractitionerError.message}`
-        );
-
-        return;
-      }
-
-      // ========================================
-      // 5. Insert New Practitioner Relations
-      // ========================================
-
-      const practitionerServiceData = selectedPractitioners.map(
-        (practitionerId) => ({
-          practitioner_id: practitionerId,
-          service_id: service.id,
-        })
-      );
-
-      const { error: practitionerInsertError } = await supabase
-        .from("practitioner_service")
-        .insert(practitionerServiceData);
-
-      if (practitionerInsertError) {
-        toast.error(
-          `Failed to update practitioners: ${practitionerInsertError.message}`
-        );
-
-        return;
-      }
-
-      // ========================================
-      // 6. Success
-      // ========================================
-
-      toast.success("Service updated successfully.");
-
+      toast.success(res.message || "Service updated successfully.");
       setOpen(false);
-
       router.refresh();
     } catch (error) {
       toast.error(
         error instanceof Error
           ? error.message
-          : "An unexpected error occurred."
+          : "An unexpected error occurred.",
       );
     } finally {
       setLoading(false);
     }
   }
 
-  // ==========================================
-  // Filter Practitioners
-  // ==========================================
-
   const filteredPractitioners = practitioners.filter((p) =>
     getPractitionerName(p)
       .toLowerCase()
-      .includes(practitionerSearch.toLowerCase().trim())
+      .includes(practitionerSearch.toLowerCase().trim()),
   );
-
-  // ==========================================
-  // UI
-  // ==========================================
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="outline" size="sm" className="h-8 text-xs">
           Edit
         </Button>
       </DialogTrigger>
@@ -470,9 +315,8 @@ export default function EditService({
       <DialogContent className="max-h-[90vh] sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Edit Service</DialogTitle>
-
           <DialogDescription>
-            Update the counselling service, availability, modes, and
+            Update counselling service settings, availability, modes, and
             practitioners.
           </DialogDescription>
         </DialogHeader>
@@ -483,17 +327,11 @@ export default function EditService({
           noValidate
         >
           <div className="max-h-[65vh] space-y-6 overflow-y-auto px-1 py-2">
-            {/* ========================================
-                Basic Information
-            ======================================== */}
-
+            {/* Basic Information */}
             <section className="space-y-4">
               <div>
-                <h3 className="text-sm font-semibold">
-                  Basic Information
-                </h3>
-
-                <p className="text-sm text-muted-foreground">
+                <h3 className="text-sm font-semibold">Basic Information</h3>
+                <p className="text-xs text-muted-foreground">
                   Core details for this service.
                 </p>
               </div>
@@ -505,21 +343,19 @@ export default function EditService({
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
                       <label
-                        htmlFor="serviceName"
+                        htmlFor="editServiceName"
                         className="block text-sm font-medium"
                       >
-                        Service Name
+                        Service Name <span className="text-destructive">*</span>
                       </label>
-
                       <Input
                         {...field}
-                        id="serviceName"
+                        id="editServiceName"
                         disabled={loading}
                         placeholder="Individual Counselling"
                       />
-
                       {fieldState.error && (
-                        <p className="text-sm text-destructive">
+                        <p className="text-xs text-destructive">
                           {fieldState.error.message}
                         </p>
                       )}
@@ -533,21 +369,19 @@ export default function EditService({
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
                       <label
-                        htmlFor="serviceCode"
+                        htmlFor="editServiceCode"
                         className="block text-sm font-medium"
                       >
-                        Service Code
+                        Service Code <span className="text-destructive">*</span>
                       </label>
-
                       <Input
                         {...field}
-                        id="serviceCode"
+                        id="editServiceCode"
                         disabled={loading}
                         placeholder="SRV001"
                       />
-
                       {fieldState.error && (
-                        <p className="text-sm text-destructive">
+                        <p className="text-xs text-destructive">
                           {fieldState.error.message}
                         </p>
                       )}
@@ -562,22 +396,20 @@ export default function EditService({
                 render={({ field, fieldState }) => (
                   <div className="space-y-2">
                     <label
-                      htmlFor="description"
+                      htmlFor="editDescription"
                       className="block text-sm font-medium"
                     >
                       Description
                     </label>
-
                     <Textarea
                       {...field}
-                      id="description"
+                      id="editDescription"
                       rows={3}
                       disabled={loading}
                       placeholder="Describe the service..."
                     />
-
                     {fieldState.error && (
-                      <p className="text-sm text-destructive">
+                      <p className="text-xs text-destructive">
                         {fieldState.error.message}
                       </p>
                     )}
@@ -586,18 +418,12 @@ export default function EditService({
               />
             </section>
 
-            {/* ========================================
-                Service Settings
-            ======================================== */}
-
+            {/* Service Settings */}
             <section className="space-y-4">
               <div>
-                <h3 className="text-sm font-semibold">
-                  Service Settings
-                </h3>
-
-                <p className="text-sm text-muted-foreground">
-                  Configure timing and pricing.
+                <h3 className="text-sm font-semibold">Service Settings</h3>
+                <p className="text-xs text-muted-foreground">
+                  Configure session timing and pricing.
                 </p>
               </div>
 
@@ -608,24 +434,25 @@ export default function EditService({
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
                       <label
-                        htmlFor="duration"
+                        htmlFor="editDuration"
                         className="block text-sm font-medium"
                       >
-                        Duration (Minutes)
+                        Duration (Minutes){" "}
+                        <span className="text-destructive">*</span>
                       </label>
-
                       <Input
-                        {...field}
-                        id="duration"
+                        id="editDuration"
                         type="number"
+                        min="1"
+                        step="1"
                         disabled={loading}
+                        value={field.value || ""}
                         onChange={(e) =>
-                          field.onChange(e.target.valueAsNumber)
+                          field.onChange(Number(e.target.value) || 0)
                         }
                       />
-
                       {fieldState.error && (
-                        <p className="text-sm text-destructive">
+                        <p className="text-xs text-destructive">
                           {fieldState.error.message}
                         </p>
                       )}
@@ -639,25 +466,24 @@ export default function EditService({
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
                       <label
-                        htmlFor="price"
+                        htmlFor="editPrice"
                         className="block text-sm font-medium"
                       >
-                        Price (RM)
+                        Price (RM) <span className="text-destructive">*</span>
                       </label>
-
                       <Input
-                        {...field}
-                        id="price"
+                        id="editPrice"
                         type="number"
                         step="0.01"
+                        min="0"
                         disabled={loading}
+                        value={field.value || ""}
                         onChange={(e) =>
-                          field.onChange(e.target.valueAsNumber)
+                          field.onChange(Number(e.target.value) || 0)
                         }
                       />
-
                       {fieldState.error && (
-                        <p className="text-sm text-destructive">
+                        <p className="text-xs text-destructive">
                           {fieldState.error.message}
                         </p>
                       )}
@@ -671,24 +497,24 @@ export default function EditService({
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
                       <label
-                        htmlFor="bufferBefore"
+                        htmlFor="editBufferBefore"
                         className="block text-sm font-medium"
                       >
                         Buffer Before (Mins)
                       </label>
-
                       <Input
-                        {...field}
-                        id="bufferBefore"
+                        id="editBufferBefore"
                         type="number"
+                        min="0"
+                        step="1"
                         disabled={loading}
+                        value={field.value ?? 0}
                         onChange={(e) =>
-                          field.onChange(e.target.valueAsNumber)
+                          field.onChange(Number(e.target.value) || 0)
                         }
                       />
-
                       {fieldState.error && (
-                        <p className="text-sm text-destructive">
+                        <p className="text-xs text-destructive">
                           {fieldState.error.message}
                         </p>
                       )}
@@ -702,24 +528,24 @@ export default function EditService({
                   render={({ field, fieldState }) => (
                     <div className="space-y-2">
                       <label
-                        htmlFor="bufferAfter"
+                        htmlFor="editBufferAfter"
                         className="block text-sm font-medium"
                       >
                         Buffer After (Mins)
                       </label>
-
                       <Input
-                        {...field}
-                        id="bufferAfter"
+                        id="editBufferAfter"
                         type="number"
+                        min="0"
+                        step="1"
                         disabled={loading}
+                        value={field.value ?? 0}
                         onChange={(e) =>
-                          field.onChange(e.target.valueAsNumber)
+                          field.onChange(Number(e.target.value) || 0)
                         }
                       />
-
                       {fieldState.error && (
-                        <p className="text-sm text-destructive">
+                        <p className="text-xs text-destructive">
                           {fieldState.error.message}
                         </p>
                       )}
@@ -728,24 +554,18 @@ export default function EditService({
                 />
               </div>
 
-              {/* ========================================
-                  Status
-              ======================================== */}
-
+              {/* Status Switch */}
               <Controller
                 name="isActive"
                 control={form.control}
                 render={({ field }) => (
                   <div className="flex items-center justify-between rounded-lg border p-4">
                     <div>
-                      <p className="text-sm font-medium">
-                        Service Status
-                      </p>
-
+                      <p className="text-sm font-medium">Service Status</p>
                       <p className="text-xs text-muted-foreground">
                         {field.value
-                          ? "Available for booking"
-                          : "Unavailable for booking"}
+                          ? "Available for client booking"
+                          : "Hidden from client booking"}
                       </p>
                     </div>
 
@@ -759,70 +579,59 @@ export default function EditService({
               />
             </section>
 
-            {/* ========================================
-                Service Modes
-            ======================================== */}
-
+            {/* Service Modes */}
             <section className="space-y-3">
-              <h3 className="text-sm font-semibold">
-                Service Mode
-              </h3>
+              <div>
+                <h3 className="text-sm font-semibold">Service Mode</h3>
+                <p className="text-xs text-muted-foreground">
+                  Select available consultation methods.
+                </p>
+              </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
-                {(["PHYSICAL", "ONLINE"] as ServiceMethod[]).map(
-                  (mode) => {
-                    const active = selectedModes.includes(mode);
+                {(["PHYSICAL", "ONLINE"] as ServiceMethod[]).map((mode) => {
+                  const active = selectedModes.includes(mode);
 
-                    return (
-                      <button
-                        key={mode}
-                        type="button"
-                        disabled={loading}
-                        onClick={() => toggleMode(mode)}
-                        className={`rounded-lg border p-4 text-left transition ${
-                          active
-                            ? "border-primary bg-primary/5"
-                            : "border-input hover:bg-muted/50"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <div>
-                            <p className="font-medium capitalize">
-                              {mode.toLowerCase()}
-                            </p>
-
-                            <p className="text-xs text-muted-foreground">
-                              {mode === "PHYSICAL"
-                                ? "In-person attendance."
-                                : "Online virtual session."}
-                            </p>
-                          </div>
-
-                          {active && (
-                            <Check className="h-4 w-4 text-primary" />
-                          )}
+                  return (
+                    <button
+                      key={mode}
+                      type="button"
+                      disabled={loading}
+                      onClick={() => toggleMode(mode)}
+                      className={`rounded-lg border p-4 text-left transition ${
+                        active
+                          ? "border-primary bg-primary/5"
+                          : "border-input hover:bg-muted/50"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <p className="font-medium capitalize text-sm">
+                            {mode.toLowerCase()}
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            {mode === "PHYSICAL"
+                              ? "In-person clinic attendance."
+                              : "Virtual telehealth session."}
+                          </p>
                         </div>
-                      </button>
-                    );
-                  }
-                )}
+
+                        {active && <Check className="h-4 w-4 text-primary" />}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
 
-            {/* ========================================
-                Practitioners
-            ======================================== */}
-
+            {/* Practitioners */}
             <section className="space-y-3">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-sm font-semibold">
-                    Practitioners
-                  </h3>
-
+                  <h3 className="text-sm font-semibold">Practitioners</h3>
                   <p className="text-xs text-muted-foreground">
-                    {selectedPractitioners.length} of{" "}
-                    {practitioners.length} selected
+                    {selectedPractitioners.length} of {practitioners.length}{" "}
+                    assigned
                   </p>
                 </div>
 
@@ -831,11 +640,10 @@ export default function EditService({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="h-8 text-xs"
                     disabled={loadingPractitioners || loading}
                     onClick={() =>
-                      setSelectedPractitioners(
-                        practitioners.map((p) => p.id)
-                      )
+                      setSelectedPractitioners(practitioners.map((p) => p.id))
                     }
                   >
                     Select all
@@ -845,10 +653,9 @@ export default function EditService({
                     type="button"
                     variant="ghost"
                     size="sm"
+                    className="h-8 text-xs"
                     disabled={loadingPractitioners || loading}
-                    onClick={() =>
-                      setSelectedPractitioners([])
-                    }
+                    onClick={() => setSelectedPractitioners([])}
                   >
                     Clear
                   </Button>
@@ -859,17 +666,12 @@ export default function EditService({
                 <div className="border-b p-2">
                   <div className="relative">
                     <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-
                     <Input
-                      placeholder="Search..."
-                      className="pl-8 text-sm"
+                      placeholder="Search practitioners..."
+                      className="pl-8 text-xs h-9"
                       value={practitionerSearch}
-                      disabled={
-                        loadingPractitioners || loading
-                      }
-                      onChange={(e) =>
-                        setPractitionerSearch(e.target.value)
-                      }
+                      disabled={loadingPractitioners || loading}
+                      onChange={(e) => setPractitionerSearch(e.target.value)}
                     />
                   </div>
                 </div>
@@ -877,7 +679,7 @@ export default function EditService({
                 <div className="max-h-48 divide-y overflow-y-auto">
                   {loadingPractitioners ? (
                     <p className="p-4 text-center text-xs text-muted-foreground">
-                      Loading...
+                      Loading practitioners...
                     </p>
                   ) : filteredPractitioners.length === 0 ? (
                     <p className="p-4 text-center text-xs text-muted-foreground">
@@ -885,20 +687,17 @@ export default function EditService({
                     </p>
                   ) : (
                     filteredPractitioners.map((p) => {
-                      const selected =
-                        selectedPractitioners.includes(p.id);
+                      const selected = selectedPractitioners.includes(p.id);
 
                       return (
                         <button
                           key={p.id}
                           type="button"
                           disabled={loading}
-                          onClick={() =>
-                            togglePractitioner(p.id)
-                          }
+                          onClick={() => togglePractitioner(p.id)}
                           className="flex w-full items-center justify-between px-3 py-2 text-left hover:bg-muted/50 disabled:cursor-not-allowed disabled:opacity-50"
                         >
-                          <span className="text-sm font-medium">
+                          <span className="text-xs font-medium">
                             {getPractitionerName(p)}
                           </span>
 
@@ -909,9 +708,7 @@ export default function EditService({
                                 : "border-input"
                             }`}
                           >
-                            {selected && (
-                              <Check className="h-3 w-3" />
-                            )}
+                            {selected && <Check className="h-3 w-3" />}
                           </div>
                         </button>
                       );
@@ -922,7 +719,7 @@ export default function EditService({
             </section>
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="gap-2 sm:gap-0">
             <Button
               type="button"
               variant="outline"

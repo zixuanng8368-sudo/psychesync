@@ -21,10 +21,11 @@ export function ManageGoogleButton({ googleIdentity, canUnlink }: Readonly<Props
     setLoading(true);
     setErrorMsg(null);
 
+    const redirectPath = encodeURIComponent(window.location.pathname);
     const { error } = await supabase.auth.linkIdentity({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/auth/callback?next=/settings`,
+        redirectTo: `${window.location.origin}/auth/callback?next=${redirectPath}`,
       },
     });
 

@@ -13,7 +13,7 @@
 
 ### Core System Goals:
 1. **Clinical Administration:** Manage clinic practitioners, counselling services, pricing, durations, buffer times, and service modes (`PHYSICAL`, `ONLINE`, `BOTH`), and oversee billing, invoices, and clinic reports.
-2. **Clinical Case & Practitioner Hub:** Manage client records, formal counselling cases (`case`), appointment schedules, session availability (`availability`), and author psychoeducational resources (`resource`) with rich-text content.
+2. **Clinical Case Management & Practitioner Hub:** Manage client records, formal counselling episodes (`case`), structured SOAP clinical session notes (`clinical_notes`), formal diagnoses (DSM-5 / ICD-11), treatment plans (goals & modalities), and case progress metrics. Seamlessly auto-provision cases on first-time appointment bookings and allow practitioners to create new cases or move appointments between cases. Author psychoeducational resources (`resource`) with rich-text content.
 3. **Client Self-Service Portal:** Allow clients to browse services, book appointments with real-time slot conflict calculation, pay online or track invoice status, attend in-app voice consultations, read resources, and engage in comments.
 4. **Strictly Isolated Realtime Messaging (Confidentiality):** Enable 1-on-1 messaging between clients and practitioners via Supabase Realtime **only** if an active clinical relationship exists (via `appointment` or `case`). Client-to-client communication is strictly prohibited.
 5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) — **strictly avoiding Google Meet**.
@@ -38,6 +38,7 @@ The following tables and enums represent the **exact current database schema** i
 | **`availability`** | `id` (UUID) | `practitioner_id` -> `user_profile(id)` | Stores working days (`day_of_week`), `start_time`, `end_time`. |
 | **`"case"`** | `id` (UUID) | `client_id` -> `user_profile`, `practitioner_id` -> `user_profile` | Manages counselling cases, diagnosis, treatment plans, case status. |
 | **`appointment`** | `id` (UUID) | `client_id`, `practitioner_id`, `service_id`, `service_mode_id`, `case_id` | Stores session date, start/end/occupied times, appointment & billing statuses, `google_meet_url`. |
+| **`clinical_notes`** | `id` (UUID) | `appointment_id` -> `appointment(id)`, `practitioner_id` -> `user_profile(id)` | Stores structured SOAP clinical session notes (`subjective`, `objective`, `assessment`, `plan`, `additional`), note title, and lock status (`is_locked`, `locked_at`). |
 | **`appointment_feedback`**| `id` (UUID) | `appointment_id`, `client_id`, `practitioner_id` | Client ratings & session feedback text. |
 | **`invoice`** | `id` (UUID) | Unique `invoice_number` (IDENTITY) | Stores invoice date, subtotal, discount, total amount, status (`DRAFT`, `ISSUED`, `PAID`, `VOID`). |
 | **`invoice_item`** | `id` (UUID) | `invoice_id` -> `invoice(id)`, `appointment_id` -> `appointment(id)` | Line items for appointments/fees, quantity, unit price, line total. |
@@ -113,6 +114,12 @@ The following tables and enums represent the **exact current database schema** i
 - **Inbox Module (COMPLETED):** Implemented via `inbox_migration.sql` with `conversation` and `message` tables, auto-sync and notification triggers, clinical confidentiality RLS policies, and Supabase Realtime publication. Full UI stack implemented across portal and dashboard.
 - **Voice Consultation:** `appointment` currently has `google_meet_url text null`. Needs to be transitioned to third-party WebRTC room tokens.
 
+### 8. `clinical_notes` Session Integrity & Strict RLS
+- **State in Schema:** `clinical_notes` table contains structured SOAP fields (`subjective`, `objective`, `assessment`, `plan`, `additional`) and lock timestamps (`is_locked`, `locked_at`).
+- **Severity:** **MEDIUM (Confidentiality & Constraint Enforcement)**.
+- **Problem:** Needs `UNIQUE(appointment_id)` to guarantee 1-on-1 session note correspondence and an index on `(practitioner_id)`. RLS policies must strictly prevent clients from reading therapist session notes while allowing practitioners to edit only unlocked notes (`is_locked = false`).
+- **Correction Required:** Add unique constraint on `appointment_id`, add performance indexes, and apply strict medical privacy RLS policies.
+
 ---
 
 ## 4. Entity-Relationship Architecture (Updated)
@@ -132,6 +139,8 @@ erDiagram
     user_profile ||--o{ practitioner_service : "practitioner"
     
     "case" ||--o{ appointment : "groups"
+    appointment ||--o| clinical_notes : "documents session via SOAP"
+    user_profile ||--o{ clinical_notes : "practitioner authors"
     user_profile ||--o{ appointment : "client / practitioner"
     service ||--|| appointment : "booked service"
     service_mode ||--|| appointment : "booked mode"
@@ -148,11 +157,315 @@ erDiagram
 
 ---
 
-## 5. Billing and Payment Module Design (ToyyibPay Sandbox Integration)
+## 5. Clinical Case Management Module Design (Automated Lifecycle, SOAP Notes, Treatment Planning, Diagnosis & Progress Tracking)
+
+### 5.1. Module Overview & Clinical Purpose
+
+In mental healthcare and psychological counselling, an **appointment** represents an isolated temporal event (a 50-minute consultation slot), whereas a **case** represents an ongoing **Episode of Care**. A single client may have multiple appointments that collectively form a therapeutic case, or distinct cases over time (e.g., an individual psychotherapy case for Generalized Anxiety, followed months later by a Couples Counselling case).
+
+The Clinical Case Management Module binds client consultations, clinical observations, diagnostic impressions, treatment goals, and longitudinal recovery tracking into a single unified clinical record.
+
+### 5.2. Core System Requirements & Business Rules (Interview-Aligned)
+
+1. **Appointment-Driven Automated Case Creation & Assignment:**
+   - **First-Time Booking Automation:** When a client books an appointment with a practitioner:
+     - The system checks whether an active open case (`case_status = 'OPEN'`) already exists between this `(client_id, practitioner_id)` pair.
+     - **If no open case exists (or all prior cases were closed):** A new formal counselling case is **automatically created** in the `"case"` table with:
+       - `case_title`: `"Initial Counselling Case - [Client Full Name]"`
+       - `case_description`: `"Episode of care automatically established from initial appointment booking on [Date]."`
+       - `case_status`: `'OPEN'`
+       - `opened_date`: `appointment_date` (or `CURRENT_DATE`)
+       - `closed_date`: `NULL`
+       - The newly generated `case.id` is automatically linked to `appointment.case_id`.
+     - **If an open case already exists:** The appointment automatically attaches to the client's **latest active OPEN case** with that practitioner (`appointment.case_id = latest_open_case.id`), ensuring smooth continuity without requiring clients to know internal case structures.
+   - **Multiple Concurrent Open Cases Allowed:** A client may have multiple active open cases with the same practitioner simultaneously (e.g. concurrent Individual Psychotherapy and Couples Therapy). New appointments auto-attach to the most recent open case, and the practitioner can reassign them as needed.
+
+2. **Practitioner Case Controls & Appointment Reassignment:**
+   - **Create New Case:** A practitioner can create a new case manually for any assigned client at any time from the Client Dossier (`/dashboard/client/[id]`).
+   - **Move Appointment into Another Case:** Practitioners can seamlessly move an appointment (along with its clinical notes) to a different existing case of that client at any time directly from `/dashboard/appointment/[id]` via a "Move to Case" dialog. Note lock status and audit history are strictly preserved during moves.
+   - **Unlink / Standalone Appointment:** If an appointment is a one-off screening, triage session, or emergency consultation that should not belong to a case, the practitioner can decouple it (`appointment.case_id = NULL`).
+
+3. **Strict Confidentiality — 100% Practitioner-Only:**
+   - The entire Clinical Case Management module (Case Information, Diagnosis, Treatment Plan, Clinical Notes, and Case Progress) is **strictly internal and confidential** to practitioners and clinic admins.
+   - Clients have **no access** to cases in `/portal`; they interact strictly with appointments, voice calls, resources, and billing.
+
+4. **The 5 Core Pillars of Clinical Case Management:**
+   - **Pillar 1: Case Information:** Case identity, status (`OPEN` / `CLOSED`), dates, presenting problem, client overview, and permanent discharge lock.
+   - **Pillar 2: Clinical Notes (Dual-Access SOAP Format & Legal Locking):** Session-by-session clinical documentation authored in `/dashboard/appointment/[id]` and aggregated in `/dashboard/client/[id]/case/[caseId]`. Follows the SOAP framework with digital signing/locking (`is_locked`, `locked_at`).
+   - **Pillar 3: Diagnosis (Tiptap Rich-Text):** DSM-5 / ICD-11 coding, symptom severity, and biopsychosocial formulation authored with rich-text formatting (headings, bullet points, bold).
+   - **Pillar 4: Treatment Plan (Tiptap Rich-Text):** Therapeutic modalities (CBT, ACT, Psychodynamic, SFBT), problem lists, SMART goals, actionable interventions, and review cycles.
+   - **Pillar 5: Case Progress (Comprehensive Hub):** Session attendance metrics (% completed, no-show, cancelled) + chronological session timeline with note status + case milestone stages (Intake, Active Intervention, Maintenance, Discharge).
+
+---
+
+### 5.3. Deep Architectural Breakdown of the 5 Pillars
+
+#### Pillar 1: Case Information
+- **Database Entity:** `public."case"`
+  - `id` (UUID PK): Unique case identifier.
+  - `client_id` (UUID FK -> `user_profile.id`): Client receiving care.
+  - `practitioner_id` (UUID FK -> `user_profile.id`): Attending therapist/counsellor.
+  - `case_title` (TEXT): Descriptive case title (e.g., "Major Depressive Episode & Stress Management").
+  - `case_description` (TEXT): Chief complaint, intake background, presenting symptoms, and referral source.
+  - `case_status` (ENUM `case_status`: `'OPEN'`, `'CLOSED'`): Operational status of episode of care.
+  - `opened_date` (DATE): Date therapy initiated.
+  - `closed_date` (DATE NULL): Date case officially terminated.
+- **Case Lifecycle Transitions & Irreversible Discharge Lock:**
+  - **Closing a Case (Discharge):** Practitioner selects closure reason (Goals Met, Discontinued, Referred Out, Inactivity), enters closing summary, sets `case_status = 'CLOSED'` and `closed_date = CURRENT_DATE`.
+  - **Permanent Read-Only Lock:** Once closed, a case is **permanently archived as read-only** to ensure medicolegal integrity. Resuming therapy requires creating a completely new case (which happens automatically if a returning client books after previous cases are closed).
+
+#### Pillar 2: Clinical Notes (Dual-Access SOAP Format & Legal Locking)
+- **Database Entity:** `public.clinical_notes`
+  - `id` (UUID PK): Unique note record identifier.
+  - `appointment_id` (UUID FK -> `appointment.id` UNIQUE): 1-on-1 link to specific consultation session.
+  - `practitioner_id` (UUID FK -> `user_profile.id`): Authoring clinician.
+  - `note_title` (TEXT): Session note label (e.g., "Session 4: Cognitive Restructuring & Behavioural Activation").
+  - `subjective` (TEXT): Client's reported feelings, emotional state, recent life events, verbatim statements, and self-rated mood.
+  - `objective` (TEXT): Clinician's empirical observations during the session (affect, posture, motor activity, speech rate, appearance, Mental Status Exam / MSE markers).
+  - `assessment` (TEXT): Clinical synthesis, progress towards treatment goals, symptom changes since prior session, and safety/risk assessment (suicidality, self-harm, harm to others).
+  - `plan` (TEXT): Therapeutic interventions utilized, homework/action items assigned to client, changes to treatment frequency, next session date.
+  - `additional` (TEXT): Collateral information, contact with family/physicians, crisis safety plans.
+  - `is_locked` (BOOLEAN DEFAULT `false`): Digital lock flag.
+  - `locked_at` (TIMESTAMPTZ NULL): Timestamp of when note was locked.
+- **Dual-Access Workflow:**
+  - **Appointment Workspace (`/dashboard/appointment/[id]`):** Clinicians author, edit, and update SOAP notes directly during or immediately after the consultation session.
+  - **Case Workspace (`/dashboard/client/[id]/case/[caseId]`):** Aggregates all session notes belonging to the case in a unified chronological feed with quick search and preview.
+- **Digital Locking Workflow:**
+  - While `is_locked = false`, practitioner can freely draft and revise notes.
+  - Once finalized, practitioner clicks **"Sign & Lock Note"**, setting `is_locked = true` and `locked_at = now()`.
+  - Locked notes become strictly read-only to preserve legal integrity and clinical audit trails.
+
+#### Pillar 3: Diagnosis (Tiptap Rich-Text Editor)
+- **Clinical Formulation & Standards:**
+  - Stored in `case.diagnosis` as rich text (Markdown / Tiptap JSON).
+  - Authored via PsycheSync's built-in Tiptap Editor (`components/tiptap-editor/rich-text-editor.tsx`).
+  - Allows practitioners to format diagnostic formulations with clear typographic structure:
+    - Diagnostic Codes & Classification (ICD-10/ICD-11 & DSM-5: e.g., `F41.1 Generalized Anxiety Disorder`).
+    - Severity & Specifiers (Mild, Moderate, Severe, In Partial/Full Remission).
+    - Biopsychosocial Formulation (The 4Ps: Predisposing, Precipitating, Perpetuating, and Protective factors).
+
+#### Pillar 4: Treatment Plan (Tiptap Rich-Text Editor)
+- **Therapeutic Framework & Interventions:**
+  - Stored in `case.treatment_plan` as rich text (Markdown / Tiptap JSON).
+  - Authored via PsycheSync's built-in Tiptap Editor with rich formatting (headings, checklists, bulleted action items).
+  - Standardized Therapeutic Sections:
+    - Modality Applied (CBT, ACT, SFBT, Psychodynamic, DBT).
+    - Prioritized Problem List.
+    - SMART Goals (Short-term 1–4 weeks, Long-term 2–6 months).
+    - Clinical Interventions & Coping Skills (behavioral experiments, thought logs, grounding techniques).
+    - Review Cycle Schedule (e.g. evaluated every 4 sessions).
+
+#### Pillar 5: Case Progress (Comprehensive Progress Hub)
+- **Integrated Progress Metrics & Milestones:**
+  - **Attendance Analytics:** Donut & bar charts showing total sessions, completed sessions, no-shows, and cancellations ($\text{Compliance Rate} = \frac{\text{Completed}}{\text{Total Booked}} \times 100\%$).
+  - **Chronological Session Timeline:** Interactive stream of all sessions within the case with session dates, mode (Online vs Physical), and clinical note badge (`Draft`, `Locked`, `Missing`).
+  - **Case Milestone Stages:** Visual progression tracker indicating current clinical stage:
+    $$\text{Intake / Assessment} \longrightarrow \text{Active Intervention} \longrightarrow \text{Maintenance / Review} \longrightarrow \text{Discharge}$$
+  - **Active Duration:** Elapsed weeks and months since `opened_date`.
+  - Goal Milestone Tracking: Visual status per goal (`Not Started`, `In Progress`, `Achieved`, `Needs Adjustment`).
+  - Longitudinal Assessment Outcomes: Symptom tracking over time (baseline intake score vs mid-treatment vs discharge).
+
+---
+
+### 5.4. Database Schema Migrations & Stored Procedures
+
+#### 1. Schema Corrections for `"case"` and `clinical_notes`:
+```sql
+-- 1. Ensure case.closed_date is nullable for open cases
+alter table public."case" 
+  alter column closed_date drop not null;
+
+-- 2. Ensure indexes on case and clinical_notes for fast queries
+create index if not exists idx_case_client_practitioner 
+  on public."case"(client_id, practitioner_id);
+
+create index if not exists idx_case_status 
+  on public."case"(case_status);
+
+create index if not exists idx_appointment_case_id 
+  on public.appointment(case_id);
+
+create index if not exists idx_clinical_notes_appointment 
+  on public.clinical_notes(appointment_id);
+
+create index if not exists idx_clinical_notes_practitioner 
+  on public.clinical_notes(practitioner_id);
+```
+
+#### 2. Automatic Case Creation Trigger on Appointment Booking:
+```sql
+-- Function to automatically assign an active open case or create a new one on appointment insert
+create or replace function public.fn_auto_create_or_assign_case_on_appointment()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_open_case_id uuid;
+  v_client_name text;
+begin
+  -- Only execute if appointment does not already have an assigned case_id
+  if new.case_id is null and new.client_id is not null and new.practitioner_id is not null then
+    -- Check for an existing open case between this client and practitioner
+    select id into v_open_case_id
+    from public."case"
+    where client_id = new.client_id 
+      and practitioner_id = new.practitioner_id
+      and case_status = 'OPEN'
+    order by opened_date desc, created_at desc
+    limit 1;
+
+    if v_open_case_id is not null then
+      -- Link existing open case
+      new.case_id := v_open_case_id;
+    else
+      -- Fetch client name for a friendly default title
+      select coalesce(trim(concat(first_name, ' ', last_name)), 'Client')
+      into v_client_name
+      from public.user_profile
+      where id = new.client_id;
+
+      -- Automatically create a new initial case
+      insert into public."case" (
+        client_id,
+        practitioner_id,
+        case_title,
+        case_description,
+        case_status,
+        opened_date,
+        closed_date,
+        created_at,
+        updated_at
+      ) values (
+        new.client_id,
+        new.practitioner_id,
+        'Initial Counselling Case - ' || v_client_name,
+        'Automatically created upon initial appointment booking.',
+        'OPEN',
+        coalesce(new.appointment_date, current_date),
+        null,
+        now(),
+        now()
+      )
+      returning id into v_open_case_id;
+
+      -- Assign newly generated case to appointment
+      new.case_id := v_open_case_id;
+    end if;
+  end if;
+
+  return new;
+end;
+$$;
+
+-- Trigger firing before appointment insertion
+drop trigger if exists trg_auto_case_on_appointment on public.appointment;
+create trigger trg_auto_case_on_appointment
+before insert on public.appointment
+for each row
+execute function public.fn_auto_create_or_assign_case_on_appointment();
+```
+
+#### 3. Row Level Security (RLS) Policies:
+- **`case` Table:**
+  - `SELECT`: Attending practitioner (`practitioner_id = current_profile_id()`), clinic admin, or client receiving care (`client_id = current_profile_id()`).
+  - `INSERT` / `UPDATE`: Attending practitioner or clinic admin only.
+- **`clinical_notes` Table:**
+  - `SELECT`: Attending practitioner (`practitioner_id = current_profile_id()`) or clinic admin. (Clients have **no** select policy).
+  - `INSERT`: Attending practitioner on the appointment.
+  - `UPDATE`: Attending practitioner only when `is_locked = false`.
+
+---
+
+### 5.5. Sequence Diagram: Case Lifecycle & Note Locking
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Client
+    actor Practitioner as Practitioner
+    participant App as PsycheSync App
+    participant DB as Supabase DB
+
+    Note over Client, DB: Stage 1: First-Time Appointment Booking
+    Client->>App: Book First Appointment with Practitioner
+    App->>DB: INSERT INTO appointment (client_id, practitioner_id, appointment_date, case_id: NULL)
+    DB->>DB: Trigger: fn_auto_create_or_assign_case_on_appointment()
+    DB->>DB: No open case found -> INSERT INTO "case" (status: 'OPEN', opened_date: date)
+    DB->>DB: Set appointment.case_id = new_case.id
+    DB-->>App: Appointment Confirmed with linked case_id
+
+    Note over Client, DB: Stage 2: Consultation & SOAP Clinical Note
+    Practitioner->>App: Open Appointment Workspace (/dashboard/appointment/[id])
+    App->>DB: Query appointment, linked case, and clinical_notes
+    Practitioner->>App: Conduct consultation & write SOAP note (Subjective, Objective, Assessment, Plan)
+    Practitioner->>App: Click "Save Draft"
+    App->>DB: UPSERT clinical_notes (is_locked: false)
+    Practitioner->>App: Review note & click "Sign & Lock Note"
+    App->>DB: UPDATE clinical_notes SET is_locked = true, locked_at = now()
+    DB-->>App: Note locked (immutable)
+
+    Note over Practitioner, DB: Stage 3: Practitioner Case Management & Move Session
+    alt Move Appointment to Different Case
+        Practitioner->>App: Select "Move to Another Case" -> Pick Target Case
+        App->>DB: UPDATE appointment SET case_id = target_case_id WHERE id = appointment.id
+        DB-->>App: Appointment reassigned to new case
+    else Create New Dedicated Case
+        Practitioner->>App: Click "Create New Case" (e.g. Couples Counselling)
+        App->>DB: INSERT INTO "case" (client_id, practitioner_id, title, status: 'OPEN')
+        DB-->>App: New Case created
+    end
+```
+
+---
+
+### 5.6. Codebase Architecture & File Structure
+
+```
+├── type/
+│   ├── case.ts                      # CaseItem, CaseStatus, CaseProgressStats, Zod schemas
+│   └── clinical-notes.ts            # ClinicalNoteItem, SoapNoteFormValues, Zod schemas
+├── data-access/
+│   ├── case.ts                      # Server queries: getPractitionerCases, getCaseById, getClientActiveCase
+│   └── clinical-notes.ts            # Server queries: getAppointmentClinicalNote, getCaseClinicalNotes
+├── data-mutate/
+│   ├── case.ts                      # Client mutations: createCase, updateCase, moveAppointmentToCase, closeCase
+│   └── clinical-notes.ts            # Client mutations: saveClinicalNoteDraft, lockClinicalNote
+├── components/
+│   ├── cases/
+│   │   ├── case-info-card.tsx       # Case metadata, presenting problem, status badge, dates
+│   │   ├── case-switcher.tsx        # Dropdown to toggle between client's multiple cases
+│   │   ├── diagnosis-editor.tsx     # DSM-5 / ICD-11 coding, formulation, and severity editor
+│   │   ├── treatment-plan-form.tsx  # Goals checklist, therapeutic modality, interventions
+│   │   ├── case-progress-card.tsx   # Milestone progress, session stats, attendance donut chart
+│   │   ├── move-case-dialog.tsx     # Modal to reassign an appointment to a different case
+│   │   ├── new-case-dialog.tsx      # Modal to author a new case for a client
+│   │   └── close-case-dialog.tsx    # Modal to input discharge summary and close episode of care
+│   └── clinical-notes/
+│       ├── soap-note-editor.tsx     # 4-quadrant / tabbed SOAP note composer (S, O, A, P, Additional)
+│       ├── note-lock-badge.tsx      # Visual lock status banner with locked timestamp & practitioner signature
+│       └── case-notes-timeline.tsx  # Chronological stream of all session notes within the case
+└── app/
+    └── dashboard/
+        ├── client/
+        │   └── [id]/
+        │       ├── page.tsx         # Client dossier: Profile, Active Case summary, Cases tab, Invoices tab
+        │       └── case/
+        │           └── [caseId]/
+        │               └── page.tsx # Deep Case Workspace: 5 sub-tabs (Info, Diagnosis, Treatment, Notes, Progress)
+        └── appointment/
+            └── [id]/
+                └── page.tsx         # Enhanced appointment detail with Linked Case pill & embedded SOAP note editor
+```
+
+---
+
+## 6. Billing and Payment Module Design (ToyyibPay Sandbox Integration)
 
 The clinic's financial model utilizes the existing `service`, `appointment`, `invoice`, `invoice_item`, and `payment` tables, with ToyyibPay Sandbox powering online transactions alongside in-clinic physical payments.
 
-### 5.1. Business Requirements & Architectural Specifications
+### 6.1. Business Requirements & Architectural Specifications
 
 1. **Multi-Appointment Billing:**
    - A practitioner or clinic admin can generate a single bill (`invoice`) grouping one or multiple `UNBILLED` appointments belonging to the same client.
@@ -171,7 +484,7 @@ The clinic's financial model utilizes the existing `service`, `appointment`, `in
      - **Pay Online (ToyyibPay):** Creates a ToyyibPay bill and redirects to ToyyibPay's payment page.
      - **Pay In Clinic (Physical):** Clinic admin/practitioner logs in-person Cash/Card payment.
 
-### 5.2. ToyyibPay Gateway Specifications
+### 6.2. ToyyibPay Gateway Specifications
 
 - **Environment:** ToyyibPay Sandbox / Dev (`https://dev.toyyibpay.com/index.php/api/`).
 - **Payment Channels:** FPX and Credit/Debit Card only (`billPaymentChannel = '2'`).
@@ -188,7 +501,7 @@ The clinic's financial model utilizes the existing `service`, `appointment`, `in
   - In-Clinic Cash $\rightarrow$ `CASH`
   - *(Note: `E_WALLET` enum value in Supabase `payment_method` will be deprecated/removed in a later migration).*
 
-### 5.3. State Transition Sequence
+### 6.3. State Transition Sequence
 
 ```mermaid
 sequenceDiagram
@@ -222,7 +535,7 @@ sequenceDiagram
     end
 ```
 
-### 5.4. Actual `payment` Table Schema (Current State):
+### 6.4. Actual `payment` Table Schema (Current State):
 ```sql
 create table public.payment (
   id uuid not null default gen_random_uuid (),
@@ -240,16 +553,16 @@ create table public.payment (
 
 ---
 
-## 6. Supabase Realtime Inbox Module (Strict 1-on-1 Isolation) - [COMPLETED]
+## 7. Supabase Realtime Inbox Module (Strict 1-on-1 Isolation) - [COMPLETED]
 
-### 6.1. Medical Confidentiality & Access Rules
+### 7.1. Medical Confidentiality & Access Rules
 1. **Client Isolation:** Clients **cannot** browse or message other clients.
 2. **Clinical Relationship Precondition:** A client can **only** start or participate in a conversation with a practitioner if they have an appointment or case with that practitioner:
    $$\text{Allowed}(C, P) \iff \exists A \in \text{appointment} : (A.\text{client\_id} = C \land A.\text{practitioner\_id} = P) \lor \exists K \in \text{"case"} : (K.\text{client\_id} = C \land K.\text{practitioner\_id} = P)$$
 3. **No Unsolicited Messages:** Unrelated clients cannot contact random practitioners without booking a session first.
 4. **Practitioner Moderation:** Practitioners can toggle "Archive" or "Re-open" on consultation threads. When archived, conversation history remains visible to both parties, but new message input is disabled and blocked by database RLS.
 
-### 6.2. Implemented Schema & Triggers (`inbox_migration.sql`):
+### 7.2. Implemented Schema & Triggers (`inbox_migration.sql`):
 ```sql
 -- Helper function to resolve user profile id
 create or replace function public.current_profile_id()
@@ -303,7 +616,7 @@ after insert on public.message
 for each row execute function public.fn_notify_message_recipient();
 ```
 
-### 6.3. Row Level Security (RLS) Policies & Realtime:
+### 7.3. Row Level Security (RLS) Policies & Realtime:
 - **Conversation Select:** `public.current_profile_id() = client_id or public.current_profile_id() = practitioner_id`
 - **Conversation Insert:** Must be a participant AND must satisfy clinical relationship (`exists appointment or exists "case"`).
 - **Conversation Update:** Participants can update status ('ACTIVE' / 'ARCHIVED') or timestamps.
@@ -312,7 +625,7 @@ for each row execute function public.fn_notify_message_recipient();
 - **Message Update:** Only the recipient can mark incoming messages as `is_read = true` with `read_at`.
 - **Supabase Realtime:** `alter publication supabase_realtime add table public.conversation, public.message, public.notification;` with `REPLICA IDENTITY FULL`.
 
-### 6.4. Codebase Architecture & Implementation:
+### 7.4. Codebase Architecture & Implementation:
 1. **Types (`type/inbox.ts`):** `ConversationItem`, `MessageItem`, `UserProfileSummary`, `ConversationStatus`, and Zod validation `sendMessageSchema`.
 2. **Server Data Access (`data-access/inbox.ts`):** Enforces `"server-only"` and role checks:
    - `getUserConversations()`: Queries all active/archived threads for current user with unread message counts.
@@ -337,15 +650,15 @@ for each row execute function public.fn_notify_message_recipient();
 
 ---
 
-## 7. In-Appointment Voice Calling (Third-Party WebRTC, No Google Meet)
+## 8. In-Appointment Voice Calling (Third-Party WebRTC, No Google Meet)
 
-### 7.1. Transitioning Away from `google_meet_url`
+### 8.1. Transitioning Away from `google_meet_url`
 The existing `appointment` table contains `google_meet_url text null`. To eliminate third-party Google branding, login friction, and privacy leaks:
 - We use in-browser WebRTC via **LiveKit** or **Daily.co**.
 - A deterministic, private call room identifier is created per appointment: `room_id = 'psyche-' || appointment.id`.
 - Clients and practitioners join the consultation directly within PsycheSync at `/portal/appointments/[id]/call` and `/dashboard/appointment/[id]/call`.
 
-### 7.2. Telehealth Token Generation Sequence
+### 8.2. Telehealth Token Generation Sequence
 ```mermaid
 sequenceDiagram
     autonumber
@@ -364,7 +677,7 @@ sequenceDiagram
     Participant->>WebRTC: Connects directly via WebRTC Voice Engine
 ```
 
-### 7.3. Voice Consultation Room Features:
+### 8.3. Voice Consultation Room Features:
 - **Audio-first session UI:** Visual audio waveform / speaking indicator for both practitioner and client.
 - **Hardware controls:** Microphone mute/unmute, output speaker selection, audio input level gauge.
 - **Consultation Timer:** Displays remaining session duration calculated against `appointment.end_time`.
@@ -372,24 +685,24 @@ sequenceDiagram
 
 ---
 
-## 8. Development Roadmap
+## 9. Development Roadmap
 
 ```mermaid
 flowchart TD
-    S1["1. Schema Corrections (Fix client_profile & case constraints)"] --> S2["2. Realtime Inbox (conversation & message tables + RLS + UI) [COMPLETED]"]
-    S2 --> S3["3. In-App WebRTC Voice Call (LiveKit / Daily.co)"]
-    S3 --> S4["4. Invoicing & Payment Gateway Integration"]
-    S4 --> S5["5. Admin & Practitioner Analytics Dashboards"]
+    S1["1. Schema Corrections (Fix client_profile, case closed_date & clinical_notes)"] --> S2["2. Realtime Inbox (conversation & message tables + RLS + UI) [COMPLETED]"]
+    S2 --> S3["3. Clinical Case Management Module (Auto-lifecycle, SOAP Notes, Diagnosis, Treatment Plan, Progress)"]
+    S3 --> S4["4. In-App WebRTC Voice Call (LiveKit / Daily.co)"]
+    S4 --> S5["5. Invoicing & Payment Gateway Integration (ToyyibPay Sandbox)"]
+    S5 --> S6["6. Admin & Practitioner Analytics Dashboards"]
 ```
 
 This updated document serves as the single source of truth, aligning strictly with your Supabase schema and highlighting all items requiring database adjustments.
 
-
 ---
 
-## 9. UI Layout & Page Design Architecture
+## 10. UI Layout & Page Design Architecture
 
-### 9.1. Container & Width Design Standards
+### 10.1. Container & Width Design Standards
 
 1. **Main Hub / Dashboard Pages (`w-full` / `max-w-7xl`):**
    - **`app/portal/inbox/page.tsx` & `app/dashboard/inbox/page.tsx`:** Standard clinical width (`w-full max-w-7xl mx-auto px-6 py-4`), housing the 2-column split responsive consultation inbox with real-time WebSocket messaging and mobile drawer toggle.
@@ -402,20 +715,29 @@ This updated document serves as the single source of truth, aligning strictly wi
      - **Full Width (`w-full`):** Standardized to take the entire width of the page (matching `/dashboard/appointment`), ensuring side-by-side clinical records, video meeting controls, and status actions have maximum breathing room.
      - **Mandatory Return Link:** Always features a top return button (`← Back to Appointments Calendar` targeting `/dashboard/appointment`).
      - **Layout Grid:** 2-column responsive layout (`lg:grid-cols-3`): Left 2-column for Client Profile and Appointment Overview, Right 1-column for Telehealth Launcher & Clinical Session Actions.
+     - **Integrated Case & SOAP Controls:** Displays linked Case badge, "Move to Different Case" modal trigger, and embedded tabbed SOAP note composer (Subjective, Objective, Assessment, Plan) with "Sign & Lock" capability.
+   - **`app/dashboard/client/[id]/case/[caseId]/page.tsx`:**
+     - **Full Width (`w-full px-6 py-4`):** Dedicated Clinical Case Workspace for the episode of care.
+     - **Mandatory Return Link:** Top return button (`← Back to Client Dossier` targeting `/dashboard/client/[id]`).
+     - **Layout:** Header with Case Title, Status badge (`OPEN` / `CLOSED`), Dates, and Case Switcher; followed by 5 dedicated clinical sub-tabs (Case Info, Diagnosis, Treatment Plan, Clinical Notes timeline, Case Progress & Analytics).
 
-3. **Inner Resource & Content Pages (`max-w-4xl` / `max-w-5xl`):**
+3. **Client Dossier & Inner Resource Pages (`max-w-5xl` / `max-w-7xl`):**
+   - **`app/dashboard/client/[id]/page.tsx`:** Standard clinical container (`max-w-7xl mx-auto px-6 py-4`). Includes Client demographic card, emergency contacts, active case summary card, historical cases accordion, and invoice ledger.
    - **`app/portal/resources/[id]/page.tsx` (Client Portal) & `app/dashboard/resources/[id]/page.tsx` (Practitioner Portal):**
      - Centered reading container (`max-w-4xl` or `max-w-5xl`) optimized for long-form psychoeducational articles and typography.
      - **Mandatory Return Navigation Button:** Every inner resource page must include an explicit return button at the top (`← Back to Resources` / `← Back to Resource Library`) navigating back to the parent catalog.
 
-### 9.2. Layout Format Reference Table
+### 10.2. Layout Format Reference Table
 
 | Route | View Type | Layout Container Width | Return / Back Button | Key Features |
 | :--- | :--- | :--- | :--- | :--- |
 | **`/portal/inbox`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | 2-column split inbox, active/archived filters, search, real-time message stream, unread badges. |
 | **`/dashboard/inbox`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | 2-column split clinical inbox, practitioner archive controls, real-time WebSocket chat feed. |
 | **`/dashboard/appointment`** | Main Hub | `w-full px-6 py-2` | None (Top-level) | Shadcn Status & Mode Donut Charts, 24-Hour Calendar Grid (1-Day, 3-Day, 1-Week view toggle). |
-| **`/dashboard/appointment/[id]`**| Inner Detail | `w-full px-6 py-2` | **Yes** (`/dashboard/appointment`) | Full width workspace, client profile card, direct chat button, meeting launcher, Mark Completed / No Show / Cancel. |
+| **`/dashboard/appointment/[id]`**| Inner Workspace | `w-full px-6 py-2` | **Yes** (`/dashboard/appointment`) | Full width workspace, client profile card, direct chat button, meeting launcher, Linked Case card, Move Case modal, SOAP Note Editor. |
+| **`/dashboard/client`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | Client list, active case counts, search bar, direct message shortcut. |
+| **`/dashboard/client/[id]`** | Client Dossier | `w-full max-w-7xl mx-auto px-6 py-4` | **Yes** (`/dashboard/client`) | Client overview, emergency info, active case card, case switcher, session timeline, billing status. |
+| **`/dashboard/client/[id]/case/[caseId]`** | Inner Clinical Workspace | `w-full px-6 py-4` | **Yes** (`/dashboard/client/[id]`) | 5 Case Pillars: Case Info, Diagnosis (DSM/ICD), Treatment Plan (Goals), SOAP Notes timeline, Progress & Attendance charts. |
 | **`/portal/resources`** | Main Catalog | `w-full px-6 min-h-[70vh]` | None (Top-level) | Resource search bar, category & type filters, card grid, pagination. |
 | **`/portal/resources/[id]`** | Inner Detail | `max-w-5xl mx-auto p-6` | **Yes** (`/portal/resources`) | Top return button, cover hero image, rich text article body, attachments, discussion comments. |
 | **`/dashboard/resources`** | Main Library | `w-full px-6 min-h-[70vh]` | None (Top-level) | Practitioner resource manager, draft/published filters, create new button. |

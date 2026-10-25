@@ -8,12 +8,11 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
 import PasswordInput from "./password-input";
-import { useRouter } from "next/navigation";
-import { PasswordSchema } from "@/type/password";
+import { useRouter, useSearchParams } from "next/navigation";
 
 const LoginFormSchema = z.object({
   email: z.email("Enter a valid email address").trim(),
-  password: PasswordSchema,
+  password: z.string().min(1, "Password is required"),
 });
 
 type LoginFormValues = z.infer<typeof LoginFormSchema>;
@@ -23,6 +22,8 @@ export default function LoginForm() {
 
   const supabase = createClient();
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = searchParams.get("redirectTo");
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(LoginFormSchema),
@@ -90,8 +91,12 @@ export default function LoginForm() {
 
         return;
       }
+
       if (hasVerifiedTotp && aal.currentLevel === "aal1") {
-        router.push("/auth/mfa");
+        const mfaUrl = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
+          ? `/auth/mfa?redirectTo=${encodeURIComponent(redirectTo)}`
+          : "/auth/mfa";
+        router.push(mfaUrl);
         return;
       }
 
@@ -115,6 +120,13 @@ export default function LoginForm() {
 
       toast.success("Login successful!");
 
+      // If a valid safe redirect was provided, respect deep link
+      if (redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")) {
+        router.push(redirectTo);
+        router.refresh();
+        return;
+      }
+
       switch (profile.role) {
         case "CLIENT":
           router.push("/portal");
@@ -133,6 +145,8 @@ export default function LoginForm() {
           console.error("Unknown user role:", profile.role);
           break;
       }
+
+      router.refresh();
     } catch (error) {
       console.error("Login error:", error);
 
@@ -150,10 +164,14 @@ export default function LoginForm() {
     setLoading(true);
 
     try {
+      const callbackUrl = redirectTo && redirectTo.startsWith("/") && !redirectTo.startsWith("//")
+        ? `${location.origin}/auth/callback?next=${encodeURIComponent(redirectTo)}`
+        : `${location.origin}/auth/callback`;
+
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${location.origin}/auth/callback`,
+          redirectTo: callbackUrl,
           queryParams: {
             access_type: "offline",
             prompt: "consent",
@@ -268,6 +286,7 @@ export default function LoginForm() {
                   id="login-form-password"
                   field={field}
                   disabled={loading}
+                  autoComplete="current-password"
                 />
 
                 {fieldState.error && (

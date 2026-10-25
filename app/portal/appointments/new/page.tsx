@@ -4,14 +4,8 @@ import { AppointmentBookingForm } from "./_components/booking-form";
 import { AvailableService } from "@/type/appointment";
 
 export default async function NewAppointmentPage() {
-  const { user } = await requireRole(["CLIENT"]);
+  const { userProfileId } = await requireRole(["CLIENT"]);
   const supabase = await createClient();
-
-  const { data: clientProfile } = await supabase
-    .from("user_profile")
-    .select("id")
-    .eq("user_id", user.id)
-    .single();
 
   const { data: servicesData } = await supabase
     .from("service")
@@ -43,7 +37,7 @@ export default async function NewAppointmentPage() {
 
       <div className="bg-card border rounded-xl p-6 shadow-sm">
         <AppointmentBookingForm
-          clientId={clientProfile?.id ?? ""}
+          clientId={userProfileId}
           services={services}
         />
       </div>

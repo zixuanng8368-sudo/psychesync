@@ -31,9 +31,9 @@ export function NavUser({ user }: Readonly<{ user: Promise<Profile> }>) {
 
   const userData = use(user);
   const fullName = formatFullName(
-    userData.first_name,
-    userData.middle_name,
-    userData.last_name,
+    userData?.first_name ?? "",
+    userData?.middle_name ?? null,
+    userData?.last_name ?? "",
   );
   async function handleLogout() {
     const supabase = createClient();
@@ -45,7 +45,11 @@ export function NavUser({ user }: Readonly<{ user: Promise<Profile> }>) {
     }
     toast.success("Logout Successfully");
     router.push("/auth/login");
+    router.refresh();
   }
+
+  const initialFirst = userData?.first_name?.[0] ?? "U";
+  const initialLast = userData?.last_name?.[0] ?? "";
 
   return (
     <SidebarMenu>
@@ -57,15 +61,15 @@ export function NavUser({ user }: Readonly<{ user: Promise<Profile> }>) {
               className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
             >
               <Avatar className="h-8 w-8 rounded-lg">
-                <AvatarImage src={userData.image ?? undefined} alt={fullName} />
+                <AvatarImage src={userData?.image ?? undefined} alt={fullName} />
                 <AvatarFallback className="rounded-lg">
-                  {userData.first_name[0]}
-                  {userData.last_name[0]}
+                  {initialFirst}
+                  {initialLast}
                 </AvatarFallback>
               </Avatar>
               <div className="grid flex-1 text-left text-sm leading-tight">
                 <span className="truncate font-medium">{fullName}</span>
-                <span className="truncate text-xs">{userData.email}</span>
+                <span className="truncate text-xs">{userData?.email}</span>
               </div>
             </SidebarMenuButton>
           </DropdownMenuTrigger>

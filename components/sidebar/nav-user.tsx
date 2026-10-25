@@ -23,6 +23,8 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useRouter } from "next/navigation";
+import { createClient } from "@/lib/supabase/client";
+import { toast } from "sonner";
 
 type NavUserProps = {
   user: {
@@ -38,8 +40,16 @@ export function NavUser({
   const { isMobile } = useSidebar();
   const router = useRouter();
 
-  function handleLogout() {
+  async function handleLogout() {
+    const supabase = createClient();
+    const { error } = await supabase.auth.signOut();
+    if (error) {
+      toast.error(error.message);
+      return;
+    }
+    toast.success("Logout Successfully");
     router.push("/auth/login");
+    router.refresh();
   }
 
   return (
@@ -58,7 +68,7 @@ export function NavUser({
                 />
 
                 <AvatarFallback className="rounded-lg">
-                  CN
+                  {user.name?.[0] ?? "U"}
                 </AvatarFallback>
               </Avatar>
 

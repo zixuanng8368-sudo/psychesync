@@ -3,7 +3,6 @@
 import { useMemo } from "react";
 import {
   Calendar,
-  CheckCircle2,
   Clock,
   TrendingUp,
   Video,
@@ -188,7 +187,7 @@ export function AppointmentAnalytics({
           </div>
           <div>
             <p className="text-xs text-muted-foreground font-medium">
-              Today's Sessions
+              Today&apos;s Sessions
             </p>
             <h3 className="text-2xl font-bold tracking-tight">
               {todaySessionsCount}
