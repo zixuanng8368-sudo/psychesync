@@ -282,7 +282,7 @@ function calculateTimeWithOffset(
   offsetMinutes: number,
 ): string {
   const [hours, minutes] = timeString.split(":").map(Number);
-  const date = new Date(2000, 0, 1, hours, minutes + offsetMinutes);
+  const date = new Date(2000, 0, 1, hours, minutes + Number(offsetMinutes));
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:00+00`;
 }
@@ -344,18 +344,22 @@ export async function createCaseAppointment({
     return { success: false, error: "Invalid counselling service selected." };
   }
 
+  const duration = Number(service.duration);
+  const bufferBefore = Number(service.buffer_before_minute || 0);
+  const bufferAfter = Number(service.buffer_after_minute || 0);
+
   const formattedStartTime = `${startTime}:00+00`;
   const formattedEndTime = calculateTimeWithOffset(
     startTime,
-    service.duration,
+    duration,
   );
   const formattedOccupiedStart = calculateTimeWithOffset(
     startTime,
-    -service.buffer_before_minute,
+    -bufferBefore,
   );
   const formattedOccupiedEnd = calculateTimeWithOffset(
     startTime,
-    service.duration + service.buffer_after_minute,
+    duration + bufferAfter,
   );
 
   // 2. Strict interval collision check: candOccupiedStart < bookedOccupiedEnd && candOccupiedEnd > bookedOccupiedStart

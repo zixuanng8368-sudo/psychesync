@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar as CalendarIcon, Clock, Loader2, Plus } from "lucide-react";
+import { Clock, Loader2 } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -37,6 +37,7 @@ const DAY_MAP: Record<number, string> = {
 };
 
 function parseTimeToMinutes(timeStr: string): number {
+  if (!timeStr) return 0;
   const clean = timeStr.includes("T") ? timeStr.split("T")[1] : timeStr;
   const [h, m] = clean.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
@@ -143,7 +144,7 @@ export function CaseScheduleDialog({
       if (appointmentDate) {
         const { data: apptData } = await supabase
           .from("appointment")
-          .select("occupied_start, occupied_end")
+          .select("occupied_start, occupied_end, start_time, end_time")
           .eq("practitioner_id", profile.id)
           .eq("appointment_date", appointmentDate)
           .not("appointment_status", "in", '("CANCEL","REJECTED")');
@@ -151,8 +152,8 @@ export function CaseScheduleDialog({
         if (apptData) {
           setBookedSlots(
             apptData.map((slot) => ({
-              start: slot.occupied_start.slice(0, 5),
-              end: slot.occupied_end.slice(0, 5),
+              start: (slot.occupied_start || slot.start_time).slice(0, 5),
+              end: (slot.occupied_end || slot.end_time).slice(0, 5),
             })),
           );
         }
@@ -164,7 +165,7 @@ export function CaseScheduleDialog({
     fetchSchedules();
   }, [open, appointmentDate, supabase]);
 
-  // 3. Compute available time slots
+  // 3. Compute available time slots based on service duration & buffers
   const availableTimeSlots = useMemo(() => {
     if (!appointmentDate || !selectedService || practitionerAvailability.length === 0) {
       return [];
@@ -175,21 +176,20 @@ export function CaseScheduleDialog({
     const dayRule = practitionerAvailability.find((a) => a.day_of_week === dayName);
     if (!dayRule) return [];
 
-    const startHour = Number.parseInt(
-      dayRule.start_time.slice(11, 13) || dayRule.start_time.slice(0, 2),
-      10,
-    );
-    const endHour = Number.parseInt(
-      dayRule.end_time.slice(11, 13) || dayRule.end_time.slice(0, 2),
-      10,
-    );
+    const startMinutes = parseTimeToMinutes(dayRule.start_time);
+    const endMinutes = parseTimeToMinutes(dayRule.end_time);
+
+    const duration = Number(selectedService.duration);
+    const bufferBefore = Number(selectedService.buffer_before_minute || 0);
+    const bufferAfter = Number(selectedService.buffer_after_minute || 0);
+
+    const step = duration + bufferBefore + bufferAfter;
+    if (step <= 0) return [];
 
     const slots: string[] = [];
-    const step = 30; // 30-min increments
-    let currentMinutes = startHour * 60;
-    const endMinutes = endHour * 60;
+    let currentMinutes = startMinutes;
 
-    while (currentMinutes + selectedService.duration <= endMinutes) {
+    while (currentMinutes + duration <= endMinutes) {
       const h = Math.floor(currentMinutes / 60);
       const m = currentMinutes % 60;
       slots.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
@@ -204,9 +204,12 @@ export function CaseScheduleDialog({
     if (!selectedService) return false;
 
     const slotMinutes = parseTimeToMinutes(slotTime);
-    const candOccupiedStart = slotMinutes - selectedService.buffer_before_minute;
-    const candOccupiedEnd =
-      slotMinutes + selectedService.duration + selectedService.buffer_after_minute;
+    const duration = Number(selectedService.duration);
+    const bufferBefore = Number(selectedService.buffer_before_minute || 0);
+    const bufferAfter = Number(selectedService.buffer_after_minute || 0);
+
+    const candOccupiedStart = slotMinutes - bufferBefore;
+    const candOccupiedEnd = slotMinutes + duration + bufferAfter;
 
     const now = new Date();
     const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
@@ -284,6 +287,19 @@ export function CaseScheduleDialog({
                 </option>
               ))}
             </select>
+
+            {selectedService && (
+              <div className="flex items-center gap-2 pt-1 text-[11px] text-muted-foreground">
+                <Clock className="h-3 w-3 text-primary" />
+                <span>Session: {selectedService.duration}m</span>
+                <span>•</span>
+                <span>Prep: {selectedService.buffer_before_minute}m</span>
+                <span>•</span>
+                <span>Rest: {selectedService.buffer_after_minute}m</span>
+                <span>•</span>
+                <span>Cycle: {Number(selectedService.duration) + Number(selectedService.buffer_before_minute || 0) + Number(selectedService.buffer_after_minute || 0)}m</span>
+              </div>
+            )}
           </div>
 
           {/* Mode selection */}
@@ -329,9 +345,16 @@ export function CaseScheduleDialog({
 
           {/* Slot selection */}
           <div className="space-y-1.5">
-            <label className="font-semibold text-foreground">
-              Available Time Slot
-            </label>
+            <div className="flex items-center justify-between">
+              <label className="font-semibold text-foreground">
+                Available Time Slot
+              </label>
+              {selectedService && (
+                <span className="text-[11px] text-muted-foreground">
+                  {Number(selectedService.duration) + Number(selectedService.buffer_before_minute || 0) + Number(selectedService.buffer_after_minute || 0)}m intervals
+                </span>
+              )}
+            </div>
             {!appointmentDate ? (
               <p className="text-muted-foreground italic py-1">
                 Choose a session date above to view your working slots.

@@ -9,6 +9,7 @@ import { formatFullName, formatPrice } from "@/util/formatter";
 import { NewAppointmentFormData, newAppointmentSchema } from "../../../new/_components/booking-form";
 import { AvailableService } from "@/type/appointment";
 import { toast } from "sonner";
+import { Clock } from "lucide-react";
 
 interface EditAppointmentFormProps {
   appointmentId: string;
@@ -27,6 +28,7 @@ const DAY_MAP: Record<number, string> = {
 };
 
 function parseTimeToMinutes(timeStr: string): number {
+  if (!timeStr) return 0;
   const clean = timeStr.includes("T") ? timeStr.split("T")[1] : timeStr;
   const [h, m] = clean.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
@@ -34,7 +36,7 @@ function parseTimeToMinutes(timeStr: string): number {
 
 function calculateTimeWithOffset(timeString: string, offsetMinutes: number): string {
   const [hours, minutes] = timeString.split(":").map(Number);
-  const date = new Date(2000, 0, 1, hours, minutes + offsetMinutes);
+  const date = new Date(2000, 0, 1, hours, minutes + Number(offsetMinutes));
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(date.getHours())}:${pad(date.getMinutes())}:00+00`;
 }
@@ -75,9 +77,51 @@ export function EditAppointmentForm({
   const selectedService = services.find((s) => s.id === selectedServiceId);
   const availableModes = selectedService?.service_modes?.filter((m) => m.is_active) ?? [];
 
-  // Fetch practitioners
+  // Fetch authorized practitioners for this service
   useEffect(() => {
+    if (!selectedServiceId) {
+      setPractitioners([]);
+      return;
+    }
+
     async function fetchPractitioners() {
+      const { data: psData, error: psError } = await supabase
+        .from("practitioner_service")
+        .select(`
+          practitioner:user_profile!practitioner_service_practitioner_id_fkey (
+            id,
+            first_name,
+            middle_name,
+            last_name
+          )
+        `)
+        .eq("service_id", selectedServiceId);
+
+      if (!psError && psData && psData.length > 0) {
+        const assignedPractitioners = psData
+          .map((row) => {
+            const raw = row.practitioner;
+            return (Array.isArray(raw) ? raw[0] : raw) as {
+              id: string;
+              first_name: string;
+              middle_name: string | null;
+              last_name: string;
+            } | null;
+          })
+          .filter(Boolean) as {
+            id: string;
+            first_name: string;
+            middle_name: string | null;
+            last_name: string;
+          }[];
+
+        if (assignedPractitioners.length > 0) {
+          setPractitioners(assignedPractitioners);
+          return;
+        }
+      }
+
+      // Fallback
       const { data, error } = await supabase
         .from("user_profile")
         .select("id, first_name, middle_name, last_name")
@@ -85,8 +129,9 @@ export function EditAppointmentForm({
 
       if (!error && data) setPractitioners(data);
     }
+
     fetchPractitioners();
-  }, [supabase]);
+  }, [selectedServiceId, supabase]);
 
   // Fetch availability & bookings (excluding current appointment being edited)
   useEffect(() => {
@@ -109,7 +154,7 @@ export function EditAppointmentForm({
       if (selectedDate) {
         const { data: apptData } = await supabase
           .from("appointment")
-          .select("occupied_start, occupied_end")
+          .select("occupied_start, occupied_end, start_time, end_time")
           .eq("practitioner_id", selectedPractitionerId)
           .eq("appointment_date", selectedDate)
           .neq("id", appointmentId) // Exclude current appointment
@@ -118,8 +163,8 @@ export function EditAppointmentForm({
         if (apptData) {
           setBookedSlots(
             apptData.map((slot) => ({
-              start: slot.occupied_start.slice(0, 5),
-              end: slot.occupied_end.slice(0, 5),
+              start: (slot.occupied_start || slot.start_time).slice(0, 5),
+              end: (slot.occupied_end || slot.end_time).slice(0, 5),
             })),
           );
         }
@@ -130,7 +175,7 @@ export function EditAppointmentForm({
     fetchSchedules();
   }, [selectedPractitionerId, selectedDate, appointmentId, supabase]);
 
-  // Generate slots with timezone safety
+  // Generate slots with exact duration and buffer spacing
   const availableTimeSlots = useMemo(() => {
     if (!selectedDate || !selectedService || practitionerAvailability.length === 0) {
       return [];
@@ -141,21 +186,20 @@ export function EditAppointmentForm({
     const dayRule = practitionerAvailability.find((a) => a.day_of_week === dayName);
     if (!dayRule) return [];
 
-    const startHour = Number.parseInt(
-      dayRule.start_time.slice(11, 13) || dayRule.start_time.slice(0, 2),
-      10,
-    );
-    const endHour = Number.parseInt(
-      dayRule.end_time.slice(11, 13) || dayRule.end_time.slice(0, 2),
-      10,
-    );
+    const startMinutes = parseTimeToMinutes(dayRule.start_time);
+    const endMinutes = parseTimeToMinutes(dayRule.end_time);
+
+    const duration = Number(selectedService.duration);
+    const bufferBefore = Number(selectedService.buffer_before_minute || 0);
+    const bufferAfter = Number(selectedService.buffer_after_minute || 0);
+
+    const step = duration + bufferBefore + bufferAfter;
+    if (step <= 0) return [];
 
     const slots: string[] = [];
-    const step = 30; // 30-min standard increments
-    let currentMinutes = startHour * 60;
-    const endMinutes = endHour * 60;
+    let currentMinutes = startMinutes;
 
-    while (currentMinutes + selectedService.duration <= endMinutes) {
+    while (currentMinutes + duration <= endMinutes) {
       const h = Math.floor(currentMinutes / 60);
       const m = currentMinutes % 60;
       slots.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
@@ -170,9 +214,12 @@ export function EditAppointmentForm({
     if (!selectedService) return false;
 
     const slotMinutes = parseTimeToMinutes(slotTime);
-    const candOccupiedStart = slotMinutes - selectedService.buffer_before_minute;
-    const candOccupiedEnd =
-      slotMinutes + selectedService.duration + selectedService.buffer_after_minute;
+    const duration = Number(selectedService.duration);
+    const bufferBefore = Number(selectedService.buffer_before_minute || 0);
+    const bufferAfter = Number(selectedService.buffer_after_minute || 0);
+
+    const candOccupiedStart = slotMinutes - bufferBefore;
+    const candOccupiedEnd = slotMinutes + duration + bufferAfter;
 
     // Check against today past time
     const now = new Date();
@@ -199,15 +246,19 @@ export function EditAppointmentForm({
       return;
     }
 
+    const duration = Number(selectedService.duration);
+    const bufferBefore = Number(selectedService.buffer_before_minute || 0);
+    const bufferAfter = Number(selectedService.buffer_after_minute || 0);
+
     const formattedStartTime = `${data.startTime}:00+00`;
-    const formattedEndTime = calculateTimeWithOffset(data.startTime, selectedService.duration);
+    const formattedEndTime = calculateTimeWithOffset(data.startTime, duration);
     const formattedOccupiedStart = calculateTimeWithOffset(
       data.startTime,
-      -selectedService.buffer_before_minute,
+      -bufferBefore,
     );
     const formattedOccupiedEnd = calculateTimeWithOffset(
       data.startTime,
-      selectedService.duration + selectedService.buffer_after_minute,
+      duration + bufferAfter,
     );
 
     // Collision check excluding current appointment
@@ -288,6 +339,26 @@ export function EditAppointmentForm({
             </select>
           )}
         />
+        {selectedService && (
+          <div className="flex items-center gap-2 pt-1 text-xs text-muted-foreground">
+            <Clock className="h-3.5 w-3.5 text-primary" />
+            <span>
+              Session: <strong>{selectedService.duration}m</strong>
+            </span>
+            <span>•</span>
+            <span>
+              Prep: <strong>{selectedService.buffer_before_minute}m</strong>
+            </span>
+            <span>•</span>
+            <span>
+              Rest: <strong>{selectedService.buffer_after_minute}m</strong>
+            </span>
+            <span>•</span>
+            <span>
+              Total cycle: <strong>{Number(selectedService.duration) + Number(selectedService.buffer_before_minute || 0) + Number(selectedService.buffer_after_minute || 0)}m</strong>
+            </span>
+          </div>
+        )}
         {errors.serviceId && <p className="text-xs text-destructive">{errors.serviceId.message}</p>}
       </div>
 
@@ -375,7 +446,14 @@ export function EditAppointmentForm({
 
       {/* 5. Select Time Slot */}
       <div className="space-y-1.5">
-        <label className="text-sm font-medium">Select Time Slot</label>
+        <div className="flex items-center justify-between">
+          <label className="text-sm font-medium">Select Time Slot</label>
+          {selectedService && (
+            <span className="text-[11px] text-muted-foreground">
+              Slots calculated at {Number(selectedService.duration) + Number(selectedService.buffer_before_minute || 0) + Number(selectedService.buffer_after_minute || 0)}m intervals
+            </span>
+          )}
+        </div>
         <Controller
           name="startTime"
           control={control}

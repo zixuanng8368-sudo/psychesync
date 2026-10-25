@@ -742,3 +742,304 @@ This updated document serves as the single source of truth, aligning strictly wi
 | **`/portal/resources/[id]`** | Inner Detail | `max-w-5xl mx-auto p-6` | **Yes** (`/portal/resources`) | Top return button, cover hero image, rich text article body, attachments, discussion comments. |
 | **`/dashboard/resources`** | Main Library | `w-full px-6 min-h-[70vh]` | None (Top-level) | Practitioner resource manager, draft/published filters, create new button. |
 | **`/dashboard/resources/[id]`**| Inner Detail | `max-w-4xl mx-auto p-6` | **Yes** (`/dashboard/resources`) | Top return button, cover image, article viewer, comments. |
+| **`/admin/practitioner`** | Admin Hub | `w-full space-y-6` | None (Top-level) | KPI metrics (Total Clinicians, Specializations, Schedule Coverage), Practitioner Table with Avatar, Contact (Email & Phone), Specialization badges, Assigned Services tags, Availability status, Practitioner Details dialog, Edit with Service Assignments, Safe Deletion dialog, Search with debounce, Standard Pagination (10/20/50/100). |
+| **`/admin/service`** | Admin Hub | `w-full space-y-6` | None (Top-level) | Service List, search bar, mode chips, practitioner assignments, toggle status, create/edit modals, standard pagination. |
+
+### 10.3. Dynamic Content Standards: Skeleton Loaders, Pagination & Empty States
+
+To guarantee consistent UX, visual stability, and developer ergonomics across the entire platform, all dynamic data-driven views must adhere to the following principles:
+
+1. **Skeleton Loaders on Dynamic Routes:**
+   - Every dynamic page or section that loads asynchronous Supabase data must be wrapped in React `<Suspense>` with a tailored Skeleton component (`*Skeleton`).
+   - Skeletons must accurately mirror the real visual layout: page header title/description placeholders, top stat/metric card skeletons, search/filter bar skeletons, and table row / card grid pulse placeholders.
+   - Skeletons prevent layout shifts (CLS) and replace raw text loaders (`"Loading..."`).
+
+2. **Standardized Reusable Pagination:**
+   - Every list, catalog, or table view displaying paginated data must utilize the project-wide `@/components/pagination.tsx` component.
+   - Standard pagination controls support configurable page sizes (`PAGE_SIZE_OPTIONS = [10, 20, 50, 100]`), URL query synchronization (`page`, `pageSize`), total item counts, and boundary clamping.
+   - Hand-rolled, manual inline pagination links (`?page=...`) are strictly prohibited.
+
+3. **Empathetic Dual Empty States:**
+   - Dynamic data containers must handle both empty dataset states gracefully:
+     - **Database Empty State:** When no records exist in the table (e.g., zero practitioners registered). Renders a prominent illustration/icon, a descriptive explanation, and a primary Action CTA (e.g., `"New Practitioner"`).
+     - **Search / Filter Empty State:** When a search or filter yields 0 matches. Renders a search icon, quotes the sanitized search term, and provides a secondary `"Clear Search"` button returning the user to the default view.
+
+4. **Architecture Rule: Server-Side Data Isolation (`server-only`), Strictly No Server Actions, and Minimal `"use client"`:**
+   - **Server-Only Data Access (`data-access/`):** All data access functions must be isolated to the server using `import "server-only";` and `@/lib/supabase/server`. They execute purely inside React Server Components and never leak database query logic into client bundles.
+   - **Server-Only Data Mutations (`data-mutate/`):** To prevent client bundle bloat and protect sensitive clinical tables, schema relationships, and elevated privileges, mutation logic should reside in `server-only` modules (`import "server-only";`) rather than being distributed across client code.
+   - **Strictly No Next.js Server Actions (`"use server"`):** In alignment with project guidelines, Next.js Server Actions are avoided.
+   - **Route Handlers for Client-Triggered Mutations (`app/api/...`):** Client UI components communicate with server-only mutation logic through Next.js Route Handlers (`app/api/.../route.ts`). Route Handlers validate session roles, execute the `server-only` mutation functions, and return JSON responses.
+   - **Minimal `"use client"` Exposure:** Pages, layouts, tables, and metric summary strips remain Server Components. The `"use client"` directive is restricted strictly to interactive leaf components (dialog modals, form controls, action buttons) where user input handling is mandatory. This keeps the browser bundle lightweight and minimizes exposure of internal data models.
+
+---
+
+## 11. Clinical Administration: Practitioner Management (Admin) Module Design (Refurbished)
+
+### 11.1. Module Overview & Clinical Purpose
+
+Clinic administrators must manage healthcare practitioners (licensed counsellors, clinical psychologists, and therapists) who deliver clinical services within the clinic. 
+
+The refurbished Practitioner Management module provides comprehensive administrative oversight over practitioner profiles, contact information, clinical credentials, assigned services, and weekly availability schedules.
+
+### 11.2. Core Features & Capabilities
+
+1. **Practitioner Overview & KPI Metric Bar:**
+   - **Total Clinicians:** Real-time count of registered practitioners in the clinic.
+   - **Specializations Represented:** Unique count of clinical focus areas (e.g., CBT, Family Therapy, Trauma).
+   - **Active Schedule Coverage:** Percentage and count of practitioners who have configured their weekly working hours in the `availability` table.
+
+2. **Refurbished Practitioner Table / Directory (Server Component):**
+   - Rendered as a React Server Component via `data-access/practitioner.ts` (`server-only`), avoiding shipping data fetching queries to the browser.
+   - **Practitioner Column:** Displays avatar with initials fallback, full name (`first_name`, `middle_name`, `last_name`), email address, and direct phone number (`phone_number`).
+   - **Credentials & Specialization:** Badges highlighting practitioner qualification (e.g., Master of Clinical Psychology) and specialization areas.
+   - **License Number:** Distinct code badge displaying the professional registration / license number (`license_number`).
+   - **Assigned Services:** Visual badge tags representing clinic services the practitioner is authorized to provide, with count overflow (`+N more`).
+   - **Availability Status:** Badge indicator showing working days per week or `"Schedule not configured"`.
+   - **Joined Date:** Formatted registration timestamp.
+   - **Actions:** Quick-access menu providing:
+     - **View Details:** Opens the comprehensive Practitioner Dossier & Schedule modal.
+     - **Edit:** Opens the refurbished Practitioner Edit modal with bidirectional service assignment.
+     - **Delete:** Opens the safe deletion confirmation modal.
+
+3. **Practitioner Dossier & Schedule Drawer / Modal:**
+   - Comprehensive read-only view displaying:
+     - Clinician header with avatar, full name, role, email, phone number, and member since date.
+     - Full professional biography (`bio`).
+     - Qualifications, specialization, and official license credentials.
+     - Complete list of assigned services, including duration and billing price.
+     - **Weekly Availability Matrix:** Formatted Monday through Sunday schedule displaying configured working hours (`09:00 - 17:00`) or `"Unavailable / Day Off"`.
+
+4. **Bidirectional Service Assignments:**
+   - Eliminates the previous limitation where services could only be linked from the Service Management screen.
+   - Admin can directly assign or unassign counselling services (`practitioner_service`) within the practitioner creation and edit modals.
+
+5. **Safe Deletion Guardrail:**
+   - Checks whether the practitioner has active open counselling cases (`case_status = 'OPEN'`) or upcoming confirmed appointments (`appointment_status = 'CONFIRMED'`) before deletion.
+   - Prevents accidental disruption of active client care and informs the administrator to reassign ongoing cases before removing the account.
+
+6. **Strict Adherence to Project Standards:**
+   - **`server-only` Data Isolation:** Data querying in `data-access/practitioner.ts` and mutations in `data-mutate/practitioner.ts` are marked `import "server-only";`.
+   - **No Next.js Server Actions:** Mutations run through Route Handlers (`app/api/admin/practitioner/route.ts`).
+   - **Minimal Client Footprint:** Interactive dialogs (`new-practitioner.tsx`, `edit-practitioner.tsx`, `delete-practitioner.tsx`) make lightweight `fetch()` calls to the Route Handler without bundling Supabase database libraries.
+   - **Loading Skeleton:** `<Suspense fallback={<PractitionerSkeleton />}>` with metric cards, search bar, and table row skeletons.
+   - **Pagination:** Reusable `@/components/pagination.tsx` with `PAGE_SIZE_OPTIONS = [10, 20, 50, 100]`.
+   - **Empty States:** Distinct states for zero total practitioners and zero search results.
+
+---
+
+## 12. Appointment Management Module (Dynamic Slot Calculation, Buffer Interval Engine & Lifecycle Architecture)
+
+### 12.1. Module Overview & Problem Resolution
+
+In clinical practice, psychological and counselling consultations require strict buffer intervals around each session:
+1. **Preparation Buffer (`buffer_before_minute`):** Practitioner review of clinical history, prior session notes, diagnostic formulations, and psychometric assessments before client entry.
+2. **Consultation Window (`duration`):** The actual face-to-face or telehealth therapeutic consultation (typically 45–90 minutes).
+3. **Rest & Documentation Buffer (`buffer_after_minute`):** Clinician drafting of SOAP clinical notes, treatment goal updates, and mental decompression prior to the next client.
+
+#### Prior Flaw: Hardcoded 30-Minute Grid
+The legacy booking logic generated candidate slots using a hardcoded 30-minute interval step (`step = 30`), irrespective of service duration or buffer requirements. For a 60-minute session with 10-minute before/after buffers (requiring an 80-minute occupied block), generating slots at 08:00, 08:30, 09:00 led to overlapping candidate windows, incorrect collision rejections, or double-booked practitioners.
+
+#### Resolution: Dynamic Buffer & Slot Cycle Engine
+The Appointment Management Module dynamically computes time slots directly from the service specification (`duration + buffer_before_minute + buffer_after_minute`), bounds candidate intervals strictly within the practitioner's configured weekly working hours (`availability`), verifies authorization via `practitioner_service`, and calculates occupied collision intervals ($S_1 < E_2 \land E_1 > S_2$).
+
+---
+
+### 12.2. Service Database Schema Specification
+
+The `public.service` table serves as the single source of truth for all clinical appointment durations, buffers, and pricing:
+
+```sql
+create table public.service (
+  id uuid not null default gen_random_uuid (),
+  service_name character varying not null,
+  service_code character varying not null,
+  description text not null,
+  duration bigint not null,
+  buffer_before_minute bigint not null,
+  buffer_after_minute bigint not null,
+  price double precision not null,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now(),
+  is_active boolean not null,
+  constraint service_pkey primary key (id),
+  constraint service_service_code_key unique (service_code),
+  constraint service_service_name_key unique (service_name)
+) TABLESPACE pg_default;
+```
+
+#### Field Mechanics:
+- `duration` (`bigint`): Therapeutic session duration in minutes (e.g., `60`).
+- `buffer_before_minute` (`bigint`): Intake preparation window (e.g., `10`).
+- `buffer_after_minute` (`bigint`): Note-taking and transition window (e.g., `10`).
+- `price` (`double precision`): Service base fee for invoicing and billing.
+- `is_active` (`boolean`): Active service flag for catalog visibility.
+
+---
+
+### 12.3. Mathematical Slot Cycle & Collision Detection Engine
+
+#### 1. Dynamic Slot Step Formulation
+For two consecutive non-overlapping appointments $A$ and $B$, session $B$ cannot start until session $A$'s occupied block is completely finished:
+$$\text{occupied\_start}_B \ge \text{occupied\_end}_A$$
+Given:
+$$\text{occupied\_start}_B = T_B - B_{\text{before}}$$
+$$\text{occupied\_end}_A = T_A + D + B_{\text{after}}$$
+It follows that:
+$$T_B - B_{\text{before}} \ge T_A + D + B_{\text{after}} \implies T_B - T_A \ge D + B_{\text{before}} + B_{\text{after}}$$
+Therefore, the slot step between successive consultation start times is dynamically computed as:
+$$\text{step} = \text{duration} + \text{buffer\_before\_minute} + \text{buffer\_after\_minute}$$
+
+#### 2. Working Hours Boundary Checks
+Working hours are retrieved from `public.availability` for the practitioner on the given `day_of_week`. Time strings (`HH:MM:SS`) are converted into absolute minutes from midnight via `parseTimeToMinutes`:
+- Working day start: $W_{\text{start}} = \text{parseTimeToMinutes}(availability.start\_time)$
+- Working day end: $W_{\text{end}} = \text{parseTimeToMinutes}(availability.end\_time)$
+
+For each candidate slot starting at $T$ minutes from midnight:
+- Session start: $T_{\text{start}} = T$
+- Session end: $T_{\text{end}} = T + \text{duration}$
+- Total occupied start: $T_{\text{occ\_start}} = T - \text{buffer\_before\_minute}$
+- Total occupied end: $T_{\text{occ\_end}} = T_{\text{end}} + \text{buffer\_after\_minute}$
+
+**Boundary Validity Constraint:**
+A candidate slot is valid within working hours if and only if:
+$$T_{\text{occ\_start}} \ge W_{\text{start}} \quad \land \quad T_{\text{occ\_end}} \le W_{\text{end}}$$
+
+#### 3. Strict Interval Collision Condition
+Two time intervals $[S_1, E_1]$ and $[S_2, E_2]$ overlap if and only if:
+$$\text{Overlap} \iff S_1 < E_2 \quad \land \quad E_1 > S_2$$
+
+When evaluating whether candidate slot $[T_{\text{occ\_start}}, T_{\text{occ\_end}}]$ collides with any existing appointment on that date, PsycheSync queries the `public.appointment` table:
+```typescript
+const { data: collisions } = await supabase
+  .from("appointment")
+  .select("id")
+  .eq("practitioner_id", practitionerId)
+  .eq("appointment_date", selectedDate)
+  .not("appointment_status", "in", '("CANCEL","REJECTED")')
+  .lt("occupied_start", candOccupiedEndStr)
+  .gt("occupied_end", candOccupiedStartStr);
+```
+- For rescheduling flows, the current appointment being modified is excluded from collision checks via `.neq("id", appointmentId)`.
+- If `collisions.length === 0`, the slot is added to the user's selectable slot list.
+
+#### 4. Practitioner Service Authorization
+Booking interfaces (`app/portal/appointments/new` and `app/portal/appointments/[id]/edit`) join the `practitioner_service` table. When a user selects a service, the practitioner dropdown dynamically filters to show **only** clinicians authorized to conduct that specific service:
+```typescript
+const authorizedPractitionerIds = practitionerServices
+  .filter((ps) => ps.service_id === selectedServiceId)
+  .map((ps) => ps.practitioner_id);
+```
+
+---
+
+### 12.4. Appointment Lifecycle & Portal Features
+
+#### 1. Tabbed Appointment Management (`app/portal/appointments/page.tsx`)
+The client portal provides intuitive, tabbed navigation across consultation history:
+- **Upcoming (Default):** Active confirmed appointments with `appointment_date >= CURRENT_DATE`. Displays live countdown badges, service badges, mode badges (Physical vs Online), and direct clinician chat action.
+- **Completed & Past:** Historical sessions that were either completed (`COMPLETED`) or confirmed sessions that have elapsed. Displays the client rating pill or an "Add Feedback" button.
+- **Cancelled:** Sessions cancelled by the client/practitioner (`CANCEL`) or rejected (`REJECTED`).
+- **All History:** Complete chronological ledger of all bookings.
+
+#### 2. Rescheduling & Cancellation Guardrails
+- **Future Sessions Only:** Rescheduling (`/portal/appointments/[id]/edit`) and cancellation (`cancelClientAppointment`) are strictly restricted to future confirmed appointments. Past, completed, or cancelled appointments cannot be modified or cancelled.
+- **Client Ownership Verification:** Resolves `userProfileId` from `requireRole(["CLIENT"])` against `appointment.client_id` (preventing Auth UID mismatch).
+
+#### 3. Client Session Rating & Feedback System (`appointment_feedback`)
+- Once a session is completed, clients can rate the consultation (1 to 5 stars) and submit written qualitative feedback via `AppointmentFeedbackDialog`.
+- Feedback is stored in `public.appointment_feedback` and linked to `appointment_id`, `client_id`, and `practitioner_id`.
+- Completed appointment cards display the practitioner's rating pill (`★ 5.0`), and practitioners can review feedback within the Appointment Workspace (`/dashboard/appointment/[id]`).
+
+#### 4. Direct In-App Practitioner Messaging
+Every confirmed appointment card embeds a `MessageButton` that automatically navigates to `/portal/inbox?id=[conversationId]`, establishing or resuming the isolated 1-on-1 thread between the client and practitioner.
+
+---
+
+### 12.5. Practitioner Case-Linked Scheduling (`CaseScheduleDialog`)
+
+Practitioners managing ongoing episodes of care in the Case Workspace (`/dashboard/client/[id]/case/[caseId]`) can schedule follow-up consultations directly from the case interface:
+- **Unified Slot Engine:** Utilizes the exact same mathematical dynamic slot step (`duration + buffer_before + buffer_after`) and boundary verification.
+- **Automatic Case Linking:** Automatically binds `case_id` to the newly booked appointment, ensuring all subsequent SOAP notes and session progress track directly against the active episode of care.
+- **Status & Billing Initialization:** Sets `appointment_status = 'CONFIRMED'` and `billing_status = 'UNBILLED'`, ready for invoicing in the Billing Module.
+
+---
+
+### 12.6. Slot Booking Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Client as Client / Practitioner
+    actor Portal as Booking UI
+    participant DB as Supabase DB
+
+    Client->>Portal: Select Service (e.g., Individual Therapy)
+    Portal->>DB: Query service (duration, buffer_before_minute, buffer_after_minute)
+    Portal->>DB: Query practitioner_service (filter eligible clinicians)
+    Client->>Portal: Select Practitioner & Date
+    Portal->>DB: Query availability (start_time, end_time for day of week)
+    Portal->>DB: Query appointment (existing occupied intervals for practitioner on date)
+    
+    Note over Portal: Compute Dynamic Slot Grid
+    Portal->>Portal: step = duration + buffer_before + buffer_after
+    loop For each candidate slot T from start_time to end_time
+        Portal->>Portal: candStart = T - buffer_before, candEnd = T + duration + buffer_after
+        Portal->>Portal: Check boundary: candStart >= start_time && candEnd <= end_time
+        Portal->>Portal: Check collision: candStart < bookedEnd && candEnd > bookedStart
+        alt No Collision & Within Hours
+            Portal->>Portal: Mark Slot Available (e.g. 09:10 - 10:10)
+        else Collision or Out of Bounds
+            Portal->>Portal: Discard Candidate Slot
+        end
+    end
+
+    Portal-->>Client: Display Available Time Slots
+    Client->>Portal: Select Slot & Confirm Booking
+    Portal->>DB: INSERT INTO appointment (start_time, end_time, occupied_start, occupied_end, status: 'CONFIRMED')
+    DB-->>Portal: Appointment Created & Case Linked
+    Portal-->>Client: Booking Confirmed (Redirect to Portal)
+```
+
+---
+
+### 12.7. Codebase Implementation Map
+
+```
+├── type/
+│   └── appointment.ts               # AppointmentItem, AppointmentStatus (NO_SHOW), AppointmentFeedback
+├── data-access/
+│   ├── appointment.ts               # getClientAppointments (joins feedback), getPractitionerAppointmentById
+│   └── service.ts                   # getServices, getPractitionerServices
+├── data-mutate/
+│   └── appointment.ts               # cancelClientAppointment, submitAppointmentFeedback, createCaseAppointment
+├── components/
+│   ├── cases/
+│   │   ├── case-schedule-dialog.tsx # Case-linked booking modal with dynamic buffer slot engine
+│   │   ├── case-progress-hub.tsx    # "Schedule Session" CTA button integration
+│   │   └── case-workspace-tabs.tsx  # Case header "Schedule Session" CTA trigger
+│   └── appointments/
+│       └── appointment-detail-view.tsx # Practitioner SOAP workspace & feedback review card
+└── app/
+    ├── portal/
+    │   └── appointments/
+    │       ├── page.tsx             # Client portal server entry point (getClientAppointments)
+    │       ├── _components/
+    │       │   ├── appointment-list.tsx     # Tabbed view (Upcoming, Past, Cancelled, All)
+    │       │   ├── appointment-card.tsx     # Session card with chat, feedback launcher & rating pill
+    │       │   ├── appointment-feedback-dialog.tsx # 1-5 Star rating and text feedback submission
+    │       │   └── empty-appointment-state.tsx # Configurable empty state per tab
+    │       ├── new/
+    │       │   ├── page.tsx         # Client booking route with userProfileId resolution
+    │       │   └── _components/
+    │       │       └── booking-form.tsx # Dynamic slot step calculation and breakdown badge
+    │       └── [id]/
+    │           └── edit/
+    │               ├── page.tsx     # Reschedule route with future session verification
+    │               └── _components/
+    │                   └── edit-form.tsx # Dynamic slot engine with self-exclusion collision query
+    └── dashboard/
+        └── appointment/
+            └── page.tsx             # 24-Hour calendar grid and analytics dashboard
+```
+
+

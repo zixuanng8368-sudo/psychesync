@@ -16,8 +16,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
-import { deletePractitioner } from "@/actions/practitioner"
-
 interface DeletePractitionerProps {
   practitionerId: string;
   practitionerName: string;
@@ -36,32 +34,28 @@ export default function DeletePractitionerDialog({
     setLoading(true);
 
     try {
-      /*
-       * Delete the practitioner through the server action.
-       *
-       * The server action is required because deleting a
-       * Supabase Auth user requires the Admin API.
-       */
-      const result = await deletePractitioner(practitionerId);
+      const response = await fetch(`/api/admin/practitioner/${practitionerId}`, {
+        method: "DELETE",
+      });
 
-      if (!result.success) {
-        toast.error(result.message);
+      const result = await response.json();
+
+      if (!response.ok || !result.success) {
+        toast.error(
+          result.error || "Cannot delete practitioner with active clinical commitments.",
+        );
         return;
       }
 
       toast.success("Practitioner deleted successfully.");
-
       setOpen(false);
-
-      // Refresh the practitioner table.
       router.refresh();
     } catch (error) {
       console.error("Unexpected delete practitioner error:", error);
-
       toast.error(
         error instanceof Error
           ? error.message
-          : "Something went wrong.",
+          : "Something went wrong deleting practitioner.",
       );
     } finally {
       setLoading(false);
@@ -71,27 +65,31 @@ export default function DeletePractitionerDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button size="sm" variant="destructive">
-          <Trash2 className="mr-2 h-4 w-4" />
+        <Button size="sm" variant="destructive" className="h-8 gap-1.5 shadow-2xs">
+          <Trash2 className="h-3.5 w-3.5" />
           Delete
         </Button>
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Delete Practitioner</DialogTitle>
+          <DialogTitle>Delete Practitioner Account</DialogTitle>
 
-          <DialogDescription>
-            Are you sure you want to delete{" "}
-            <span className="font-semibold text-foreground">
-              {practitionerName}
+          <DialogDescription className="space-y-2 pt-1 text-sm text-muted-foreground">
+            <span>
+              Are you sure you want to delete{" "}
+              <span className="font-semibold text-foreground">
+                {practitionerName}
+              </span>
+              ?
             </span>
-            ? This will permanently remove the practitioner account
-            and profile. This action cannot be undone.
+            <span className="block text-xs text-destructive">
+              This action will permanently delete their account, credentials, and schedule. It cannot be undone.
+            </span>
           </DialogDescription>
         </DialogHeader>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 sm:gap-0">
           <Button
             type="button"
             variant="outline"
@@ -107,7 +105,7 @@ export default function DeletePractitionerDialog({
             disabled={loading}
             onClick={handleDelete}
           >
-            {loading ? "Deleting..." : "Delete Practitioner"}
+            {loading ? "Deleting..." : "Permanently Delete"}
           </Button>
         </DialogFooter>
       </DialogContent>
