@@ -1,7 +1,8 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import {
+  Bell,
   BookOpen,
   Bot,
   Calendar,
@@ -42,6 +43,11 @@ const data = {
       title: "Inbox",
       url: "/dashboard/inbox",
       icon: Bot,
+    },
+    {
+      title: "Notifications",
+      url: "/dashboard/notifications",
+      icon: Bell,
     },
     {
       title: "Resource Library",

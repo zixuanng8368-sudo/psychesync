@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useMemo } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useEffect, useMemo, useCallback } from "react";
+import { useRouter, useSearchParams, usePathname } from "next/navigation";
 import {
   Bell,
   CheckCheck,
   Filter,
   Search,
   Trash2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,20 +33,60 @@ const NOTIFICATION_TYPES: { label: string; value: NotificationType | "ALL" }[] =
 
 export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
   const router = useRouter();
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedType, setSelectedType] = useState<NotificationType | "ALL">("ALL");
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Parse state from URL searchParams
+  const urlSearch = searchParams.get("search") || "";
+  const urlStatus = (searchParams.get("status") as "all" | "unread") || "all";
+  const urlType = (searchParams.get("type") as NotificationType | "ALL") || "ALL";
+
+  // Local state for immediate typing responsiveness
+  const [searchQuery, setSearchQuery] = useState(urlSearch);
 
   const {
     notifications,
     unreadCount,
-    filter,
-    setFilter,
     markAsRead,
     markAllAsRead,
     deleteNotification,
     clearAll,
     isLoading,
   } = useNotifications();
+
+  // Sync urlSearch into local searchQuery if URL changed externally
+  useEffect(() => {
+    setSearchQuery(urlSearch);
+  }, [urlSearch]);
+
+  // Helper to update URL search parameters
+  const updateUrl = useCallback(
+    (paramsToUpdate: Record<string, string | null>) => {
+      const params = new URLSearchParams(searchParams.toString());
+      for (const [key, val] of Object.entries(paramsToUpdate)) {
+        if (!val || val === "all" || val === "ALL") {
+          params.delete(key);
+        } else {
+          params.set(key, val);
+        }
+      }
+      const queryString = params.toString();
+      router.replace(queryString ? `${pathname}?${queryString}` : pathname, {
+        scroll: false,
+      });
+    },
+    [pathname, router, searchParams],
+  );
+
+  // Debounce search typing sync to URL
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (searchQuery !== urlSearch) {
+        updateUrl({ search: searchQuery.trim() ? searchQuery.trim() : null });
+      }
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery, urlSearch, updateUrl]);
 
   const handleSelectNotification = (notification: InAppNotification) => {
     if (!notification.is_read) {
@@ -59,17 +100,17 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
   // Filter list by read status, type, and search query
   const filteredList = useMemo(() => {
     return notifications.filter((notif) => {
-      // Filter by unread
-      if (filter === "unread" && notif.is_read) {
+      // Filter by status (read / unread)
+      if (urlStatus === "unread" && notif.is_read) {
         return false;
       }
 
       // Filter by type
-      if (selectedType !== "ALL" && notif.notification_type !== selectedType) {
+      if (urlType !== "ALL" && notif.notification_type !== urlType) {
         return false;
       }
 
-      // Filter by search query
+      // Filter by search query (instant responsive query)
       if (searchQuery.trim()) {
         const query = searchQuery.toLowerCase();
         const matchesTitle = notif.title.toLowerCase().includes(query);
@@ -79,7 +120,7 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
 
       return true;
     });
-  }, [notifications, filter, selectedType, searchQuery]);
+  }, [notifications, urlStatus, urlType, searchQuery]);
 
   return (
     <main className="w-full flex flex-col p-6 gap-6">
@@ -137,8 +178,20 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
             placeholder="Search notifications..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="pl-8 text-xs h-9"
+            className="pl-8 pr-8 text-xs h-9"
           />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery("");
+                updateUrl({ search: null });
+              }}
+              className="absolute right-2.5 top-2.5 text-muted-foreground hover:text-foreground"
+            >
+              <X className="size-4" />
+            </button>
+          )}
         </div>
 
         {/* Segmented Controls for Read/Unread */}
@@ -146,10 +199,10 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
           <div className="inline-flex rounded-lg bg-muted p-1 text-xs">
             <button
               type="button"
-              onClick={() => setFilter("all")}
+              onClick={() => updateUrl({ status: "all" })}
               className={cn(
                 "rounded-md px-3 py-1 font-medium transition-colors",
-                filter === "all"
+                urlStatus === "all"
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
@@ -158,10 +211,10 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
             </button>
             <button
               type="button"
-              onClick={() => setFilter("unread")}
+              onClick={() => updateUrl({ status: "unread" })}
               className={cn(
                 "rounded-md px-3 py-1 font-medium transition-colors flex items-center gap-1.5",
-                filter === "unread"
+                urlStatus === "unread"
                   ? "bg-background text-foreground shadow-xs"
                   : "text-muted-foreground hover:text-foreground",
               )}
@@ -184,10 +237,10 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
           <button
             key={type.value}
             type="button"
-            onClick={() => setSelectedType(type.value)}
+            onClick={() => updateUrl({ type: type.value })}
             className={cn(
               "rounded-full px-3 py-1 text-xs font-medium transition-colors shrink-0",
-              selectedType === type.value
+              urlType === type.value
                 ? "bg-primary text-primary-foreground"
                 : "bg-muted text-muted-foreground hover:text-foreground hover:bg-muted/80",
             )}
@@ -210,23 +263,22 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
               <Bell className="size-6 opacity-50" />
             </div>
             <h3 className="text-sm font-semibold text-foreground">
-              {searchQuery || selectedType !== "ALL" || filter === "unread"
+              {searchQuery || urlType !== "ALL" || urlStatus === "unread"
                 ? "No matching notifications"
                 : "No notifications found"}
             </h3>
             <p className="text-xs text-muted-foreground mt-1 max-w-sm">
-              {searchQuery || selectedType !== "ALL" || filter === "unread"
+              {searchQuery || urlType !== "ALL" || urlStatus === "unread"
                 ? "Try adjusting your search query or switching filters to view other alerts."
                 : "You don't have any notifications at the moment. When important actions happen, you'll see them here."}
             </p>
-            {(searchQuery || selectedType !== "ALL" || filter !== "all") && (
+            {(searchQuery || urlType !== "ALL" || urlStatus !== "all") && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => {
                   setSearchQuery("");
-                  setSelectedType("ALL");
-                  setFilter("all");
+                  updateUrl({ search: null, type: null, status: null });
                 }}
                 className="mt-4 text-xs text-primary"
               >

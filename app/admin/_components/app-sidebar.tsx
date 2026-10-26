@@ -1,7 +1,9 @@
-﻿"use client";
+"use client";
 
 import * as React from "react";
 import {
+  BarChart3,
+  Bell,
   Bot,
   Command,
   LayoutDashboard,
@@ -40,6 +42,16 @@ const data = {
       title: "Manage Service",
       url: "/admin/service",
       icon: Bot,
+    },
+    {
+      title: "Notifications",
+      url: "/admin/notifications",
+      icon: Bell,
+    },
+    {
+      title: "Reports",
+      url: "/admin/reports",
+      icon: BarChart3,
     },
     {
       title: "Settings",

@@ -83,10 +83,10 @@ export async function getPractitionerAppointmentById(
   error: Error | null;
 }> {
   try {
-    const { userProfileId } = await requireRole(["PRACTITIONER"]);
+    const { userProfileId, role } = await requireRole(["PRACTITIONER", "ADMIN"]);
     const supabase = await createClient();
 
-    const { data, error } = await supabase
+    let query = supabase
       .from("appointment")
       .select(
         `
@@ -138,9 +138,13 @@ export async function getPractitionerAppointmentById(
         )
       `,
       )
-      .eq("id", appointmentId)
-      .eq("practitioner_id", userProfileId)
-      .single();
+      .eq("id", appointmentId);
+
+    if (role === "PRACTITIONER") {
+      query = query.eq("practitioner_id", userProfileId);
+    }
+
+    const { data, error } = await query.single();
 
     if (error || !data) {
       return {

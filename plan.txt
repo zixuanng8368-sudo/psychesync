@@ -729,7 +729,7 @@ To prevent visual jumping, shifting gaps, and arbitrary whitespace across screen
 | Route | View Type | Layout Container Specification | Return / Back Button | Key Features |
 | :--- | :--- | :--- | :--- | :--- |
 | **`/portal`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client dashboard hub, quick navigation cards. |
-| **`/portal/appointments`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Filter tabs (Upcoming, Completed, Cancelled, All), consultation card list, "+ Book New Consultation". |
+| **`/portal/appointments`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Dual-row search bar & segmented mode filter, status pills (`All`, `Upcoming`, `Completed`, `Cancelled`) driven by `searchParams`, consultation card list, "+ Book New Consultation". |
 | **`/portal/appointments/new`** | Inner Form | `w-full flex flex-col p-6` | **Yes** (`/portal/appointments`) | Step-by-step appointment booking engine. |
 | **`/portal/appointments/[id]/edit`** | Inner Form | `w-full flex flex-col p-6` | **Yes** (`/portal/appointments`) | Reschedule appointment form with slot validation. |
 | **`/portal/inbox`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | 2-column split inbox, active/archived filters, real-time message stream, unread badges. |
@@ -947,12 +947,15 @@ const authorizedPractitionerIds = practitionerServices
 
 ### 12.4. Appointment Lifecycle & Portal Features
 
-#### 1. Tabbed Appointment Management (`app/portal/appointments/page.tsx`)
-The client portal provides intuitive, tabbed navigation across consultation history:
-- **Upcoming (Default):** Active confirmed appointments with `appointment_date >= CURRENT_DATE`. Displays live countdown badges, service badges, mode badges (Physical vs Online), and direct clinician chat action.
-- **Completed & Past:** Historical sessions that were either completed (`COMPLETED`) or confirmed sessions that have elapsed. Displays the client rating pill or an "Add Feedback" button.
-- **Cancelled:** Sessions cancelled by the client/practitioner (`CANCEL`) or rejected (`REJECTED`).
-- **All History:** Complete chronological ledger of all bookings.
+#### 1. Standardized Search & Filter Hub (`app/portal/appointments/page.tsx`)
+The client portal provides intuitive, URL `searchParams`-synchronized navigation across consultation history mirroring the notification filter UI:
+- **Top Row Search & Segmented Mode Filter:** Real-time search bar for finding appointments by service name, practitioner, date, or consultation mode, coupled with a segmented attendance mode toggle (`All Modes`, `Physical`, `Online`).
+- **Bottom Row Status Pills (`<Filter />`):**
+  - **Upcoming (Default):** Active confirmed appointments with `appointment_date >= CURRENT_DATE`. Displays live countdown badges, service badges, mode badges (Physical vs Online), and direct clinician chat action.
+  - **Completed & Past:** Historical sessions that were either completed (`COMPLETED`) or confirmed sessions that have elapsed. Displays the client rating pill or an "Add Feedback" button.
+  - **Cancelled:** Sessions cancelled by the client/practitioner (`CANCEL`) or rejected (`REJECTED`).
+  - **All Appointments:** Complete chronological ledger of all bookings.
+- **Deep-Linking & History Persistence:** Search queries (`?search=`), status tabs (`?status=`), and attendance modes (`?mode=`) synchronize seamlessly with URL query parameters for bookmarkable and shareable views.
 
 #### 2. Rescheduling & Cancellation Guardrails
 - **Future Sessions Only:** Rescheduling (`/portal/appointments/[id]/edit`) and cancellation (`cancelClientAppointment`) are strictly restricted to future confirmed appointments. Past, completed, or cancelled appointments cannot be modified or cancelled.
@@ -1016,43 +1019,5 @@ sequenceDiagram
 ---
 
 ### 12.7. Codebase Implementation Map
-
-```
-鈹溾攢鈹€ type/
-鈹?  鈹斺攢鈹€ appointment.ts               # AppointmentItem, AppointmentStatus (NO_SHOW), AppointmentFeedback
-鈹溾攢鈹€ data-access/
-鈹?  鈹溾攢鈹€ appointment.ts               # getClientAppointments (joins feedback), getPractitionerAppointmentById
-鈹?  鈹斺攢鈹€ service.ts                   # getServices, getPractitionerServices
-鈹溾攢鈹€ data-mutate/
-鈹?  鈹斺攢鈹€ appointment.ts               # cancelClientAppointment, submitAppointmentFeedback, createCaseAppointment
-鈹溾攢鈹€ components/
-鈹?  鈹溾攢鈹€ cases/
-鈹?  鈹?  鈹溾攢鈹€ case-schedule-dialog.tsx # Case-linked booking modal with dynamic buffer slot engine
-鈹?  鈹?  鈹溾攢鈹€ case-progress-hub.tsx    # "Schedule Session" CTA button integration
-鈹?  鈹?  鈹斺攢鈹€ case-workspace-tabs.tsx  # Case header "Schedule Session" CTA trigger
-鈹?  鈹斺攢鈹€ appointments/
-鈹?      鈹斺攢鈹€ appointment-detail-view.tsx # Practitioner SOAP workspace & feedback review card
-鈹斺攢鈹€ app/
-    鈹溾攢鈹€ portal/
-    鈹?  鈹斺攢鈹€ appointments/
-    鈹?      鈹溾攢鈹€ page.tsx             # Client portal server entry point (getClientAppointments)
-    鈹?      鈹溾攢鈹€ _components/
-    鈹?      鈹?  鈹溾攢鈹€ appointment-list.tsx     # Tabbed view (Upcoming, Past, Cancelled, All)
-    鈹?      鈹?  鈹溾攢鈹€ appointment-card.tsx     # Session card with chat, feedback launcher & rating pill
-    鈹?      鈹?  鈹溾攢鈹€ appointment-feedback-dialog.tsx # 1-5 Star rating and text feedback submission
-    鈹?      鈹?  鈹斺攢鈹€ empty-appointment-state.tsx # Configurable empty state per tab
-    鈹?      鈹溾攢鈹€ new/
-    鈹?      鈹?  鈹溾攢鈹€ page.tsx         # Client booking route with userProfileId resolution
-    鈹?      鈹?  鈹斺攢鈹€ _components/
-    鈹?      鈹?      鈹斺攢鈹€ booking-form.tsx # Dynamic slot step calculation and breakdown badge
-    鈹?      鈹斺攢鈹€ [id]/
-    鈹?          鈹斺攢鈹€ edit/
-    鈹?              鈹溾攢鈹€ page.tsx     # Reschedule route with future session verification
-    鈹?              鈹斺攢鈹€ _components/
-    鈹?                  鈹斺攢鈹€ edit-form.tsx # Dynamic slot engine with self-exclusion collision query
-    鈹斺攢鈹€ dashboard/
-        鈹斺攢鈹€ appointment/
-            鈹斺攢鈹€ page.tsx             # 24-Hour calendar grid and analytics dashboard
-```
 
 
