@@ -411,12 +411,7 @@ export async function getClientsPaginated({
       const hasApptWithMe = (rawRow?.appointments ?? []).some(
         (a) => a.practitioner_id === practitionerId,
       );
-      // Also show walk-in clients with no cases/appointments yet so newly created walk-in clients are visible
-      const isUnassignedWalkIn =
-        (rawRow?.cases ?? []).length === 0 &&
-        (rawRow?.appointments ?? []).length === 0;
-
-      return hasCaseWithMe || hasApptWithMe || isUnassignedWalkIn;
+      return hasCaseWithMe || hasApptWithMe;
     });
   }
 

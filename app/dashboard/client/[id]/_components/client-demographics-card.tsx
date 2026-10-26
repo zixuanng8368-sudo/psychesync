@@ -28,7 +28,7 @@ export default function ClientDemographicsCard({
       <div className="flex items-center justify-between">
         <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
           <User className="h-4 w-4" />
-          <span>Demographic & Emergency Info</span>
+          <span>Emergency & Demographics</span>
         </h2>
 
         {/* Edit Client Profile Dialog */}
@@ -50,7 +50,7 @@ export default function ClientDemographicsCard({
             ) : (
               <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
             )}
-            <span>Emergency Next-of-Kin</span>
+            <span>Emergency Contact</span>
           </span>
           <span
             className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-semibold ${
@@ -59,7 +59,7 @@ export default function ClientDemographicsCard({
                 : "bg-amber-500/15 text-amber-800 dark:text-amber-300"
             }`}
           >
-            {hasEmergency ? "Verified Contact" : "Action Required"}
+            {hasEmergency ? "Verified" : "Missing"}
           </span>
         </div>
 
@@ -100,7 +100,7 @@ export default function ClientDemographicsCard({
       {/* General Demographics */}
       <div className="rounded-xl border border-border bg-card p-5 space-y-4 text-xs shadow-xs">
         <span className="font-semibold text-foreground block text-xs">
-          General Attributes
+          Demographics
         </span>
         <div className="grid grid-cols-2 gap-3 text-muted-foreground">
           {profile?.identification_number && (

@@ -27,14 +27,11 @@ export default function AdminClientMetrics({ metrics }: Readonly<AdminClientMetr
         </div>
         <div>
           <p className="text-xs font-medium text-muted-foreground">
-            Total Patients
+            Total Clients
           </p>
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {totalClients}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Clinic-wide registered clients
-          </p>
         </div>
       </div>
 
@@ -50,9 +47,6 @@ export default function AdminClientMetrics({ metrics }: Readonly<AdminClientMetr
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {activeCaseCount}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Ongoing therapeutic episodes
-          </p>
         </div>
       </div>
 
@@ -63,14 +57,11 @@ export default function AdminClientMetrics({ metrics }: Readonly<AdminClientMetr
         </div>
         <div>
           <p className="text-xs font-medium text-muted-foreground">
-            Completed Consultations
+            Completed Sessions
           </p>
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {completedAppointmentsCount}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Delivered clinic sessions
-          </p>
         </div>
       </div>
 
@@ -81,14 +72,11 @@ export default function AdminClientMetrics({ metrics }: Readonly<AdminClientMetr
         </div>
         <div>
           <p className="text-xs font-medium text-muted-foreground">
-            Emergency Compliance
+            Emergency Contacts
           </p>
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {emergencyContactRate}%
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Verified safety contacts
-          </p>
         </div>
       </div>
     </div>

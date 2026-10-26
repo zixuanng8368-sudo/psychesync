@@ -47,7 +47,7 @@ export default function ClientDossierHeader({
               {hasActiveCase && (
                 <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-xs font-medium">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                  Active Episode
+                  Active Case
                 </span>
               )}
             </div>

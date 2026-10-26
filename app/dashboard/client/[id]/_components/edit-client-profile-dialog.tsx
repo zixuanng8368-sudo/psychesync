@@ -92,10 +92,10 @@ export default function EditClientProfileDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Edit3 className="h-4 w-4 text-primary" />
-            <span>Edit Demographic & Emergency Information</span>
+            <span>Edit Emergency & Demographics</span>
           </DialogTitle>
           <DialogDescription className="text-xs">
-            Update next-of-kin emergency safety details and demographic attributes in this client&apos;s medical record.
+            Update emergency contact and demographic details.
           </DialogDescription>
         </DialogHeader>
 

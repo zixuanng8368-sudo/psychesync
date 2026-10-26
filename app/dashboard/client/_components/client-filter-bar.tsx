@@ -7,9 +7,9 @@ import { Button } from "@/components/ui/button";
 import { RotateCcw } from "lucide-react";
 
 const CASE_OPTIONS = [
-  { label: "Active Episode", value: "ACTIVE" },
-  { label: "Closed Cases Only", value: "CLOSED" },
-  { label: "No Episode", value: "NONE" },
+  { label: "Active Cases", value: "ACTIVE" },
+  { label: "Closed Cases", value: "CLOSED" },
+  { label: "No Case", value: "NONE" },
 ] as const;
 
 const GENDER_OPTIONS = [
@@ -18,8 +18,8 @@ const GENDER_OPTIONS = [
 ] as const;
 
 const EMERGENCY_OPTIONS = [
-  { label: "Emergency Set", value: "COMPLETE" },
-  { label: "Missing Emergency Info", value: "MISSING" },
+  { label: "Has Contact", value: "COMPLETE" },
+  { label: "Missing Contact", value: "MISSING" },
 ] as const;
 
 export default function ClientFilterBar() {
@@ -41,7 +41,7 @@ export default function ClientFilterBar() {
     <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
       {/* Search Input */}
       <div className="w-full sm:w-80">
-        <SearchBar placeholder="Search by name, email, or phone..." />
+        <SearchBar placeholder="Search clients..." />
       </div>
 
       {/* Filters and Reset */}
@@ -59,7 +59,7 @@ export default function ClientFilterBar() {
         <Filter
           name="emergencyStatus"
           options={EMERGENCY_OPTIONS}
-          placeholder="All Safety States"
+          placeholder="Emergency Contact"
         />
 
         {hasActiveFilters && (

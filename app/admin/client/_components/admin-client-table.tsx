@@ -8,13 +8,10 @@ import {
 } from "@/data-access/client";
 import AdminClientMetrics from "./admin-client-metrics";
 import ClientFilterBar from "@/app/dashboard/client/_components/client-filter-bar";
-import { formatDate, formatFullName } from "@/util/formatter";
+import { formatFullName } from "@/util/formatter";
 import {
   AlertCircle,
-  Calendar,
   ExternalLink,
-  Mail,
-  Phone,
   ShieldCheck,
   UserX,
 } from "lucide-react";
@@ -57,7 +54,7 @@ export default async function AdminClientTable({
 
   return (
     <div className="space-y-6">
-      {/* 1. Administrative KPI Cards */}
+      {/* 1. Metric Cards */}
       <AdminClientMetrics metrics={metrics} />
 
       {/* 2. Search & Filters */}
@@ -70,11 +67,11 @@ export default async function AdminClientTable({
             <UserX className="h-6 w-6" />
           </div>
           <h3 className="text-base font-semibold text-foreground">
-            {isFiltered ? "No matching patients found" : "No patients registered"}
+            {isFiltered ? "No matching clients found" : "No clients registered"}
           </h3>
           <p className="text-xs text-muted-foreground max-w-sm mt-1">
             {isFiltered
-              ? "No patients match the search or safety criteria. Try resetting your filter settings."
+              ? "No clients match your filter criteria. Try resetting your search or filter options."
               : "No clients are registered in the clinic system."}
           </p>
         </div>
@@ -84,19 +81,19 @@ export default async function AdminClientTable({
             <thead className="border-b border-border bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th scope="col" className="px-6 py-3.5">
-                  Patient Profile
+                  Client
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Active Episode
+                  Phone
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Emergency Compliance
+                  Email
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Demographics
+                  Cases
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Consultations
+                  Emergency Contact
                 </th>
                 <th scope="col" className="px-6 py-3.5 text-right">
                   Actions
@@ -121,116 +118,69 @@ export default async function AdminClientTable({
                     key={client.id}
                     className="transition-colors hover:bg-muted/40"
                   >
-                    {/* Patient identity */}
+                    {/* 1. Client Identity */}
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        <Avatar className="h-9 w-9 shrink-0 border border-border">
+                        <Avatar className="h-8 w-8 shrink-0 border border-border">
                           <AvatarImage src={client.image ?? ""} alt={fullName} />
                           <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
                             {fullName.slice(0, 2).toUpperCase()}
                           </AvatarFallback>
                         </Avatar>
 
-                        <div className="space-y-0.5">
-                          <Link
-                            href={`/admin/client/${client.id}`}
-                            className="font-medium text-foreground hover:text-primary hover:underline underline-offset-4"
-                          >
-                            {fullName}
-                          </Link>
-                          <div className="flex flex-col text-xs text-muted-foreground">
-                            {client.email && (
-                              <span className="flex items-center gap-1">
-                                <Mail className="h-3 w-3 shrink-0" />
-                                <span className="truncate max-w-[180px]">
-                                  {client.email}
-                                </span>
-                              </span>
-                            )}
-                            {client.phone_number && (
-                              <span className="flex items-center gap-1">
-                                <Phone className="h-3 w-3 shrink-0" />
-                                <span>{client.phone_number}</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        <Link
+                          href={`/admin/client/${client.id}`}
+                          className="font-medium text-foreground hover:text-primary hover:underline underline-offset-4"
+                        >
+                          {fullName}
+                        </Link>
                       </div>
                     </td>
 
-                    {/* Active Episode */}
+                    {/* 2. Phone */}
+                    <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
+                      {client.phone_number || "—"}
+                    </td>
+
+                    {/* 3. Email */}
+                    <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
+                      {client.email || "—"}
+                    </td>
+
+                    {/* 4. Cases */}
                     <td className="px-6 py-4">
                       {client.active_case ? (
-                        <div className="space-y-1">
-                          <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-xs font-medium">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                            <span className="truncate max-w-[180px]">
-                              {client.active_case.case_title}
-                            </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-xs font-medium max-w-[220px]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 shrink-0 animate-pulse" />
+                          <span className="truncate">
+                            {client.active_case.case_title}
                           </span>
-                          <p className="text-[11px] text-muted-foreground">
-                            Since {formatDate(client.active_case.opened_date)}
-                          </p>
-                        </div>
+                        </span>
                       ) : (
                         <span className="inline-flex items-center rounded-sm bg-muted text-muted-foreground px-2 py-0.5 text-xs">
-                          No Active Case
+                          No Case
                         </span>
                       )}
                     </td>
 
-                    {/* Emergency compliance */}
-                    <td className="px-6 py-4">
+                    {/* 5. Emergency Contact */}
+                    <td className="px-6 py-4 whitespace-nowrap">
                       {hasEmergency ? (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-xs font-medium">
-                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                            <span>Verified Valid</span>
-                          </span>
-                          <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                        <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-xs font-medium">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>
                             {client.emergency_contact_name} ({client.emergency_contact_relationship || "Contact"})
-                          </p>
-                        </div>
+                          </span>
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-0.5 text-xs font-medium">
                           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                          <span>Missing Info</span>
+                          <span>Missing</span>
                         </span>
                       )}
                     </td>
 
-                    {/* Demographics */}
-                    <td className="px-6 py-4">
-                      <div className="space-y-1 text-xs">
-                        <span className="inline-flex items-center rounded-sm bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
-                          {client.gender || "Not specified"}
-                        </span>
-                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                          <Calendar className="h-3 w-3 shrink-0" />
-                          <span>Joined {formatDate(client.created_at)}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* Consultations */}
-                    <td className="px-6 py-4">
-                      <div className="space-y-0.5 text-xs">
-                        <p className="font-medium text-foreground">
-                          {client.completed_appointments_count ?? 0} completed
-                        </p>
-                        {client.last_appointment_date ? (
-                          <p className="text-[11px] text-muted-foreground">
-                            Last: {formatDate(client.last_appointment_date)}
-                          </p>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground">
-                            No sessions attended
-                          </p>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* Actions */}
+                    {/* 6. Actions */}
                     <td className="whitespace-nowrap px-6 py-4 text-right">
                       <Button
                         variant="outline"
@@ -239,7 +189,7 @@ export default async function AdminClientTable({
                         className="h-8 px-2.5 text-xs gap-1"
                       >
                         <Link href={`/admin/client/${client.id}`}>
-                          <span>Dossier</span>
+                          <span>View</span>
                           <ExternalLink className="h-3 w-3" />
                         </Link>
                       </Button>

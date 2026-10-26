@@ -35,10 +35,10 @@ export default async function ClientPage({
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
-            Assigned Clients
+            Clients
           </h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Manage clinical client rosters, track active episodes of care, monitor emergency contacts, and initiate direct messaging.
+            Manage your clients and cases.
           </p>
         </div>
         <NewClientDialog />

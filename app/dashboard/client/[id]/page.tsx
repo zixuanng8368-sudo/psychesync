@@ -55,7 +55,7 @@ export default async function ClientDetailPage({
         </Button>
       </div>
 
-      {/* Client Dossier Header Card */}
+      {/* Client Header Card */}
       <ClientDossierHeader
         clientId={client.id}
         clientName={clientName}
@@ -67,7 +67,7 @@ export default async function ClientDetailPage({
         practitionerProfileId={userProfileId}
       />
 
-      {/* Active Case Banner / Quick Access */}
+      {/* Active Case Banner */}
       {activeCase ? (
         <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-5 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -75,10 +75,10 @@ export default async function ClientDetailPage({
               <div className="flex items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/20 px-2 py-0.5 text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">
                   <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                  Active Episode of Care
+                  Active Case
                 </span>
                 <span className="text-xs text-muted-foreground">
-                  Initiated on {formatDate(activeCase.opened_date)}
+                  Started {formatDate(activeCase.opened_date)}
                 </span>
               </div>
               <h2 className="text-lg font-bold text-foreground">
@@ -93,7 +93,7 @@ export default async function ClientDetailPage({
 
             <Button asChild size="sm" className="gap-1.5 shrink-0">
               <Link href={`/dashboard/client/${client.id}/case/${activeCase.id}`}>
-                <span>Open Case Workspace</span>
+                <span>Open Case</span>
                 <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
@@ -103,10 +103,10 @@ export default async function ClientDetailPage({
         <div className="rounded-xl border border-dashed border-border bg-muted/20 p-6 text-center">
           <Folder className="h-8 w-8 text-muted-foreground/60 mx-auto mb-2" />
           <h2 className="text-sm font-semibold text-foreground">
-            No Active Case Currently Open
+            No Active Case
           </h2>
           <p className="text-xs text-muted-foreground max-w-md mx-auto mt-1 mb-3">
-            This client has no active cases. Booking an appointment or clicking below will initiate a new episode of care.
+            This client currently has no active case.
           </p>
           <NewCaseDialog
             clientId={client.id}
@@ -114,29 +114,29 @@ export default async function ClientDetailPage({
             trigger={
               <Button size="sm" variant="outline" className="gap-1.5 text-xs">
                 <FolderPlus className="h-3.5 w-3.5" />
-                <span>Start New Case</span>
+                <span>New Case</span>
               </Button>
             }
           />
         </div>
       )}
 
-      {/* Main Grid: Left 2 Cols (Cases & Appointments) | Right 1 Col (Demographics & Emergency) */}
+      {/* Main Grid: Left 2 Cols (Cases & Appointments) | Right 1 Col (Emergency & Demographics) */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left 2 Cols */}
         <div className="lg:col-span-2 space-y-6">
-          {/* Section: Clinical Cases */}
+          {/* Section: Cases */}
           <div className="space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Folder className="h-4 w-4" />
-              <span>All Clinical Cases ({cases.length})</span>
+              <span>Cases ({cases.length})</span>
             </h2>
 
             <div className="space-y-3">
               {cases.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-border bg-card p-6 text-center">
                   <p className="text-xs text-muted-foreground">
-                    No clinical cases recorded for this client.
+                    No cases recorded for this client.
                   </p>
                 </div>
               ) : (
@@ -180,7 +180,7 @@ export default async function ClientDetailPage({
                           className="gap-1 text-xs shrink-0"
                         >
                           <Link href={`/dashboard/client/${client.id}/case/${c.id}`}>
-                            <span>Workspace</span>
+                            <span>View Case</span>
                             <ExternalLink className="h-3 w-3" />
                           </Link>
                         </Button>
@@ -198,18 +198,18 @@ export default async function ClientDetailPage({
             </div>
           </div>
 
-          {/* Section: Appointment Attendance History */}
+          {/* Section: Appointments */}
           <div className="space-y-4">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
               <Calendar className="h-4 w-4" />
-              <span>Consultation Attendance History ({appointments.length})</span>
+              <span>Appointments ({appointments.length})</span>
             </h2>
 
             <ClientAppointmentHistory appointments={appointments} />
           </div>
         </div>
 
-        {/* Right 1 Col: Demographics & Emergency Next-of-Kin */}
+        {/* Right 1 Col: Emergency & Demographics */}
         <div>
           <ClientDemographicsCard
             profile={client_profile}

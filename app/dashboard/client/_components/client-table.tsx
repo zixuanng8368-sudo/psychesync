@@ -9,14 +9,10 @@ import {
 } from "@/data-access/client";
 import ClientMetricsCards from "./client-metrics";
 import ClientFilterBar from "./client-filter-bar";
-import { formatDate, formatFullName } from "@/util/formatter";
+import { formatFullName } from "@/util/formatter";
 import {
   AlertCircle,
-  Calendar,
   ExternalLink,
-  FolderHeart,
-  Mail,
-  Phone,
   ShieldCheck,
   UserX,
 } from "lucide-react";
@@ -63,25 +59,25 @@ export default async function ClientTable({
 
   return (
     <div className="space-y-6">
-      {/* 1. Clinical KPI Metric Cards */}
+      {/* 1. Metric Cards */}
       <ClientMetricsCards metrics={metrics} />
 
-      {/* 2. Search & Multi-Dimensional Filters */}
+      {/* 2. Search & Filters */}
       <ClientFilterBar />
 
-      {/* 3. Client Roster Table or Empty State */}
+      {/* 3. Client Table */}
       {clients.length === 0 ? (
         <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card p-12 text-center shadow-xs">
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-muted text-muted-foreground mb-3">
             <UserX className="h-6 w-6" />
           </div>
           <h3 className="text-base font-semibold text-foreground">
-            {isFiltered ? "No matching clients found" : "No clients registered"}
+            {isFiltered ? "No matching clients found" : "No clients assigned"}
           </h3>
           <p className="text-xs text-muted-foreground max-w-sm mt-1">
             {isFiltered
-              ? "No clients match your filter and search criteria. Try resetting your search or filter options."
-              : "There are currently no registered clients in the clinic roster."}
+              ? "No clients match your filter criteria. Try resetting your search or filter options."
+              : "You currently have no clients assigned to your care."}
           </p>
         </div>
       ) : (
@@ -90,19 +86,19 @@ export default async function ClientTable({
             <thead className="border-b border-border bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <tr>
                 <th scope="col" className="px-6 py-3.5">
-                  Client Profile
+                  Client
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Active Episode of Care
+                  Phone
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Demographics
+                  Email
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Emergency Safety Status
+                  Cases
                 </th>
                 <th scope="col" className="px-6 py-3.5">
-                  Consultations
+                  Emergency Contact
                 </th>
                 <th scope="col" className="px-6 py-3.5 text-right">
                   Actions
@@ -130,122 +126,68 @@ export default async function ClientTable({
                     {/* 1. Client Identity */}
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
-                        <Avatar className="h-9 w-9 shrink-0 border border-border">
+                        <Avatar className="h-8 w-8 shrink-0 border border-border">
                           <AvatarImage src={client.image ?? ""} alt={fullName} />
                           <AvatarFallback className="bg-primary/10 text-primary text-xs font-semibold">
                             {fullName.slice(0, 2).toUpperCase()}
                           </AvatarFallback>
                         </Avatar>
 
-                        <div className="space-y-0.5">
-                          <Link
-                            href={`/dashboard/client/${client.id}`}
-                            className="font-medium text-foreground hover:text-primary hover:underline underline-offset-4"
-                          >
-                            {fullName}
-                          </Link>
-                          <div className="flex flex-col text-xs text-muted-foreground">
-                            {client.email && (
-                              <span className="flex items-center gap-1">
-                                <Mail className="h-3 w-3 shrink-0" />
-                                <span className="truncate max-w-[180px]">
-                                  {client.email}
-                                </span>
-                              </span>
-                            )}
-                            {client.phone_number && (
-                              <span className="flex items-center gap-1">
-                                <Phone className="h-3 w-3 shrink-0" />
-                                <span>{client.phone_number}</span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
+                        <Link
+                          href={`/dashboard/client/${client.id}`}
+                          className="font-medium text-foreground hover:text-primary hover:underline underline-offset-4"
+                        >
+                          {fullName}
+                        </Link>
                       </div>
                     </td>
 
-                    {/* 2. Active Episode / Case */}
+                    {/* 2. Phone */}
+                    <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
+                      {client.phone_number || "—"}
+                    </td>
+
+                    {/* 3. Email */}
+                    <td className="px-6 py-4 whitespace-nowrap text-muted-foreground">
+                      {client.email || "—"}
+                    </td>
+
+                    {/* 4. Cases */}
                     <td className="px-6 py-4">
                       {client.active_case ? (
-                        <div className="space-y-1">
-                          <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-xs font-medium">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                            <span className="truncate max-w-[180px]">
-                              {client.active_case.case_title}
-                            </span>
+                        <span className="inline-flex items-center gap-1.5 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-xs font-medium max-w-[220px]">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 shrink-0 animate-pulse" />
+                          <span className="truncate">
+                            {client.active_case.case_title}
                           </span>
-                          <p className="text-[11px] text-muted-foreground">
-                            Since {formatDate(client.active_case.opened_date)}
-                          </p>
-                        </div>
+                        </span>
                       ) : (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex items-center rounded-sm bg-muted text-muted-foreground px-2 py-0.5 text-xs">
-                            No Active Case
-                          </span>
-                          {(client.total_cases ?? 0) > 0 && (
-                            <p className="text-[11px] text-muted-foreground">
-                              {client.total_cases} past case(s)
-                            </p>
-                          )}
-                        </div>
+                        <span className="inline-flex items-center rounded-sm bg-muted text-muted-foreground px-2 py-0.5 text-xs">
+                          No Case
+                        </span>
                       )}
                     </td>
 
-                    {/* 3. Demographics */}
-                    <td className="px-6 py-4">
-                      <div className="space-y-1 text-xs">
-                        <span className="inline-flex items-center rounded-sm bg-secondary px-2 py-0.5 text-[11px] font-medium text-secondary-foreground">
-                          {client.gender || "Not specified"}
-                        </span>
-                        <div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-                          <Calendar className="h-3 w-3 shrink-0" />
-                          <span>Joined {formatDate(client.created_at)}</span>
-                        </div>
-                      </div>
-                    </td>
-
-                    {/* 4. Emergency Contact Safety Status */}
-                    <td className="px-6 py-4">
+                    {/* 5. Emergency Contact */}
+                    <td className="px-6 py-4 whitespace-nowrap">
                       {hasEmergency ? (
-                        <div className="space-y-0.5">
-                          <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-xs font-medium">
-                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                            <span>Verified</span>
-                          </span>
-                          <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">
+                        <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-xs font-medium">
+                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+                          <span>
                             {client.emergency_contact_name}
                             {client.emergency_contact_relationship &&
                               ` (${client.emergency_contact_relationship})`}
-                          </p>
-                        </div>
+                          </span>
+                        </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-0.5 text-xs font-medium">
                           <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                          <span>Missing Contact</span>
+                          <span>Missing</span>
                         </span>
                       )}
                     </td>
 
-                    {/* 5. Consultations Summary */}
-                    <td className="px-6 py-4">
-                      <div className="space-y-0.5 text-xs">
-                        <p className="font-medium text-foreground">
-                          {client.completed_appointments_count ?? 0} completed
-                        </p>
-                        {client.last_appointment_date ? (
-                          <p className="text-[11px] text-muted-foreground">
-                            Last: {formatDate(client.last_appointment_date)}
-                          </p>
-                        ) : (
-                          <p className="text-[11px] text-muted-foreground">
-                            No sessions attended
-                          </p>
-                        )}
-                      </div>
-                    </td>
-
-                    {/* 6. Quick Actions */}
+                    {/* 6. Actions */}
                     <td className="whitespace-nowrap px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <MessageButton

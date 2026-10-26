@@ -32,31 +32,25 @@ export default function ClientMetricsCards({ metrics }: Readonly<ClientMetricsPr
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {totalClients}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Registered client roster
-          </p>
         </div>
       </div>
 
-      {/* 2. Active Episodes of Care */}
+      {/* 2. Active Cases */}
       <div className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
           <FolderHeart className="h-6 w-6" />
         </div>
         <div>
           <p className="text-xs font-medium text-muted-foreground">
-            Active Episodes of Care
+            Active Cases
           </p>
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {activeCaseCount}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Ongoing clinical cases
-          </p>
         </div>
       </div>
 
-      {/* 3. Completed Consultations */}
+      {/* 3. Completed Sessions */}
       <div className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-600 dark:text-blue-400">
           <CalendarCheck className="h-6 w-6" />
@@ -68,27 +62,21 @@ export default function ClientMetricsCards({ metrics }: Readonly<ClientMetricsPr
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {completedAppointmentsCount}
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Attended consultations
-          </p>
         </div>
       </div>
 
-      {/* 4. Emergency Contact Safety */}
+      {/* 4. Emergency Contacts */}
       <div className="flex items-center gap-4 rounded-xl border border-border bg-card p-4 shadow-xs">
         <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400">
           <ShieldCheck className="h-6 w-6" />
         </div>
         <div>
           <p className="text-xs font-medium text-muted-foreground">
-            Emergency Ready Rate
+            Emergency Contacts
           </p>
           <h3 className="text-2xl font-bold tracking-tight text-foreground">
             {emergencyContactRate}%
           </h3>
-          <p className="text-[11px] text-muted-foreground">
-            Verified emergency contacts
-          </p>
         </div>
       </div>
     </div>

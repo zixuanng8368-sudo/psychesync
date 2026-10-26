@@ -33,10 +33,10 @@ export default async function AdminClientPage({
     <main className="w-full flex flex-col p-6 space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Patient Directory & Governance
+          Clients
         </h1>
         <p className="text-sm text-muted-foreground mt-0.5">
-          Clinic-wide client records, emergency contact safety compliance, case assignments, and appointment auditing.
+          Clinic-wide client records and cases.
         </p>
       </div>
 
