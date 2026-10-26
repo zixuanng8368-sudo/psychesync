@@ -1,50 +1,57 @@
+import "server-only";
+
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { cache } from "react";
-import { ClientListItem } from "@/type/clients";
+import {
+  ClientDetail,
+  ClientDossierAppointment,
+  ClientDossierData,
+  ClientListFilterParams,
+  ClientListItem,
+  ClientMetrics,
+  PaginatedClientsResponse,
+} from "@/type/clients";
 
-export type ClientDetail = {
-  id: string;
-  first_name: string;
-  middle_name: string | null;
-  last_name: string;
-  email: string | null;
-  image: string | null;
-  phone_number: string | null;
-  created_at: string;
-  client_profile?: {
-    id: string;
-    gender?: string | null;
-    marital_status?: string | null;
-    race?: string | null;
-    religion?: string | null;
-    emergency_name?: string | null;
-    emergency_contact?: string | null;
-    emergency_relationship?: string | null;
-  }[] | null;
-};
+export type { ClientDetail };
 
+/**
+ * Backward-compatible client list query.
+ */
 export const getClients = cache(
   async (): Promise<{ data: ClientListItem[] | null; error: Error | null }> => {
-    await requireRole(["PRACTITIONER", "ADMIN"]);
+    try {
+      await requireRole(["PRACTITIONER", "ADMIN"]);
+      const supabase = await createClient();
 
-    const supabase = await createClient();
+      const { data, error } = await supabase
+        .from("user_profile")
+        .select(
+          "id, first_name, middle_name, last_name, email, image, phone_number, created_at",
+        )
+        .eq("role", "CLIENT")
+        .order("created_at", { ascending: false });
 
-    const { data, error } = await supabase
-      .from("user_profile")
-      .select(
-        "id, first_name, middle_name, last_name, email, image, phone_number, created_at",
-      )
-      .eq("role", "CLIENT")
-      .order("created_at", { ascending: false });
+      if (error) {
+        return { data: null, error: new Error(error.message) };
+      }
 
-    return {
-      data,
-      error,
-    };
+      return { data: (data as ClientListItem[]) || [], error: null };
+    } catch (err: unknown) {
+      return {
+        data: null,
+        error:
+          err instanceof Error
+            ? err
+            : new Error("Failed to load clients."),
+      };
+    }
   },
 );
 
+/**
+ * Backward-compatible single client detail query.
+ */
 export const getClientDetailById = cache(
   async (
     clientId: string,
@@ -88,3 +95,410 @@ export const getClientDetailById = cache(
     }
   },
 );
+
+/**
+ * Computes clinic-wide client portfolio KPIs.
+ */
+export const getClientMetrics = cache(async (): Promise<ClientMetrics> => {
+  await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+
+  const [totalRes, activeCasesRes, completedApptsRes, emergencyProfilesRes] =
+    await Promise.all([
+      supabase
+        .from("user_profile")
+        .select("*", { count: "exact", head: true })
+        .eq("role", "CLIENT"),
+      supabase
+        .from("case")
+        .select("*", { count: "exact", head: true })
+        .eq("case_status", "OPEN"),
+      supabase
+        .from("appointment")
+        .select("*", { count: "exact", head: true })
+        .eq("appointment_status", "COMPLETED"),
+      supabase
+        .from("client_profile")
+        .select("emergency_name, emergency_contact"),
+    ]);
+
+  const totalClients = totalRes.count ?? 0;
+  const activeCaseCount = activeCasesRes.count ?? 0;
+  const completedAppointmentsCount = completedApptsRes.count ?? 0;
+
+  const validEmergencyProfiles = (emergencyProfilesRes.data ?? []).filter(
+    (p) => Boolean(p.emergency_name?.trim()) && Boolean(p.emergency_contact?.trim()),
+  ).length;
+
+  const emergencyContactRate =
+    totalClients > 0
+      ? Math.round((validEmergencyProfiles / totalClients) * 100)
+      : 100;
+
+  return {
+    totalClients,
+    activeCaseCount,
+    completedAppointmentsCount,
+    emergencyContactRate,
+  };
+});
+
+interface RawClientProfileRow {
+  id: string;
+  nric_id?: string | null;
+  gender?: string | null;
+  marital_status?: string | null;
+  race?: string | null;
+  religion?: string | null;
+  emergency_name?: string | null;
+  emergency_contact?: string | null;
+  emergency_relationship?: string | null;
+  date_of_birth?: string | null;
+}
+
+interface RawCaseRow {
+  id: string;
+  case_title: string;
+  case_status: "OPEN" | "CLOSED";
+  opened_date: string;
+  closed_date: string | null;
+}
+
+interface RawAppointmentRow {
+  id: string;
+  appointment_date: string;
+  start_time: string;
+  appointment_status: string;
+}
+
+interface RawUserClientRow {
+  id: string;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string;
+  email: string | null;
+  phone_number: string | null;
+  image: string | null;
+  created_at: string;
+  client_profile?: RawClientProfileRow | RawClientProfileRow[] | null;
+  cases?: RawCaseRow[] | null;
+  appointments?: RawAppointmentRow[] | null;
+}
+
+/**
+ * Fetches paginated, multi-dimensional filtered client roster.
+ */
+export async function getClientsPaginated({
+  page = 1,
+  pageSize = 10,
+  search = "",
+  caseStatus = "ALL",
+  gender = "ALL",
+  emergencyStatus = "ALL",
+}: ClientListFilterParams): Promise<PaginatedClientsResponse> {
+  await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+
+  const sanitizedSearch = search.trim().replace(/[,()]/g, "");
+
+  let query = supabase
+    .from("user_profile")
+    .select(
+      `
+      id,
+      first_name,
+      middle_name,
+      last_name,
+      email,
+      phone_number,
+      image,
+      created_at,
+      client_profile:client_profile!client_profile_client_id_fkey (
+        id,
+        gender,
+        marital_status,
+        race,
+        religion,
+        emergency_name,
+        emergency_contact,
+        emergency_relationship
+      ),
+      cases:case!case_client_id_fkey (
+        id,
+        case_title,
+        case_status,
+        opened_date,
+        closed_date
+      ),
+      appointments:appointment!appointment_client_id_fkey (
+        id,
+        appointment_date,
+        start_time,
+        appointment_status
+      )
+    `,
+    )
+    .eq("role", "CLIENT")
+    .order("created_at", { ascending: false });
+
+  if (sanitizedSearch) {
+    query = query.or(
+      `first_name.ilike.%${sanitizedSearch}%,last_name.ilike.%${sanitizedSearch}%,email.ilike.%${sanitizedSearch}%,phone_number.ilike.%${sanitizedSearch}%`,
+    );
+  }
+
+  const { data, error } = await query;
+
+  if (error) {
+    console.error("Error querying clients list:", error);
+    return {
+      clients: [],
+      count: 0,
+      totalPages: 1,
+      currentPage: 1,
+    };
+  }
+
+  const rawRows = (data as unknown as RawUserClientRow[]) ?? [];
+
+  // Transform and compute relational fields
+  let transformed: ClientListItem[] = rawRows.map((row) => {
+    const cp = Array.isArray(row.client_profile)
+      ? row.client_profile[0]
+      : row.client_profile;
+
+    const cases = row.cases ?? [];
+    const appointments = row.appointments ?? [];
+
+    const activeCase = cases.find((c) => c.case_status === "OPEN") ?? null;
+    const completedAppts = appointments.filter(
+      (a) => a.appointment_status === "COMPLETED",
+    ).length;
+
+    // Sort appointments descending
+    const sortedAppts = [...appointments].sort((a, b) =>
+      b.appointment_date.localeCompare(a.appointment_date),
+    );
+
+    const pastAppts = sortedAppts.filter(
+      (a) => a.appointment_status === "COMPLETED",
+    );
+    const upcomingAppts = sortedAppts.filter(
+      (a) => a.appointment_status === "CONFIRMED",
+    );
+
+    return {
+      id: row.id,
+      first_name: row.first_name,
+      middle_name: row.middle_name,
+      last_name: row.last_name,
+      email: row.email,
+      phone_number: row.phone_number,
+      image: row.image,
+      created_at: row.created_at,
+      gender: cp?.gender ?? null,
+      emergency_name: cp?.emergency_name ?? null,
+      emergency_contact: cp?.emergency_contact ?? null,
+      emergency_relationship: cp?.emergency_relationship ?? null,
+      active_case: activeCase
+        ? {
+            id: activeCase.id,
+            case_title: activeCase.case_title,
+            opened_date: activeCase.opened_date,
+          }
+        : null,
+      total_cases: cases.length,
+      last_appointment_date: pastAppts[0]?.appointment_date ?? null,
+      next_appointment_date: upcomingAppts[0]?.appointment_date ?? null,
+      completed_appointments_count: completedAppts,
+    };
+  });
+
+  // Apply filters
+  if (gender && gender !== "ALL") {
+    transformed = transformed.filter(
+      (c) => c.gender?.toUpperCase() === gender.toUpperCase(),
+    );
+  }
+
+  if (emergencyStatus && emergencyStatus !== "ALL") {
+    if (emergencyStatus === "COMPLETE") {
+      transformed = transformed.filter(
+        (c) => Boolean(c.emergency_name?.trim()) && Boolean(c.emergency_contact?.trim()),
+      );
+    } else if (emergencyStatus === "MISSING") {
+      transformed = transformed.filter(
+        (c) => !c.emergency_name?.trim() || !c.emergency_contact?.trim(),
+      );
+    }
+  }
+
+  if (caseStatus && caseStatus !== "ALL") {
+    if (caseStatus === "ACTIVE") {
+      transformed = transformed.filter((c) => Boolean(c.active_case));
+    } else if (caseStatus === "CLOSED") {
+      transformed = transformed.filter(
+        (c) => !c.active_case && (c.total_cases ?? 0) > 0,
+      );
+    } else if (caseStatus === "NONE") {
+      transformed = transformed.filter((c) => (c.total_cases ?? 0) === 0);
+    }
+  }
+
+  const totalCount = transformed.length;
+  const safePageSize = Math.max(1, pageSize);
+  const totalPages = Math.max(1, Math.ceil(totalCount / safePageSize));
+  const currentPage = Math.min(Math.max(1, page), totalPages);
+
+  const startIndex = (currentPage - 1) * safePageSize;
+  const paginatedClients = transformed.slice(
+    startIndex,
+    startIndex + safePageSize,
+  );
+
+  return {
+    clients: paginatedClients,
+    count: totalCount,
+    totalPages,
+    currentPage,
+  };
+}
+
+/**
+ * Fetches comprehensive longitudinal client dossier including profile, cases, and appointments.
+ */
+export async function getClientDossierById(
+  clientId: string,
+): Promise<{ data: ClientDossierData | null; error: Error | null }> {
+  try {
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
+
+    const [userRes, casesRes, apptsRes] = await Promise.all([
+      supabase
+        .from("user_profile")
+        .select(
+          `
+          id,
+          first_name,
+          middle_name,
+          last_name,
+          email,
+          image,
+          phone_number,
+          created_at,
+          client_profile:client_profile!client_profile_client_id_fkey (*)
+        `,
+        )
+        .eq("id", clientId)
+        .eq("role", "CLIENT")
+        .maybeSingle(),
+
+      supabase
+        .from("case")
+        .select(
+          `
+          id,
+          case_title,
+          case_description,
+          case_status,
+          opened_date,
+          closed_date
+        `,
+        )
+        .eq("client_id", clientId)
+        .order("opened_date", { ascending: false }),
+
+      supabase
+        .from("appointment")
+        .select(
+          `
+          id,
+          appointment_date,
+          start_time,
+          end_time,
+          appointment_status,
+          billing_status,
+          service:service!appointment_service_id_fkey (
+            id,
+            service_name,
+            duration,
+            price
+          ),
+          service_mode:service_mode!appointment_service_mode_id_fkey (
+            id,
+            service_method
+          ),
+          practitioner:user_profile!appointment_practitioner_id_fkey (
+            id,
+            first_name,
+            middle_name,
+            last_name
+          )
+        `,
+        )
+        .eq("client_id", clientId)
+        .order("appointment_date", { ascending: false }),
+    ]);
+
+    if (userRes.error) {
+      return { data: null, error: new Error(userRes.error.message) };
+    }
+
+    if (!userRes.data) {
+      return { data: null, error: new Error("Client not found") };
+    }
+
+    const userData = userRes.data as unknown as RawUserClientRow;
+    const cp = Array.isArray(userData.client_profile)
+      ? userData.client_profile[0]
+      : userData.client_profile;
+
+    const rawAppts = (apptsRes.data as unknown as Record<string, unknown>[]) ?? [];
+    const formattedAppts: ClientDossierAppointment[] = rawAppts.map((item) => {
+      const s = Array.isArray(item.service) ? item.service[0] : item.service;
+      const sm = Array.isArray(item.service_mode)
+        ? item.service_mode[0]
+        : item.service_mode;
+      const p = Array.isArray(item.practitioner)
+        ? item.practitioner[0]
+        : item.practitioner;
+
+      return {
+        id: item.id as string,
+        appointment_date: item.appointment_date as string,
+        start_time: item.start_time as string,
+        end_time: item.end_time as string,
+        appointment_status: item.appointment_status as string,
+        billing_status: item.billing_status as string,
+        service: s || null,
+        service_mode: sm || null,
+        practitioner: p || null,
+      };
+    });
+
+    const dossier: ClientDossierData = {
+      id: userData.id,
+      first_name: userData.first_name,
+      middle_name: userData.middle_name,
+      last_name: userData.last_name,
+      email: userData.email,
+      image: userData.image,
+      phone_number: userData.phone_number,
+      created_at: userData.created_at,
+      client_profile: cp || null,
+      cases: (casesRes.data as ClientDossierData["cases"]) ?? [],
+      appointments: formattedAppts,
+    };
+
+    return { data: dossier, error: null };
+  } catch (err: unknown) {
+    return {
+      data: null,
+      error:
+        err instanceof Error
+          ? err
+          : new Error("Failed to load client dossier."),
+    };
+  }
+}

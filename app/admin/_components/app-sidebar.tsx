@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Settings2,
   SquareTerminal,
+  Users,
 } from "lucide-react";
 
 import {
@@ -37,6 +38,11 @@ const data = {
       title: "Practitioner",
       url: "/admin/practitioner",
       icon: SquareTerminal,
+    },
+    {
+      title: "Clients",
+      url: "/admin/client",
+      icon: Users,
     },
     {
       title: "Manage Service",
