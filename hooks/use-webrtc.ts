@@ -57,9 +57,12 @@ export function useWebRTC({
   const localStreamRef = useRef<MediaStream | null>(null);
   const originalVideoTrackRef = useRef<MediaStreamTrack | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidateInit[]>([]);
+  const outgoingIceQueueRef = useRef<RTCIceCandidateInit[]>([]);
   const isPeerConnectedRef = useRef<boolean>(false);
   const pingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const userIdRef = useRef<string>(userId);
+  const isAudioMutedRef = useRef<boolean>(!initialAudioEnabled);
+  const isVideoDisabledRef = useRef<boolean>(!initialVideoEnabled);
 
   // Sync userIdRef whenever userId prop changes
   useEffect(() => {
@@ -70,13 +73,17 @@ export function useWebRTC({
   const safeBroadcast = useCallback((event: string, payload: Record<string, unknown>) => {
     const ch = channelRef.current;
     if (!ch) return;
-    const state = (ch as unknown as { state?: string }).state;
-    if (state === "joined") {
-      ch.send({
-        type: "broadcast",
-        event,
-        payload,
-      });
+    try {
+      const state = (ch as unknown as { state?: string }).state;
+      if (state === "joined") {
+        ch.send({
+          type: "broadcast",
+          event,
+          payload,
+        });
+      }
+    } catch (e) {
+      console.warn(`Failed broadcasting ${event}:`, e);
     }
   }, []);
 
@@ -168,20 +175,49 @@ export function useWebRTC({
         pc.addTrack(track, stream);
       });
 
+      // Ensure transceivers exist for both audio and video with 'sendrecv'
+      // so SDP offer/answer negotiates bi-directional media lines.
+      // This allows either peer to receive incoming audio/video even if they
+      // joined without camera/mic, and dynamically turn on their camera/mic later.
+      const hasLocalVideo = stream.getVideoTracks().length > 0;
+      if (!hasLocalVideo) {
+        try {
+          pc.addTransceiver("video", { direction: "sendrecv" });
+        } catch (err) {
+          console.warn("Could not add sendrecv video transceiver:", err);
+        }
+      }
+
+      const hasLocalAudio = stream.getAudioTracks().length > 0;
+      if (!hasLocalAudio) {
+        try {
+          pc.addTransceiver("audio", { direction: "sendrecv" });
+        } catch (err) {
+          console.warn("Could not add sendrecv audio transceiver:", err);
+        }
+      }
+
       // Handle remote incoming tracks
       pc.ontrack = (event) => {
-        if (event.streams && event.streams[0]) {
-          setRemoteStream(event.streams[0]);
-        } else if (event.track) {
-          setRemoteStream((prev) => {
-            const s = prev || new MediaStream();
-            s.addTrack(event.track);
-            return new MediaStream(s.getTracks());
-          });
+        const incomingStream = event.streams?.[0] || new MediaStream();
+        if (!event.streams || !event.streams[0]) {
+          incomingStream.addTrack(event.track);
         }
+
+        // Attach listeners for dynamic track additions (e.g. peer turns on camera in-call)
+        incomingStream.onaddtrack = () => {
+          setRemoteStream(new MediaStream(incomingStream.getTracks()));
+        };
+        incomingStream.onremovetrack = () => {
+          setRemoteStream(new MediaStream(incomingStream.getTracks()));
+        };
+
+        const freshStream = new MediaStream(incomingStream.getTracks());
+        setRemoteStream(freshStream);
         setPeerConnected(true);
         isPeerConnectedRef.current = true;
         setConnectionStatus("connected");
+
         if (pingIntervalRef.current) {
           clearInterval(pingIntervalRef.current);
           pingIntervalRef.current = null;
@@ -190,15 +226,26 @@ export function useWebRTC({
 
       // Handle ICE candidates generated locally
       pc.onicecandidate = (event) => {
-        if (event.candidate && channelRef.current) {
-          channelRef.current.send({
-            type: "broadcast",
-            event: "ice-candidate",
-            payload: {
-              candidate: event.candidate.toJSON(),
-              senderId: userId,
-            },
-          });
+        if (event.candidate) {
+          const candidateData = event.candidate.toJSON();
+          const ch = channelRef.current;
+          const state = (ch as unknown as { state?: string })?.state;
+          if (ch && state === "joined") {
+            try {
+              ch.send({
+                type: "broadcast",
+                event: "ice-candidate",
+                payload: {
+                  candidate: candidateData,
+                  senderId: userIdRef.current,
+                },
+              });
+            } catch {
+              outgoingIceQueueRef.current.push(candidateData);
+            }
+          } else {
+            outgoingIceQueueRef.current.push(candidateData);
+          }
         }
       };
 
@@ -227,7 +274,7 @@ export function useWebRTC({
 
       return pc;
     },
-    [userId],
+    [],
   );
 
   // Start Call / Join consultation room
@@ -281,18 +328,25 @@ export function useWebRTC({
       const sendOffer = async () => {
         if (!pcRef.current) return;
         if (pcRef.current.connectionState === "connected") return;
-        if (pcRef.current.signalingState !== "stable") return;
         try {
           setConnectionStatus("connecting");
-          const offer = await pcRef.current.createOffer();
-          await pcRef.current.setLocalDescription(offer);
+          let sdp = pcRef.current.localDescription;
+          if (pcRef.current.signalingState === "stable") {
+            const offer = await pcRef.current.createOffer();
+            await pcRef.current.setLocalDescription(offer);
+            sdp = pcRef.current.localDescription;
+          } else if (pcRef.current.signalingState === "have-local-offer" && sdp) {
+            // Re-send existing local offer
+          } else {
+            return;
+          }
 
           channel.send({
             type: "broadcast",
             event: "offer",
             payload: {
-              sdp: pcRef.current.localDescription,
-              senderId: userId,
+              sdp,
+              senderId: userIdRef.current,
             },
           });
         } catch (err) {
@@ -303,8 +357,20 @@ export function useWebRTC({
       // Realtime Broadcast Listeners
       channel
         .on("broadcast", { event: "peer-join" }, async (payload) => {
-          const data = payload.payload as { senderId: string; senderName: string };
-          if (data.senderId === userId) return;
+          const data = payload.payload as {
+            senderId: string;
+            senderName: string;
+            isVideoDisabled?: boolean;
+            isAudioMuted?: boolean;
+          };
+          if (data.senderId === userIdRef.current) return;
+
+          if (typeof data.isVideoDisabled === "boolean") {
+            setPeerVideoDisabled(data.isVideoDisabled);
+          }
+          if (typeof data.isAudioMuted === "boolean") {
+            setPeerAudioMuted(data.isAudioMuted);
+          }
 
           onPeerJoined?.();
           setPeerConnected(true);
@@ -318,15 +384,29 @@ export function useWebRTC({
               type: "broadcast",
               event: "peer-ready",
               payload: {
-                senderId: userId,
+                senderId: userIdRef.current,
                 senderName: userName,
+                isVideoDisabled: isVideoDisabledRef.current,
+                isAudioMuted: isAudioMutedRef.current,
               },
             });
           }
         })
         .on("broadcast", { event: "peer-ready" }, async (payload) => {
-          const data = payload.payload as { senderId: string; senderName: string };
-          if (data.senderId === userId) return;
+          const data = payload.payload as {
+            senderId: string;
+            senderName: string;
+            isVideoDisabled?: boolean;
+            isAudioMuted?: boolean;
+          };
+          if (data.senderId === userIdRef.current) return;
+
+          if (typeof data.isVideoDisabled === "boolean") {
+            setPeerVideoDisabled(data.isVideoDisabled);
+          }
+          if (typeof data.isAudioMuted === "boolean") {
+            setPeerAudioMuted(data.isAudioMuted);
+          }
 
           onPeerJoined?.();
           setPeerConnected(true);
@@ -337,8 +417,20 @@ export function useWebRTC({
           }
         })
         .on("broadcast", { event: "peer-ping" }, async (payload) => {
-          const data = payload.payload as { senderId: string; senderName: string };
-          if (data.senderId === userId) return;
+          const data = payload.payload as {
+            senderId: string;
+            senderName: string;
+            isVideoDisabled?: boolean;
+            isAudioMuted?: boolean;
+          };
+          if (data.senderId === userIdRef.current) return;
+
+          if (typeof data.isVideoDisabled === "boolean") {
+            setPeerVideoDisabled(data.isVideoDisabled);
+          }
+          if (typeof data.isAudioMuted === "boolean") {
+            setPeerAudioMuted(data.isAudioMuted);
+          }
 
           onPeerJoined?.();
           setPeerConnected(true);
@@ -351,15 +443,17 @@ export function useWebRTC({
               type: "broadcast",
               event: "peer-ready",
               payload: {
-                senderId: userId,
+                senderId: userIdRef.current,
                 senderName: userName,
+                isVideoDisabled: isVideoDisabledRef.current,
+                isAudioMuted: isAudioMutedRef.current,
               },
             });
           }
         })
         .on("broadcast", { event: "offer" }, async (payload) => {
           const data = payload.payload as { sdp: RTCSessionDescriptionInit; senderId: string };
-          if (data.senderId === userId) return;
+          if (data.senderId === userIdRef.current) return;
 
           if (!pcRef.current) return;
 
@@ -383,7 +477,7 @@ export function useWebRTC({
               event: "answer",
               payload: {
                 sdp: pcRef.current.localDescription,
-                senderId: userId,
+                senderId: userIdRef.current,
               },
             });
           } catch (err) {
@@ -392,7 +486,7 @@ export function useWebRTC({
         })
         .on("broadcast", { event: "answer" }, async (payload) => {
           const data = payload.payload as { sdp: RTCSessionDescriptionInit; senderId: string };
-          if (data.senderId === userId) return;
+          if (data.senderId === userIdRef.current) return;
 
           if (!pcRef.current) return;
 
@@ -412,7 +506,7 @@ export function useWebRTC({
         })
         .on("broadcast", { event: "ice-candidate" }, async (payload) => {
           const data = payload.payload as { candidate: RTCIceCandidateInit; senderId: string };
-          if (data.senderId === userId) return;
+          if (data.senderId === userIdRef.current) return;
 
           if (pcRef.current && pcRef.current.remoteDescription && pcRef.current.remoteDescription.type) {
             try {
@@ -430,7 +524,7 @@ export function useWebRTC({
             isAudioMuted?: boolean;
             isVideoDisabled?: boolean;
           };
-          if (data.senderId === userId) return;
+          if (data.senderId === userIdRef.current) return;
 
           if (typeof data.isAudioMuted === "boolean") {
             setPeerAudioMuted(data.isAudioMuted);
@@ -441,7 +535,7 @@ export function useWebRTC({
         })
         .on("broadcast", { event: "peer-leave" }, (payload) => {
           const data = payload.payload as { senderId: string };
-          if (data.senderId === userId) return;
+          if (data.senderId === userIdRef.current) return;
 
           setPeerConnected(false);
           isPeerConnectedRef.current = false;
@@ -450,20 +544,39 @@ export function useWebRTC({
         })
         .on("broadcast", { event: "call:ended" }, (payload) => {
           const data = payload.payload as { senderId: string };
-          if (data.senderId === userId) return;
+          if (data.senderId === userIdRef.current) return;
 
           setConnectionStatus("ended");
           onCallEnded?.();
         })
         .subscribe((status) => {
           if (status === "SUBSCRIBED") {
+            // Flush any ICE candidates queued before the channel joined
+            while (outgoingIceQueueRef.current.length > 0) {
+              const queued = outgoingIceQueueRef.current.shift();
+              if (queued) {
+                try {
+                  channel.send({
+                    type: "broadcast",
+                    event: "ice-candidate",
+                    payload: {
+                      candidate: queued,
+                      senderId: userIdRef.current,
+                    },
+                  });
+                } catch {}
+              }
+            }
+
             // Announce presence to other participant
             channel.send({
               type: "broadcast",
               event: "peer-join",
               payload: {
-                senderId: userId,
+                senderId: userIdRef.current,
                 senderName: userName,
+                isVideoDisabled: isVideoDisabledRef.current,
+                isAudioMuted: isAudioMutedRef.current,
               },
             });
             setConnectionStatus("waiting");
@@ -479,9 +592,11 @@ export function useWebRTC({
                 type: "broadcast",
                 event: "peer-ping",
                 payload: {
-                  senderId: userId,
+                  senderId: userIdRef.current,
                   senderName: userName,
                   isPractitioner,
+                  isVideoDisabled: isVideoDisabledRef.current,
+                  isAudioMuted: isAudioMutedRef.current,
                 },
               });
             }, 2000);
@@ -490,7 +605,6 @@ export function useWebRTC({
     },
     [
       roomId,
-      userId,
       userName,
       isPractitioner,
       initialAudioEnabled,
@@ -503,7 +617,7 @@ export function useWebRTC({
   );
 
   // Toggle Microphone
-  const toggleAudio = useCallback(() => {
+  const toggleAudio = useCallback(async () => {
     if (!localStreamRef.current) return;
     const audioTrack = localStreamRef.current.getAudioTracks()[0];
     if (audioTrack) {
@@ -511,16 +625,55 @@ export function useWebRTC({
       audioTrack.enabled = nextEnabled;
       const nextMuted = !nextEnabled;
       setIsAudioMuted(nextMuted);
+      isAudioMutedRef.current = nextMuted;
 
       safeBroadcast("peer-status", {
         senderId: userIdRef.current,
         isAudioMuted: nextMuted,
       });
+    } else {
+      try {
+        const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const newTrack = aStream.getAudioTracks()[0];
+        if (newTrack) {
+          localStreamRef.current.addTrack(newTrack);
+          setIsAudioMuted(false);
+          isAudioMutedRef.current = false;
+
+          if (pcRef.current && pcRef.current.signalingState !== "closed") {
+            const transceivers = pcRef.current.getTransceivers();
+            const audioTransceiver = transceivers.find((t) => t.receiver.track.kind === "audio");
+            if (audioTransceiver) {
+              audioTransceiver.direction = "sendrecv";
+              await audioTransceiver.sender.replaceTrack(newTrack);
+            } else {
+              const senders = pcRef.current.getSenders();
+              const audioSender = senders.find((s) => s.track && s.track.kind === "audio");
+              if (audioSender) {
+                await audioSender.replaceTrack(newTrack);
+              } else {
+                pcRef.current.addTrack(newTrack, localStreamRef.current);
+              }
+            }
+          }
+
+          const updated = new MediaStream(localStreamRef.current.getTracks());
+          localStreamRef.current = updated;
+          setLocalStream(updated);
+
+          safeBroadcast("peer-status", {
+            senderId: userIdRef.current,
+            isAudioMuted: false,
+          });
+        }
+      } catch (err) {
+        console.warn("Could not enable microphone in-call:", err);
+      }
     }
   }, [safeBroadcast]);
 
   // Toggle Camera
-  const toggleVideo = useCallback(() => {
+  const toggleVideo = useCallback(async () => {
     if (!localStreamRef.current) return;
     const videoTrack = localStreamRef.current.getVideoTracks()[0];
     if (videoTrack) {
@@ -528,11 +681,53 @@ export function useWebRTC({
       videoTrack.enabled = nextEnabled;
       const nextDisabled = !nextEnabled;
       setIsVideoDisabled(nextDisabled);
+      isVideoDisabledRef.current = nextDisabled;
 
       safeBroadcast("peer-status", {
         senderId: userIdRef.current,
         isVideoDisabled: nextDisabled,
       });
+    } else {
+      try {
+        const vStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+        });
+        const newTrack = vStream.getVideoTracks()[0];
+        if (newTrack) {
+          localStreamRef.current.addTrack(newTrack);
+          originalVideoTrackRef.current = newTrack;
+          setIsVideoDisabled(false);
+          isVideoDisabledRef.current = false;
+
+          if (pcRef.current && pcRef.current.signalingState !== "closed") {
+            const transceivers = pcRef.current.getTransceivers();
+            const videoTransceiver = transceivers.find((t) => t.receiver.track.kind === "video");
+            if (videoTransceiver) {
+              videoTransceiver.direction = "sendrecv";
+              await videoTransceiver.sender.replaceTrack(newTrack);
+            } else {
+              const senders = pcRef.current.getSenders();
+              const videoSender = senders.find((s) => s.track && s.track.kind === "video");
+              if (videoSender) {
+                await videoSender.replaceTrack(newTrack);
+              } else {
+                pcRef.current.addTrack(newTrack, localStreamRef.current);
+              }
+            }
+          }
+
+          const updated = new MediaStream(localStreamRef.current.getTracks());
+          localStreamRef.current = updated;
+          setLocalStream(updated);
+
+          safeBroadcast("peer-status", {
+            senderId: userIdRef.current,
+            isVideoDisabled: false,
+          });
+        }
+      } catch (err) {
+        console.warn("Could not enable camera in-call:", err);
+      }
     }
   }, [safeBroadcast]);
 

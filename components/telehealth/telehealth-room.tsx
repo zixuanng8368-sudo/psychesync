@@ -169,6 +169,21 @@ export function TelehealthRoom({
   const { volume: localMicVolume, isSpeaking: isLocalSpeaking } = useAudioAnalyser(localStream);
   const { volume: remoteMicVolume, isSpeaking: isRemoteSpeaking } = useAudioAnalyser(remoteStream);
 
+  // Compute live video track statuses to guarantee video vs avatar switching
+  const hasRemoteVideo = Boolean(
+    remoteStream &&
+    remoteStream.getVideoTracks().length > 0 &&
+    remoteStream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled) &&
+    !peerVideoDisabled
+  );
+
+  const hasLocalVideo = Boolean(
+    localStream &&
+    localStream.getVideoTracks().length > 0 &&
+    localStream.getVideoTracks().some((t) => t.readyState === "live" && t.enabled) &&
+    !isVideoDisabled
+  );
+
   // Start consultation upon mount with the stream from the lobby
   useEffect(() => {
     startConsultation(initialStream);
@@ -176,18 +191,33 @@ export function TelehealthRoom({
 
   // Attach remote stream to video element
   useEffect(() => {
-    if (remoteVideoRef.current && remoteStream) {
-      remoteVideoRef.current.srcObject = remoteStream;
-      remoteVideoRef.current.play().catch(() => {});
+    const videoEl = remoteVideoRef.current;
+    if (videoEl && remoteStream) {
+      if (videoEl.srcObject !== remoteStream) {
+        videoEl.srcObject = remoteStream;
+      }
+      const playPromise = videoEl.play();
+      if (playPromise !== undefined) {
+        playPromise.catch((err) => {
+          console.warn("Autoplay was prevented, attempting muted play fallback:", err);
+          videoEl.muted = true;
+          videoEl.play().then(() => {
+            videoEl.muted = false;
+          }).catch(() => {});
+        });
+      }
       setIsClientWaiting(false);
     }
   }, [remoteStream, peerVideoDisabled]);
 
   // Attach local stream to preview element
   useEffect(() => {
-    if (localVideoRef.current && localStream) {
-      localVideoRef.current.srcObject = localStream;
-      localVideoRef.current.play().catch(() => {});
+    const videoEl = localVideoRef.current;
+    if (videoEl && localStream) {
+      if (videoEl.srcObject !== localStream) {
+        videoEl.srcObject = localStream;
+      }
+      videoEl.play().catch(() => {});
     }
   }, [localStream, isVideoDisabled]);
 
@@ -382,12 +412,15 @@ export function TelehealthRoom({
               ref={remoteVideoRef}
               autoPlay
               playsInline
+              onLoadedMetadata={(e) => {
+                (e.target as HTMLVideoElement).play().catch(() => {});
+              }}
               className={cn(
                 "w-full h-full object-cover",
-                (!remoteStream || peerVideoDisabled) && "hidden",
+                !hasRemoteVideo && "hidden",
               )}
             />
-            {(!remoteStream || peerVideoDisabled) && (
+            {!hasRemoteVideo && (
               // Audio-First Avatar View with Dynamic Audio Waveform
               <div className="flex flex-col items-center justify-center gap-4 text-center p-6">
                 <div
@@ -421,7 +454,7 @@ export function TelehealthRoom({
                           activeColor="bg-primary"
                         />
                         <span className="text-xs text-zinc-300">
-                          {isRemoteSpeaking ? "Speaking" : peerVideoDisabled ? "Audio Consultation" : "Connected"}
+                          {isRemoteSpeaking ? "Speaking" : !hasRemoteVideo ? "Audio Consultation" : "Connected"}
                         </span>
                       </>
                     ) : (
@@ -455,12 +488,15 @@ export function TelehealthRoom({
                 autoPlay
                 playsInline
                 muted
+                onLoadedMetadata={(e) => {
+                  (e.target as HTMLVideoElement).play().catch(() => {});
+                }}
                 className={cn(
                   "w-full h-full object-cover scale-x-[-1]",
-                  (!localStream || isVideoDisabled) && "hidden",
+                  !hasLocalVideo && "hidden",
                 )}
               />
-              {(!localStream || isVideoDisabled) && (
+              {!hasLocalVideo && (
                 <div className="w-full h-full flex flex-col items-center justify-center bg-zinc-800 text-zinc-400 gap-1 text-[10px]">
                   <VideoOff className="h-4 w-4 text-zinc-500" />
                   <span>Your Camera Off</span>
