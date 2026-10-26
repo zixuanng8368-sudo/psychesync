@@ -736,7 +736,7 @@ To prevent visual jumping, shifting gaps, and arbitrary whitespace across screen
 | **`/portal/notifications`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Search, type filters, bulk mark-as-read, clear all, full notifications list. |
 | **`/portal/resources`** | Main Catalog | `w-full flex flex-col p-6` | None (Top-level) | Resource search bar, category & type filters, card grid, pagination. |
 | **`/portal/resources/[id]`** | Inner Detail | `w-full flex flex-col p-6` | **Yes** (`/portal/resources`) | Top return button, hero cover, rich text body, attachments, discussion comments. |
-| **`/portal/profile`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client personal profile card, emergency contacts. |
+| **`/portal/profile`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client personal profile card (name and avatar only; emergency contacts and clinical demographics are strictly restricted to Practitioners and Admins in client_profile). |
 | **`/portal/settings`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Password change card, TOTP 2FA configuration card, Google account link. |
 | **`/dashboard`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Practitioner dashboard overview, clinical quick action cards. |
 | **`/dashboard/appointment`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Status & Mode Donut Charts, 24-Hour Calendar Grid (1-Day, 3-Day, 1-Week view toggle). |

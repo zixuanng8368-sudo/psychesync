@@ -1,7 +1,6 @@
-"use server";
+"use client";
 
-import { createClient } from "@/lib/supabase/server";
-import { requireRole } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/client";
 
 export type MutationResult<T = void> = {
   success: boolean;
@@ -37,16 +36,24 @@ export interface UpdateClientProfileInput {
 }
 
 /**
- * Creates an offline/walk-in client profile without requiring an auth account.
- * Client record is inserted into `user_profile` (user_id = null) and `client_profile`.
- * Strictly executed as authenticated user subject to Supabase RLS policies (no admin privilege bypass).
+ * Creates an offline/walk-in client profile without an auth account.
+ * Direct Supabase client insertion subject to PostgreSQL RLS policies.
+ * No server actions or API routes used.
  */
 export async function createWalkInClient(
   input: CreateWalkInClientInput,
 ): Promise<MutationResult<{ id: string }>> {
   try {
-    await requireRole(["PRACTITIONER", "ADMIN"]);
-    const supabase = await createClient();
+    const supabase = createClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
 
     // Validate required fields
     if (!input.firstName?.trim() || !input.lastName?.trim()) {
@@ -65,7 +72,7 @@ export async function createWalkInClient(
 
     const clientId = crypto.randomUUID();
 
-    // 1. Insert into user_profile (evaluated under RLS policy)
+    // 1. Insert into user_profile (evaluated directly under Supabase RLS)
     const { error: userInsertError } = await supabase.from("user_profile").insert({
       id: clientId,
       user_id: null,
@@ -85,7 +92,7 @@ export async function createWalkInClient(
       };
     }
 
-    // 2. Insert into client_profile (evaluated under RLS policy)
+    // 2. Insert into client_profile (evaluated directly under Supabase RLS)
     const clientProfileId = crypto.randomUUID();
     const { error: profileInsertError } = await supabase
       .from("client_profile")
@@ -127,15 +134,24 @@ export async function createWalkInClient(
 
 /**
  * Updates a client's demographic and emergency contact attributes in `client_profile`.
- * Strictly executed as authenticated user subject to Supabase RLS policies (no admin privilege bypass).
+ * Direct Supabase client operation subject to PostgreSQL RLS policies.
+ * No server actions or API routes used.
  */
 export async function updateClientProfile(
   clientId: string,
   input: UpdateClientProfileInput,
 ): Promise<MutationResult> {
   try {
-    await requireRole(["PRACTITIONER", "ADMIN"]);
-    const supabase = await createClient();
+    const supabase = createClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
 
     // Check if client_profile already exists for this client
     const { data: existingProfile } = await supabase
