@@ -2,7 +2,7 @@ import ResourceForm from "@/components/resources/resource-form";
 
 export default function NewResourcePage() {
   return (
-    <main className="flex h-full min-h-0 flex-col p-6">
+    <main className="w-full flex flex-col p-6">
       <div className="mb-6 shrink-0">
         <h1 className="text-2xl font-bold">
           Create Resource

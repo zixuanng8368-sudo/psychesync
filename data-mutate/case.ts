@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { createInAppNotification } from "./notification";
 import {
   CloseCaseInput,
   CreateCaseInput,
@@ -175,7 +176,7 @@ export async function closeCase(input: CloseCaseInput): Promise<MutationResult> 
 
   const { data: existingCase, error: fetchError } = await supabase
     .from("case")
-    .select("case_description, case_status")
+    .select("client_id, case_description, case_status")
     .eq("id", input.caseId)
     .eq("practitioner_id", profile.id)
     .single();
@@ -206,6 +207,21 @@ export async function closeCase(input: CloseCaseInput): Promise<MutationResult> 
   if (closeError) {
     console.error("Failed to close case:", closeError);
     return { success: false, error: closeError.message };
+  }
+
+  // Notify client of case discharge
+  try {
+    if (existingCase.client_id) {
+      await createInAppNotification({
+        userId: existingCase.client_id,
+        title: "Clinical Case Concluded",
+        message: `Your clinical case has been discharged with status: Closed.`,
+        notificationType: "CASE",
+        link: `/portal`,
+      });
+    }
+  } catch (err) {
+    console.error("Failed to dispatch case closure notification to client:", err);
   }
 
   return { success: true, error: null };

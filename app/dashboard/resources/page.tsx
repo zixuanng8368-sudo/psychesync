@@ -25,15 +25,20 @@ export default async function ResourcesPage({
   searchParams,
 }: Readonly<ResourcesPageProps>) {
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6">
-      <div className="mb-6 flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Resources</h1>
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Resource Library</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manage, create, and publish psychoeducational articles and worksheets.
+          </p>
+        </div>
         <Link
           href="/dashboard/resources/new"
-          className={buttonVariants({ variant: "default" })}
+          className={`${buttonVariants({ variant: "default" })} gap-1.5`}
         >
+          <Plus className="h-4 w-4" />
           Create New Resource
-          <Plus />
         </Link>
       </div>
 

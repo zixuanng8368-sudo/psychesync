@@ -13,7 +13,7 @@ export default async function AppointmentPage() {
   const { data: appointments, error } = await getClientAppointments();
 
   return (
-    <main className="px-6 w-full max-w-7xl mx-auto min-h-[90vh] py-6 flex flex-col">
+    <main className="w-full flex flex-col p-6">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Your Appointments</h1>

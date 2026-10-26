@@ -23,12 +23,12 @@ export default async function PractitionerPage({
   const currentSearch = search || "";
 
   return (
-    <div className="space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Practitioner Management
         </h1>
-        <p className="text-muted-foreground text-sm mt-1">
+        <p className="text-muted-foreground text-sm mt-0.5">
           Manage clinic mental health practitioners, clinical credentials, authorized services, and availability schedules.
         </p>
       </div>
@@ -43,6 +43,6 @@ export default async function PractitionerPage({
           search={currentSearch}
         />
       </Suspense>
-    </div>
+    </main>
   );
 }

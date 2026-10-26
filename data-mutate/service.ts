@@ -1,50 +1,51 @@
-"use server";
+"use client";
 
-import { requireRole } from "@/lib/auth";
-import { createClient } from "@/lib/supabase/server";
-import { revalidatePath } from "next/cache";
-
-export type ServiceMethod = "PHYSICAL" | "ONLINE";
-
-export interface CreateServiceInput {
-  serviceName: string;
-  serviceCode: string;
-  description: string;
-  duration: number;
-  isActive: boolean;
-  bufferBeforeMinute: number;
-  bufferAfterMinute: number;
-  price: number;
-  serviceModes: ServiceMethod[];
-  practitionerIds: string[];
-}
-
-export interface UpdateServiceInput extends CreateServiceInput {
-  id: string;
-}
-
-export type ActionResponse = {
-  success: boolean;
-  message?: string;
-  error?: string;
-};
+import { createClient } from "@/lib/supabase/client";
+import {
+  CreateServiceInput,
+  MutationResult,
+  ServiceMethod,
+  UpdateServiceInput,
+} from "@/type/service";
 
 /**
- * Creates a new service along with its service modes and practitioner links.
+ * Creates a new counselling service along with its initial service modes and practitioner links.
  */
 export async function createService(
   input: CreateServiceInput,
-): Promise<ActionResponse> {
-  await requireRole(["ADMIN"]);
-  const supabase = await createClient();
+): Promise<MutationResult<{ id: string }>> {
+  const supabase = createClient();
 
   try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    // Verify admin role
+    const { data: profile, error: profileError } = await supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .single();
+
+    if (profileError || !profile || profile.role !== "ADMIN") {
+      return {
+        success: false,
+        error: "Only administrators can create services.",
+      };
+    }
+
     // 1. Insert main service record
     const { data: service, error: serviceError } = await supabase
       .from("service")
       .insert({
         service_name: input.serviceName.trim(),
-        service_code: input.serviceCode.trim(),
+        service_code: input.serviceCode.trim().toUpperCase(),
         description: input.description.trim() || null,
         duration: input.duration,
         is_active: input.isActive,
@@ -65,7 +66,7 @@ export async function createService(
       return { success: false, error: serviceError.message };
     }
 
-    // 2. Prepare modes and practitioner links
+    // 2. Insert service modes and practitioner assignments
     const serviceModeData = input.serviceModes.map((mode) => ({
       service_id: service.id,
       service_method: mode,
@@ -98,14 +99,16 @@ export async function createService(
       };
     }
 
-    revalidatePath("/admin/service");
-    return { success: true, message: "Service created successfully." };
-  } catch (err) {
     return {
-      success: false,
-      error:
-        err instanceof Error ? err.message : "An unexpected error occurred.",
+      success: true,
+      data: { id: service.id },
+      error: null,
+      message: "Service created successfully.",
     };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "An unexpected error occurred.";
+    return { success: false, error: message };
   }
 }
 
@@ -114,17 +117,38 @@ export async function createService(
  */
 export async function updateService(
   input: UpdateServiceInput,
-): Promise<ActionResponse> {
-  await requireRole(["ADMIN"]);
-  const supabase = await createClient();
+): Promise<MutationResult> {
+  const supabase = createClient();
 
   try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .single();
+
+    if (profileError || !profile || profile.role !== "ADMIN") {
+      return {
+        success: false,
+        error: "Only administrators can update services.",
+      };
+    }
+
     // 1. Update main service record
     const { error: serviceError } = await supabase
       .from("service")
       .update({
         service_name: input.serviceName.trim(),
-        service_code: input.serviceCode.trim(),
+        service_code: input.serviceCode.trim().toUpperCase(),
         description: input.description.trim() || null,
         duration: input.duration,
         is_active: input.isActive,
@@ -215,14 +239,15 @@ export async function updateService(
       }
     }
 
-    revalidatePath("/admin/service");
-    return { success: true, message: "Service updated successfully." };
-  } catch (err) {
     return {
-      success: false,
-      error:
-        err instanceof Error ? err.message : "An unexpected error occurred.",
+      success: true,
+      error: null,
+      message: "Service updated successfully.",
     };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "An unexpected error occurred.";
+    return { success: false, error: message };
   }
 }
 
@@ -232,11 +257,32 @@ export async function updateService(
 export async function toggleServiceStatus(
   serviceId: string,
   isActive: boolean,
-): Promise<ActionResponse> {
-  await requireRole(["ADMIN"]);
-  const supabase = await createClient();
+): Promise<MutationResult> {
+  const supabase = createClient();
 
   try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .single();
+
+    if (profileError || !profile || profile.role !== "ADMIN") {
+      return {
+        success: false,
+        error: "Only administrators can toggle service status.",
+      };
+    }
+
     const { error } = await supabase
       .from("service")
       .update({ is_active: isActive })
@@ -246,32 +292,51 @@ export async function toggleServiceStatus(
       return { success: false, error: error.message };
     }
 
-    revalidatePath("/admin/service");
     return {
       success: true,
+      error: null,
       message: isActive
         ? "Service activated successfully."
         : "Service deactivated successfully.",
     };
   } catch (err) {
-    return {
-      success: false,
-      error:
-        err instanceof Error ? err.message : "An unexpected error occurred.",
-    };
+    const message =
+      err instanceof Error ? err.message : "An unexpected error occurred.";
+    return { success: false, error: message };
   }
 }
 
 /**
- * Deletes a service, safely detecting foreign key constraint conflicts with appointments.
+ * Deletes a service, safely handling foreign key constraint conflicts with appointments.
  */
 export async function deleteService(
   serviceId: string,
-): Promise<ActionResponse> {
-  await requireRole(["ADMIN"]);
-  const supabase = await createClient();
+): Promise<MutationResult> {
+  const supabase = createClient();
 
   try {
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .single();
+
+    if (profileError || !profile || profile.role !== "ADMIN") {
+      return {
+        success: false,
+        error: "Only administrators can delete services.",
+      };
+    }
+
     const { error } = await supabase
       .from("service")
       .delete()
@@ -288,13 +353,14 @@ export async function deleteService(
       return { success: false, error: error.message };
     }
 
-    revalidatePath("/admin/service");
-    return { success: true, message: "Service deleted successfully." };
-  } catch (err) {
     return {
-      success: false,
-      error:
-        err instanceof Error ? err.message : "An unexpected error occurred.",
+      success: true,
+      error: null,
+      message: "Service deleted successfully.",
     };
+  } catch (err) {
+    const message =
+      err instanceof Error ? err.message : "An unexpected error occurred.";
+    return { success: false, error: message };
   }
 }

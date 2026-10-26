@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { Search, Check } from "lucide-react";
@@ -23,7 +23,8 @@ import {
 } from "@/components/ui/dialog";
 
 import { createClient } from "@/lib/supabase/client";
-import { updateService, ServiceMethod } from "@/actions/service";
+import { updateService } from "@/data-mutate/service";
+import { ServiceMethod } from "@/type/service";
 
 // ==========================================
 // 1. Zod Validation Schema

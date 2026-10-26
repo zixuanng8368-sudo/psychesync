@@ -9,10 +9,10 @@ export default async function SettingPage() {
   await requireRole(["PRACTITIONER"]);
 
   return (
-    <main className="px-6 w-full mx-auto min-h-[70vh] flex flex-col">
+    <main className="w-full flex flex-col p-6">
       <div className="flex flex-col mb-6">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground mt-0.5">
           Manage your practitioner profile, working hours, and account security.
         </p>
       </div>

@@ -1,14 +1,12 @@
-import { createClient } from "@/lib/supabase/server";
-import SearchService from "./search-service";
+﻿import SearchService from "./search-service";
 import NewServiceButton from "./new-service";
-import { requireRole } from "@/lib/auth";
 import ServiceItem from "./service-item";
 import Pagination from "@/components/pagination";
 import { Layers, Search } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { getServicesList } from "@/data-access/service";
 
-const VALID_PAGE_SIZES = [10, 20, 50, 100];
 const DEFAULT_PAGE_SIZE = 10;
 
 interface ServiceListProps {
@@ -22,41 +20,18 @@ export default async function ServiceList({
   pageSize = DEFAULT_PAGE_SIZE,
   search,
 }: Readonly<ServiceListProps>) {
-  await requireRole(["ADMIN"]);
-
-  const supabase = await createClient();
-  const sanitizedSearch = search.trim().replace(/[,()]/g, "");
-
-  const safePageSize = VALID_PAGE_SIZES.includes(pageSize)
-    ? pageSize
-    : DEFAULT_PAGE_SIZE;
-
-  const from = (currentPage - 1) * safePageSize;
-  const to = from + safePageSize - 1;
-
-  // Single query for both paginated data and exact total count
-  let servicesQuery = supabase
-    .from("service")
-    .select(
-      `id, service_name, service_code, description, duration, price, buffer_before_minute, buffer_after_minute, is_active, created_at, service_mode ( id, service_method, is_active )`,
-      { count: "exact" },
-    )
-    .order("created_at", { ascending: false })
-    .range(from, to);
-
-  if (sanitizedSearch) {
-    servicesQuery = servicesQuery.or(
-      `service_name.ilike.%${sanitizedSearch}%,service_code.ilike.%${sanitizedSearch}%`,
-    );
-  }
-
-  const { data: services, count, error } = await servicesQuery;
+  const { services, count, error } = await getServicesList({
+    currentPage,
+    pageSize,
+    search,
+  });
 
   if (error) {
-    throw new Error(`Failed to fetch services: ${error.message}`);
+    throw new Error(`Failed to fetch services: ${error}`);
   }
 
   const isEmpty = !services || services.length === 0;
+  const isFiltered = Boolean(search.trim());
 
   return (
     <div className="space-y-6">
@@ -67,7 +42,7 @@ export default async function ServiceList({
       </div>
 
       {/* Empty State: No Services in Database */}
-      {isEmpty && !sanitizedSearch && (
+      {isEmpty && !isFiltered && (
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-12 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 text-primary mb-4">
             <Layers className="h-7 w-7" />
@@ -82,7 +57,7 @@ export default async function ServiceList({
       )}
 
       {/* Empty State: No Matches for Search Query */}
-      {isEmpty && sanitizedSearch && (
+      {isEmpty && isFiltered && (
         <div className="flex min-h-[300px] flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 p-12 text-center">
           <div className="flex h-14 w-14 items-center justify-center rounded-full bg-muted text-muted-foreground mb-4">
             <Search className="h-7 w-7" />
@@ -111,7 +86,7 @@ export default async function ServiceList({
           </div>
 
           {/* Consistent Project-Wide Pagination */}
-          <Pagination count={count ?? 0} />
+          <Pagination count={count} />
         </>
       )}
     </div>

@@ -1,4 +1,4 @@
-import ClearSearchFilter from "@/components/clear-search-filter";
+﻿import ClearSearchFilter from "@/components/clear-search-filter";
 import Filter from "@/components/filter";
 import Pagination from "@/components/pagination";
 import ResourceList from "@/components/resources/resource-list";
@@ -22,9 +22,14 @@ export default async function ResourcesPage({
   searchParams,
 }: Readonly<ResourcesPageProps>) {
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6">
-      <div className="mb-6 flex flex-col">
-        <h1 className="text-2xl font-bold tracking-tight">View Resources</h1>
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Resource Library</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Explore psychoeducational articles, self-help guides, and worksheets.
+          </p>
+        </div>
       </div>
 
       <Suspense fallback={null}>

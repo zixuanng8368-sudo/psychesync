@@ -1,4 +1,4 @@
-# PsycheSync — System Architecture & Design Document
+# PsycheSync 鈥?System Architecture & Design Document
 
 > **Project Name:** PsycheSync (Final Year Project)  
 > **Tech Stack:** Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Supabase (PostgreSQL, Realtime, Auth with TOTP MFA, Storage), Tiptap v3 Editor, Shadcn UI / Radix UI, Sonner, Third-Party WebRTC (LiveKit / Daily.co).  
@@ -16,7 +16,7 @@
 2. **Clinical Case Management & Practitioner Hub:** Manage client records, formal counselling episodes (`case`), structured SOAP clinical session notes (`clinical_notes`), formal diagnoses (DSM-5 / ICD-11), treatment plans (goals & modalities), and case progress metrics. Seamlessly auto-provision cases on first-time appointment bookings and allow practitioners to create new cases or move appointments between cases. Author psychoeducational resources (`resource`) with rich-text content.
 3. **Client Self-Service Portal:** Allow clients to browse services, book appointments with real-time slot conflict calculation, pay online or track invoice status, attend in-app voice consultations, read resources, and engage in comments.
 4. **Strictly Isolated Realtime Messaging (Confidentiality):** Enable 1-on-1 messaging between clients and practitioners via Supabase Realtime **only** if an active clinical relationship exists (via `appointment` or `case`). Client-to-client communication is strictly prohibited.
-5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) — **strictly avoiding Google Meet**.
+5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) 鈥?**strictly avoiding Google Meet**.
 6. **Billing & Invoicing System:** Complete financial tracking leveraging existing `invoice`, `invoice_item`, and appointment billing statuses (`BILLED`, `UNBILLED`).
 
 ---
@@ -185,7 +185,7 @@ The Clinical Case Management Module binds client consultations, clinical observa
    - **Move Appointment into Another Case:** Practitioners can seamlessly move an appointment (along with its clinical notes) to a different existing case of that client at any time directly from `/dashboard/appointment/[id]` via a "Move to Case" dialog. Note lock status and audit history are strictly preserved during moves.
    - **Unlink / Standalone Appointment:** If an appointment is a one-off screening, triage session, or emergency consultation that should not belong to a case, the practitioner can decouple it (`appointment.case_id = NULL`).
 
-3. **Strict Confidentiality — 100% Practitioner-Only:**
+3. **Strict Confidentiality 鈥?100% Practitioner-Only:**
    - The entire Clinical Case Management module (Case Information, Diagnosis, Treatment Plan, Clinical Notes, and Case Progress) is **strictly internal and confidential** to practitioners and clinic admins.
    - Clients have **no access** to cases in `/portal`; they interact strictly with appointments, voice calls, resources, and billing.
 
@@ -251,7 +251,7 @@ The Clinical Case Management Module binds client consultations, clinical observa
   - Standardized Therapeutic Sections:
     - Modality Applied (CBT, ACT, SFBT, Psychodynamic, DBT).
     - Prioritized Problem List.
-    - SMART Goals (Short-term 1–4 weeks, Long-term 2–6 months).
+    - SMART Goals (Short-term 1鈥? weeks, Long-term 2鈥? months).
     - Clinical Interventions & Coping Skills (behavioral experiments, thought logs, grounding techniques).
     - Review Cycle Schedule (e.g. evaluated every 4 sessions).
 
@@ -423,40 +423,40 @@ sequenceDiagram
 ### 5.6. Codebase Architecture & File Structure
 
 ```
-├── type/
-│   ├── case.ts                      # CaseItem, CaseStatus, CaseProgressStats, Zod schemas
-│   └── clinical-notes.ts            # ClinicalNoteItem, SoapNoteFormValues, Zod schemas
-├── data-access/
-│   ├── case.ts                      # Server queries: getPractitionerCases, getCaseById, getClientActiveCase
-│   └── clinical-notes.ts            # Server queries: getAppointmentClinicalNote, getCaseClinicalNotes
-├── data-mutate/
-│   ├── case.ts                      # Client mutations: createCase, updateCase, moveAppointmentToCase, closeCase
-│   └── clinical-notes.ts            # Client mutations: saveClinicalNoteDraft, lockClinicalNote
-├── components/
-│   ├── cases/
-│   │   ├── case-info-card.tsx       # Case metadata, presenting problem, status badge, dates
-│   │   ├── case-switcher.tsx        # Dropdown to toggle between client's multiple cases
-│   │   ├── diagnosis-editor.tsx     # DSM-5 / ICD-11 coding, formulation, and severity editor
-│   │   ├── treatment-plan-form.tsx  # Goals checklist, therapeutic modality, interventions
-│   │   ├── case-progress-card.tsx   # Milestone progress, session stats, attendance donut chart
-│   │   ├── move-case-dialog.tsx     # Modal to reassign an appointment to a different case
-│   │   ├── new-case-dialog.tsx      # Modal to author a new case for a client
-│   │   └── close-case-dialog.tsx    # Modal to input discharge summary and close episode of care
-│   └── clinical-notes/
-│       ├── soap-note-editor.tsx     # 4-quadrant / tabbed SOAP note composer (S, O, A, P, Additional)
-│       ├── note-lock-badge.tsx      # Visual lock status banner with locked timestamp & practitioner signature
-│       └── case-notes-timeline.tsx  # Chronological stream of all session notes within the case
-└── app/
-    └── dashboard/
-        ├── client/
-        │   └── [id]/
-        │       ├── page.tsx         # Client dossier: Profile, Active Case summary, Cases tab, Invoices tab
-        │       └── case/
-        │           └── [caseId]/
-        │               └── page.tsx # Deep Case Workspace: 5 sub-tabs (Info, Diagnosis, Treatment, Notes, Progress)
-        └── appointment/
-            └── [id]/
-                └── page.tsx         # Enhanced appointment detail with Linked Case pill & embedded SOAP note editor
+鈹溾攢鈹€ type/
+鈹?  鈹溾攢鈹€ case.ts                      # CaseItem, CaseStatus, CaseProgressStats, Zod schemas
+鈹?  鈹斺攢鈹€ clinical-notes.ts            # ClinicalNoteItem, SoapNoteFormValues, Zod schemas
+鈹溾攢鈹€ data-access/
+鈹?  鈹溾攢鈹€ case.ts                      # Server queries: getPractitionerCases, getCaseById, getClientActiveCase
+鈹?  鈹斺攢鈹€ clinical-notes.ts            # Server queries: getAppointmentClinicalNote, getCaseClinicalNotes
+鈹溾攢鈹€ data-mutate/
+鈹?  鈹溾攢鈹€ case.ts                      # Client mutations: createCase, updateCase, moveAppointmentToCase, closeCase
+鈹?  鈹斺攢鈹€ clinical-notes.ts            # Client mutations: saveClinicalNoteDraft, lockClinicalNote
+鈹溾攢鈹€ components/
+鈹?  鈹溾攢鈹€ cases/
+鈹?  鈹?  鈹溾攢鈹€ case-info-card.tsx       # Case metadata, presenting problem, status badge, dates
+鈹?  鈹?  鈹溾攢鈹€ case-switcher.tsx        # Dropdown to toggle between client's multiple cases
+鈹?  鈹?  鈹溾攢鈹€ diagnosis-editor.tsx     # DSM-5 / ICD-11 coding, formulation, and severity editor
+鈹?  鈹?  鈹溾攢鈹€ treatment-plan-form.tsx  # Goals checklist, therapeutic modality, interventions
+鈹?  鈹?  鈹溾攢鈹€ case-progress-card.tsx   # Milestone progress, session stats, attendance donut chart
+鈹?  鈹?  鈹溾攢鈹€ move-case-dialog.tsx     # Modal to reassign an appointment to a different case
+鈹?  鈹?  鈹溾攢鈹€ new-case-dialog.tsx      # Modal to author a new case for a client
+鈹?  鈹?  鈹斺攢鈹€ close-case-dialog.tsx    # Modal to input discharge summary and close episode of care
+鈹?  鈹斺攢鈹€ clinical-notes/
+鈹?      鈹溾攢鈹€ soap-note-editor.tsx     # 4-quadrant / tabbed SOAP note composer (S, O, A, P, Additional)
+鈹?      鈹溾攢鈹€ note-lock-badge.tsx      # Visual lock status banner with locked timestamp & practitioner signature
+鈹?      鈹斺攢鈹€ case-notes-timeline.tsx  # Chronological stream of all session notes within the case
+鈹斺攢鈹€ app/
+    鈹斺攢鈹€ dashboard/
+        鈹溾攢鈹€ client/
+        鈹?  鈹斺攢鈹€ [id]/
+        鈹?      鈹溾攢鈹€ page.tsx         # Client dossier: Profile, Active Case summary, Cases tab, Invoices tab
+        鈹?      鈹斺攢鈹€ case/
+        鈹?          鈹斺攢鈹€ [caseId]/
+        鈹?              鈹斺攢鈹€ page.tsx # Deep Case Workspace: 5 sub-tabs (Info, Diagnosis, Treatment, Notes, Progress)
+        鈹斺攢鈹€ appointment/
+            鈹斺攢鈹€ [id]/
+                鈹斺攢鈹€ page.tsx         # Enhanced appointment detail with Linked Case pill & embedded SOAP note editor
 ```
 
 ---
@@ -640,7 +640,7 @@ for each row execute function public.fn_notify_message_recipient();
    - `toggleConversationStatus({ conversationId, status })`: Practitioner toggle between `'ACTIVE'` and `'ARCHIVED'`.
 4. **UI Components (`components/inbox/`):**
    - `inbox-shell.tsx`: Two-column split layout with responsive mobile support and live Supabase Realtime WebSocket subscriptions.
-   - `chat-thread.tsx`: Message stream with date separators, delivery receipts (`✓`/`✓✓`), practitioner archive controls, archive warning banner, and auto-expanding composer.
+   - `chat-thread.tsx`: Message stream with date separators, delivery receipts (`鉁揱/`鉁撯湏`), practitioner archive controls, archive warning banner, and auto-expanding composer.
    - `conversation-card.tsx`: Thread card with initials avatar, full name, role badge, timestamp, preview, and unread pill.
    - `message-button.tsx`: Direct action button navigating to `/inbox?id=[conversationId]`.
    - `empty-state.tsx`: Empathetic UI placeholders.
@@ -702,48 +702,61 @@ This updated document serves as the single source of truth, aligning strictly wi
 
 ## 10. UI Layout & Page Design Architecture
 
-### 10.1. Container & Width Design Standards
+### 10.1. Universal Layout & Container Standards (Strict Consistency Rule)
 
-1. **Main Hub / Dashboard Pages (`w-full` / `max-w-7xl`):**
-   - **`app/portal/inbox/page.tsx` & `app/dashboard/inbox/page.tsx`:** Standard clinical width (`w-full max-w-7xl mx-auto px-6 py-4`), housing the 2-column split responsive consultation inbox with real-time WebSocket messaging and mobile drawer toggle.
-   - **`app/dashboard/appointment/page.tsx`:** Full workspace width (`w-full px-6 py-2`), housing dynamic top analytics (Shadcn Donut Charts) and the full 24-hour interactive scrollable calendar grid.
-   - **`app/dashboard/client/page.tsx`:** Standard clinical width (`w-full max-w-7xl mx-auto px-6 py-4`).
-   - **`app/portal/resources/page.tsx`:** Full container layout (`w-full min-h-[70vh] px-6`).
+To prevent visual jumping, shifting gaps, and arbitrary whitespace across screen sizes and sidebar states (collapsed vs. expanded), all platform views must adhere to the following mandatory layout standards:
 
-2. **Inner Clinical Workspace Pages (`w-full`):**
-   - **`app/dashboard/appointment/[id]/page.tsx`:**
-     - **Full Width (`w-full`):** Standardized to take the entire width of the page (matching `/dashboard/appointment`), ensuring side-by-side clinical records, video meeting controls, and status actions have maximum breathing room.
-     - **Mandatory Return Link:** Always features a top return button (`← Back to Appointments Calendar` targeting `/dashboard/appointment`).
-     - **Layout Grid:** 2-column responsive layout (`lg:grid-cols-3`): Left 2-column for Client Profile and Appointment Overview, Right 1-column for Telehealth Launcher & Clinical Session Actions.
-     - **Integrated Case & SOAP Controls:** Displays linked Case badge, "Move to Different Case" modal trigger, and embedded tabbed SOAP note composer (Subjective, Objective, Assessment, Plan) with "Sign & Lock" capability.
-   - **`app/dashboard/client/[id]/case/[caseId]/page.tsx`:**
-     - **Full Width (`w-full px-6 py-4`):** Dedicated Clinical Case Workspace for the episode of care.
-     - **Mandatory Return Link:** Top return button (`← Back to Client Dossier` targeting `/dashboard/client/[id]`).
-     - **Layout:** Header with Case Title, Status badge (`OPEN` / `CLOSED`), Dates, and Case Switcher; followed by 5 dedicated clinical sub-tabs (Case Info, Diagnosis, Treatment Plan, Clinical Notes timeline, Case Progress & Analytics).
+1. **Full-Width Canvas (`w-full`) & Zero Centering Gaps:**
+   - Artificial horizontal centering (such as `max-w-7xl mx-auto` or `max-w-4xl mx-auto`) on main canvas pages is **strictly prohibited**. On wide or high-resolution displays, `mx-auto` dynamically shifts content left/right when the sidebar toggles between collapsed and expanded states, creating erratic empty margins (~300px vs. ~190px).
+   - Every top-level page and workspace view MUST take the full canvas width using:
+     ```tsx
+     <main className="w-full flex flex-col p-6">
+     ```
+     (or `<main className="w-full flex flex-col p-6 space-y-6">` where vertical spacing is needed).
 
-3. **Client Dossier & Inner Resource Pages (`max-w-5xl` / `max-w-7xl`):**
-   - **`app/dashboard/client/[id]/page.tsx`:** Standard clinical container (`max-w-7xl mx-auto px-6 py-4`). Includes Client demographic card, emergency contacts, active case summary card, historical cases accordion, and invoice ledger.
-   - **`app/portal/resources/[id]/page.tsx` (Client Portal) & `app/dashboard/resources/[id]/page.tsx` (Practitioner Portal):**
-     - Centered reading container (`max-w-4xl` or `max-w-5xl`) optimized for long-form psychoeducational articles and typography.
-     - **Mandatory Return Navigation Button:** Every inner resource page must include an explicit return button at the top (`← Back to Resources` / `← Back to Resource Library`) navigating back to the parent catalog.
+2. **Top-Left Anchored Header & Title:**
+   - The page title (`<h1 className="text-2xl font-bold tracking-tight text-foreground">`) and optional subtitle/description MUST remain permanently docked to the **top-left** of the canvas space.
+   - Right-aligned actions (e.g. "+ Book New Consultation", "Mark all read", "Create Resource") sit on the top-right (`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6`).
+   - The distance from the sidebar boundary to the content title is constant across both collapsed and expanded sidebar states.
+
+3. **Consistent Spacing & Alignment with App Header:**
+   - Top layout headers use uniform horizontal padding (`px-6`) and content wrappers use uniform padding (`p-6`).
+   - The header toggle icon (`SidebarTrigger`) and the page title align flush at the exact same left offset.
+   - The top-right header utilities (`NotificationBell`) and the page action buttons align flush at the exact same right offset.
 
 ### 10.2. Layout Format Reference Table
 
-| Route | View Type | Layout Container Width | Return / Back Button | Key Features |
+| Route | View Type | Layout Container Specification | Return / Back Button | Key Features |
 | :--- | :--- | :--- | :--- | :--- |
-| **`/portal/inbox`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | 2-column split inbox, active/archived filters, search, real-time message stream, unread badges. |
-| **`/dashboard/inbox`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | 2-column split clinical inbox, practitioner archive controls, real-time WebSocket chat feed. |
-| **`/dashboard/appointment`** | Main Hub | `w-full px-6 py-2` | None (Top-level) | Shadcn Status & Mode Donut Charts, 24-Hour Calendar Grid (1-Day, 3-Day, 1-Week view toggle). |
-| **`/dashboard/appointment/[id]`**| Inner Workspace | `w-full px-6 py-2` | **Yes** (`/dashboard/appointment`) | Full width workspace, client profile card, direct chat button, meeting launcher, Linked Case card, Move Case modal, SOAP Note Editor. |
-| **`/dashboard/client`** | Main Hub | `w-full max-w-7xl mx-auto px-6 py-4` | None (Top-level) | Client list, active case counts, search bar, direct message shortcut. |
-| **`/dashboard/client/[id]`** | Client Dossier | `w-full max-w-7xl mx-auto px-6 py-4` | **Yes** (`/dashboard/client`) | Client overview, emergency info, active case card, case switcher, session timeline, billing status. |
-| **`/dashboard/client/[id]/case/[caseId]`** | Inner Clinical Workspace | `w-full px-6 py-4` | **Yes** (`/dashboard/client/[id]`) | 5 Case Pillars: Case Info, Diagnosis (DSM/ICD), Treatment Plan (Goals), SOAP Notes timeline, Progress & Attendance charts. |
-| **`/portal/resources`** | Main Catalog | `w-full px-6 min-h-[70vh]` | None (Top-level) | Resource search bar, category & type filters, card grid, pagination. |
-| **`/portal/resources/[id]`** | Inner Detail | `max-w-5xl mx-auto p-6` | **Yes** (`/portal/resources`) | Top return button, cover hero image, rich text article body, attachments, discussion comments. |
-| **`/dashboard/resources`** | Main Library | `w-full px-6 min-h-[70vh]` | None (Top-level) | Practitioner resource manager, draft/published filters, create new button. |
-| **`/dashboard/resources/[id]`**| Inner Detail | `max-w-4xl mx-auto p-6` | **Yes** (`/dashboard/resources`) | Top return button, cover image, article viewer, comments. |
-| **`/admin/practitioner`** | Admin Hub | `w-full space-y-6` | None (Top-level) | KPI metrics (Total Clinicians, Specializations, Schedule Coverage), Practitioner Table with Avatar, Contact (Email & Phone), Specialization badges, Assigned Services tags, Availability status, Practitioner Details dialog, Edit with Service Assignments, Safe Deletion dialog, Search with debounce, Standard Pagination (10/20/50/100). |
-| **`/admin/service`** | Admin Hub | `w-full space-y-6` | None (Top-level) | Service List, search bar, mode chips, practitioner assignments, toggle status, create/edit modals, standard pagination. |
+| **`/portal`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client dashboard hub, quick navigation cards. |
+| **`/portal/appointments`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Filter tabs (Upcoming, Completed, Cancelled, All), consultation card list, "+ Book New Consultation". |
+| **`/portal/appointments/new`** | Inner Form | `w-full flex flex-col p-6` | **Yes** (`/portal/appointments`) | Step-by-step appointment booking engine. |
+| **`/portal/appointments/[id]/edit`** | Inner Form | `w-full flex flex-col p-6` | **Yes** (`/portal/appointments`) | Reschedule appointment form with slot validation. |
+| **`/portal/inbox`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | 2-column split inbox, active/archived filters, real-time message stream, unread badges. |
+| **`/portal/notifications`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Search, type filters, bulk mark-as-read, clear all, full notifications list. |
+| **`/portal/resources`** | Main Catalog | `w-full flex flex-col p-6` | None (Top-level) | Resource search bar, category & type filters, card grid, pagination. |
+| **`/portal/resources/[id]`** | Inner Detail | `w-full flex flex-col p-6` | **Yes** (`/portal/resources`) | Top return button, hero cover, rich text body, attachments, discussion comments. |
+| **`/portal/profile`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client personal profile card, emergency contacts. |
+| **`/portal/settings`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Password change card, TOTP 2FA configuration card, Google account link. |
+| **`/dashboard`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Practitioner dashboard overview, clinical quick action cards. |
+| **`/dashboard/appointment`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Status & Mode Donut Charts, 24-Hour Calendar Grid (1-Day, 3-Day, 1-Week view toggle). |
+| **`/dashboard/appointment/[id]`**| Inner Workspace | `w-full flex flex-col p-6` | **Yes** (`/dashboard/appointment`) | Full width workspace, client profile card, direct chat button, meeting launcher, Linked Case card, Move Case modal, SOAP Note Editor. |
+| **`/dashboard/inbox`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | 2-column split clinical inbox, practitioner archive controls, real-time WebSocket chat feed. |
+| **`/dashboard/notifications`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Full-screen notification center with search, category filters, and bulk actions. |
+| **`/dashboard/client`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client roster, active case counts, search bar, direct message shortcut. |
+| **`/dashboard/client/[id]`** | Client Dossier | `w-full flex flex-col p-6 space-y-6` | **Yes** (`/dashboard/client`) | Client overview, emergency info, active case card, case switcher, session timeline, billing status. |
+| **`/dashboard/client/[id]/case/[caseId]`** | Inner Clinical Workspace | `w-full flex flex-col p-6 space-y-6` | **Yes** (`/dashboard/client/[id]`) | 5 Case Pillars: Case Info, Diagnosis (DSM/ICD), Treatment Plan (Goals), SOAP Notes timeline, Progress & Attendance charts. |
+| **`/dashboard/resources`** | Main Library | `w-full flex flex-col p-6` | None (Top-level) | Practitioner resource manager, draft/published filters, create new button. |
+| **`/dashboard/resources/new`** | Inner Editor | `w-full flex flex-col p-6` | **Yes** (`/dashboard/resources`) | Rich text Tiptap editor for authoring psychoeducational resources. |
+| **`/dashboard/resources/[id]`**| Inner Detail | `w-full flex flex-col p-6` | **Yes** (`/dashboard/resources`) | Top return button, cover image, article viewer, comments. |
+| **`/dashboard/resources/[id]/edit`**| Inner Editor | `w-full flex flex-col p-6` | **Yes** (`/dashboard/resources`) | Edit resource draft/published content. |
+| **`/dashboard/settings`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Practitioner profile, working hours availability scheduler, password, and TOTP 2FA. |
+| **`/admin/dashboard`** | Admin Hub | `w-full flex flex-col p-6` | None (Top-level) | Platform administrative overview and system metrics. |
+| **`/admin/practitioner`** | Admin Hub | `w-full flex flex-col p-6 space-y-6` | None (Top-level) | KPI metrics, Practitioner Table, Service Assignments, Safe Deletion dialog, Search, Pagination. |
+| **`/admin/service`** | Admin Hub | `w-full flex flex-col p-6 space-y-6` | None (Top-level) | Service List, search bar, mode chips, practitioner assignments, toggle status, create/edit modals, pagination. |
+| **`/admin/notifications`** | Admin Hub | `w-full flex flex-col p-6` | None (Top-level) | Admin notification management center. |
+| **`/admin/reports`** | Admin Hub | `w-full flex flex-col p-6` | None (Top-level) | Financial reports, invoice trends, consultation volume. |
+| **`/admin/settings`** | Admin Hub | `w-full flex flex-col p-6` | None (Top-level) | Admin profile, credentials, and security settings. |
 
 ### 10.3. Dynamic Content Standards: Skeleton Loaders, Pagination & Empty States
 
@@ -833,7 +846,7 @@ The refurbished Practitioner Management module provides comprehensive administra
 
 In clinical practice, psychological and counselling consultations require strict buffer intervals around each session:
 1. **Preparation Buffer (`buffer_before_minute`):** Practitioner review of clinical history, prior session notes, diagnostic formulations, and psychometric assessments before client entry.
-2. **Consultation Window (`duration`):** The actual face-to-face or telehealth therapeutic consultation (typically 45–90 minutes).
+2. **Consultation Window (`duration`):** The actual face-to-face or telehealth therapeutic consultation (typically 45鈥?0 minutes).
 3. **Rest & Documentation Buffer (`buffer_after_minute`):** Clinician drafting of SOAP clinical notes, treatment goal updates, and mental decompression prior to the next client.
 
 #### Prior Flaw: Hardcoded 30-Minute Grid
@@ -948,7 +961,7 @@ The client portal provides intuitive, tabbed navigation across consultation hist
 #### 3. Client Session Rating & Feedback System (`appointment_feedback`)
 - Once a session is completed, clients can rate the consultation (1 to 5 stars) and submit written qualitative feedback via `AppointmentFeedbackDialog`.
 - Feedback is stored in `public.appointment_feedback` and linked to `appointment_id`, `client_id`, and `practitioner_id`.
-- Completed appointment cards display the practitioner's rating pill (`★ 5.0`), and practitioners can review feedback within the Appointment Workspace (`/dashboard/appointment/[id]`).
+- Completed appointment cards display the practitioner's rating pill (`鈽?5.0`), and practitioners can review feedback within the Appointment Workspace (`/dashboard/appointment/[id]`).
 
 #### 4. Direct In-App Practitioner Messaging
 Every confirmed appointment card embeds a `MessageButton` that automatically navigates to `/portal/inbox?id=[conversationId]`, establishing or resuming the isolated 1-on-1 thread between the client and practitioner.
@@ -1005,41 +1018,41 @@ sequenceDiagram
 ### 12.7. Codebase Implementation Map
 
 ```
-├── type/
-│   └── appointment.ts               # AppointmentItem, AppointmentStatus (NO_SHOW), AppointmentFeedback
-├── data-access/
-│   ├── appointment.ts               # getClientAppointments (joins feedback), getPractitionerAppointmentById
-│   └── service.ts                   # getServices, getPractitionerServices
-├── data-mutate/
-│   └── appointment.ts               # cancelClientAppointment, submitAppointmentFeedback, createCaseAppointment
-├── components/
-│   ├── cases/
-│   │   ├── case-schedule-dialog.tsx # Case-linked booking modal with dynamic buffer slot engine
-│   │   ├── case-progress-hub.tsx    # "Schedule Session" CTA button integration
-│   │   └── case-workspace-tabs.tsx  # Case header "Schedule Session" CTA trigger
-│   └── appointments/
-│       └── appointment-detail-view.tsx # Practitioner SOAP workspace & feedback review card
-└── app/
-    ├── portal/
-    │   └── appointments/
-    │       ├── page.tsx             # Client portal server entry point (getClientAppointments)
-    │       ├── _components/
-    │       │   ├── appointment-list.tsx     # Tabbed view (Upcoming, Past, Cancelled, All)
-    │       │   ├── appointment-card.tsx     # Session card with chat, feedback launcher & rating pill
-    │       │   ├── appointment-feedback-dialog.tsx # 1-5 Star rating and text feedback submission
-    │       │   └── empty-appointment-state.tsx # Configurable empty state per tab
-    │       ├── new/
-    │       │   ├── page.tsx         # Client booking route with userProfileId resolution
-    │       │   └── _components/
-    │       │       └── booking-form.tsx # Dynamic slot step calculation and breakdown badge
-    │       └── [id]/
-    │           └── edit/
-    │               ├── page.tsx     # Reschedule route with future session verification
-    │               └── _components/
-    │                   └── edit-form.tsx # Dynamic slot engine with self-exclusion collision query
-    └── dashboard/
-        └── appointment/
-            └── page.tsx             # 24-Hour calendar grid and analytics dashboard
+鈹溾攢鈹€ type/
+鈹?  鈹斺攢鈹€ appointment.ts               # AppointmentItem, AppointmentStatus (NO_SHOW), AppointmentFeedback
+鈹溾攢鈹€ data-access/
+鈹?  鈹溾攢鈹€ appointment.ts               # getClientAppointments (joins feedback), getPractitionerAppointmentById
+鈹?  鈹斺攢鈹€ service.ts                   # getServices, getPractitionerServices
+鈹溾攢鈹€ data-mutate/
+鈹?  鈹斺攢鈹€ appointment.ts               # cancelClientAppointment, submitAppointmentFeedback, createCaseAppointment
+鈹溾攢鈹€ components/
+鈹?  鈹溾攢鈹€ cases/
+鈹?  鈹?  鈹溾攢鈹€ case-schedule-dialog.tsx # Case-linked booking modal with dynamic buffer slot engine
+鈹?  鈹?  鈹溾攢鈹€ case-progress-hub.tsx    # "Schedule Session" CTA button integration
+鈹?  鈹?  鈹斺攢鈹€ case-workspace-tabs.tsx  # Case header "Schedule Session" CTA trigger
+鈹?  鈹斺攢鈹€ appointments/
+鈹?      鈹斺攢鈹€ appointment-detail-view.tsx # Practitioner SOAP workspace & feedback review card
+鈹斺攢鈹€ app/
+    鈹溾攢鈹€ portal/
+    鈹?  鈹斺攢鈹€ appointments/
+    鈹?      鈹溾攢鈹€ page.tsx             # Client portal server entry point (getClientAppointments)
+    鈹?      鈹溾攢鈹€ _components/
+    鈹?      鈹?  鈹溾攢鈹€ appointment-list.tsx     # Tabbed view (Upcoming, Past, Cancelled, All)
+    鈹?      鈹?  鈹溾攢鈹€ appointment-card.tsx     # Session card with chat, feedback launcher & rating pill
+    鈹?      鈹?  鈹溾攢鈹€ appointment-feedback-dialog.tsx # 1-5 Star rating and text feedback submission
+    鈹?      鈹?  鈹斺攢鈹€ empty-appointment-state.tsx # Configurable empty state per tab
+    鈹?      鈹溾攢鈹€ new/
+    鈹?      鈹?  鈹溾攢鈹€ page.tsx         # Client booking route with userProfileId resolution
+    鈹?      鈹?  鈹斺攢鈹€ _components/
+    鈹?      鈹?      鈹斺攢鈹€ booking-form.tsx # Dynamic slot step calculation and breakdown badge
+    鈹?      鈹斺攢鈹€ [id]/
+    鈹?          鈹斺攢鈹€ edit/
+    鈹?              鈹溾攢鈹€ page.tsx     # Reschedule route with future session verification
+    鈹?              鈹斺攢鈹€ _components/
+    鈹?                  鈹斺攢鈹€ edit-form.tsx # Dynamic slot engine with self-exclusion collision query
+    鈹斺攢鈹€ dashboard/
+        鈹斺攢鈹€ appointment/
+            鈹斺攢鈹€ page.tsx             # 24-Hour calendar grid and analytics dashboard
 ```
 
 

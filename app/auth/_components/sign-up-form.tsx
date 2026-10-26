@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 import { createClient } from "@/lib/supabase/client";
 import { PasswordSchema } from "@/type/password";
 import { zodResolver } from "@hookform/resolvers/zod";

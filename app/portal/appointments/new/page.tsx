@@ -27,10 +27,10 @@ export default async function NewAppointmentPage() {
   const services = (servicesData ?? []) as unknown as AvailableService[];
 
   return (
-    <main className="px-6 w-full max-w-4xl mx-auto min-h-[90vh] py-6 flex flex-col">
+    <main className="w-full flex flex-col p-6">
       <div className="mb-6">
         <h1 className="text-2xl font-bold tracking-tight">Book an Appointment</h1>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="text-sm text-muted-foreground mt-0.5">
           Select a service, practitioner, and your preferred schedule.
         </p>
       </div>

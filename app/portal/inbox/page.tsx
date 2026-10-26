@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getUserConversations } from "@/data-access/inbox";
 import { InboxShell } from "@/components/inbox/inbox-shell";
@@ -13,14 +13,16 @@ export default async function ClientInboxPage({
   const { data: conversations } = await getUserConversations();
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-7xl flex-col px-6 py-4">
-      <div className="mb-6 flex flex-col">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Consultation Inbox
-        </h1>
-        {/* <p className="text-sm text-muted-foreground">
-          Confidential 1-on-1 messaging with your assigned mental healthcare practitioners.
-        </p> */}
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Consultation Inbox
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Confidential 1-on-1 messaging with your assigned mental healthcare practitioners.
+          </p>
+        </div>
       </div>
 
       <Suspense

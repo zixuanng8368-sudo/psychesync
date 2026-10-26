@@ -11,12 +11,12 @@ export default async function ClientPage() {
   const { userProfileId } = await requireRole(["PRACTITIONER"]);
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-7xl flex-col px-6 py-4">
+    <main className="w-full flex flex-col p-6">
       <div className="mb-6 flex flex-col">
         <h1 className="text-2xl font-bold tracking-tight text-foreground">
           Assigned Clients
         </h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-muted-foreground mt-0.5">
           Manage your client roster and initiate direct clinical messaging.
         </p>
       </div>

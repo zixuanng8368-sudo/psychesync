@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
+import { createInAppNotification } from "./notification";
 
 export type MutationResult = {
   success: boolean;
@@ -49,6 +50,38 @@ export async function updateAppointmentStatus(
   if (updateError) {
     console.error("Failed to update appointment status:", updateError);
     return { success: false, error: updateError.message };
+  }
+
+  // Notify client of status update
+  try {
+    const { data: aptData } = await supabase
+      .from("appointment")
+      .select("client_id, appointment_date, start_time")
+      .eq("id", appointmentId)
+      .single();
+
+    if (aptData?.client_id) {
+      const statusLabel =
+        status === "CONFIRMED"
+          ? "Confirmed"
+          : status === "CANCEL"
+            ? "Cancelled"
+            : status === "COMPLETED"
+              ? "Completed"
+              : status === "NO_SHOW"
+                ? "Marked as No Show"
+                : "Updated";
+
+      await createInAppNotification({
+        userId: aptData.client_id,
+        title: `Appointment ${statusLabel}`,
+        message: `Your appointment on ${aptData.appointment_date || "the scheduled date"} has been ${statusLabel.toLowerCase()}.`,
+        notificationType: "APPOINTMENT",
+        link: `/portal/appointments/${appointmentId}`,
+      });
+    }
+  } catch (err) {
+    console.error("Failed to dispatch appointment notification to client:", err);
   }
 
   return { success: true, error: null };
@@ -133,7 +166,7 @@ export async function cancelClientAppointment(
   // Fetch appointment to verify ownership and future date
   const { data: appointment, error: fetchError } = await supabase
     .from("appointment")
-    .select("id, client_id, appointment_date, start_time, appointment_status")
+    .select("id, client_id, practitioner_id, appointment_date, start_time, appointment_status")
     .eq("id", appointmentId)
     .single();
 
@@ -175,6 +208,21 @@ export async function cancelClientAppointment(
   if (updateError) {
     console.error("Failed to cancel appointment:", updateError);
     return { success: false, error: updateError.message };
+  }
+
+  // Notify practitioner of client cancellation
+  try {
+    if (appointment.practitioner_id) {
+      await createInAppNotification({
+        userId: appointment.practitioner_id,
+        title: "Appointment Cancelled by Client",
+        message: `The appointment scheduled for ${appointment.appointment_date} has been cancelled by the client.`,
+        notificationType: "APPOINTMENT",
+        link: `/dashboard/appointment`,
+      });
+    }
+  } catch (err) {
+    console.error("Failed to dispatch cancellation notification to practitioner:", err);
   }
 
   return { success: true, error: null };
@@ -403,6 +451,19 @@ export async function createCaseAppointment({
   if (insertError) {
     console.error("Failed to create case appointment:", insertError);
     return { success: false, error: insertError.message };
+  }
+
+  // Notify client of new appointment
+  try {
+    await createInAppNotification({
+      userId: clientId,
+      title: "New Appointment Scheduled",
+      message: `A new session has been scheduled for ${appointmentDate} at ${formattedStartTime.slice(0, 5)}.`,
+      notificationType: "APPOINTMENT",
+      link: `/portal/appointments`,
+    });
+  } catch (err) {
+    console.error("Failed to dispatch appointment notification to client:", err);
   }
 
   return { success: true, error: null };

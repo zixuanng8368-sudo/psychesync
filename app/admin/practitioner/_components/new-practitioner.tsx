@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { Plus, Check, Briefcase } from "lucide-react";
@@ -558,7 +558,7 @@ export default function NewPractitionerButton() {
                           {svc.service_name}
                         </p>
                         <span className="text-[11px] text-muted-foreground">
-                          {svc.duration}m • RM {Number(svc.price).toFixed(2)}
+                          {svc.duration}m 鈥?RM {Number(svc.price).toFixed(2)}
                         </span>
                       </div>
                       <div

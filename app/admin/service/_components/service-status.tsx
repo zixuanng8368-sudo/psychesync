@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { toggleServiceStatus } from "@/actions/service";
+import { toggleServiceStatus } from "@/data-mutate/service";
 
 interface ServiceStatusProps {
   serviceId: string;

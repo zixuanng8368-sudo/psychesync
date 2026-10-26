@@ -23,13 +23,13 @@ export default async function ServicePage({
   const currentSearch = search || "";
 
   return (
-    <div className="space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       <div>
-        <h1 className="text-2xl font-semibold tracking-tight">
+        <h1 className="text-2xl font-bold tracking-tight">
           Service Management
         </h1>
 
-        <p className="text-muted-foreground text-sm mt-1">
+        <p className="text-muted-foreground text-sm mt-0.5">
           Create, edit, and manage counselling services and consultation modes.
         </p>
       </div>
@@ -44,6 +44,6 @@ export default async function ServicePage({
           pageSize={currentPageSize}
         />
       </Suspense>
-    </div>
+    </main>
   );
 }

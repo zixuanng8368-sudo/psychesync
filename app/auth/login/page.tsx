@@ -1,5 +1,7 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import LoginForm from "../_components/login-form";
+
+export const dynamic = "force-dynamic";
 
 export default function LoginPage() {
   return (

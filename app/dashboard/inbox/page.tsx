@@ -13,14 +13,16 @@ export default async function PractitionerInboxPage({
   const { data: conversations } = await getUserConversations();
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full max-w-7xl flex-col px-6 py-4">
-      <div className="mb-6 flex flex-col">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Clinical Inbox
-        </h1>
-        {/* <p className="text-sm text-muted-foreground">
-          Communicate securely with your assigned clients regarding consultations and ongoing therapy cases.
-        </p> */}
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Clinical Inbox
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Communicate securely with your assigned clients regarding consultations and ongoing therapy cases.
+          </p>
+        </div>
       </div>
 
       <Suspense

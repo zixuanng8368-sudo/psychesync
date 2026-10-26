@@ -1,4 +1,4 @@
-import { requireRole } from "@/lib/auth";
+﻿import { requireRole } from "@/lib/auth";
 import Link from "next/link";
 import { BookOpen, Calendar, Settings2, User } from "lucide-react";
 
@@ -33,12 +33,14 @@ export default async function PortalPage() {
   ];
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6 py-4">
-      <div className="mb-8 flex flex-col">
-        <h1 className="text-3xl font-bold tracking-tight">Client Portal</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Welcome to PsycheSync, {user.email}. Access your mental health resources and appointments below.
-        </p>
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Client Portal</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Welcome to PsycheSync, {user.email}. Access your mental health resources and appointments below.
+          </p>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">

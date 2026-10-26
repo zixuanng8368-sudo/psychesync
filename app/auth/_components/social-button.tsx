@@ -1,4 +1,4 @@
-export default function GoogleButton({ onClick }: Readonly<{ onClick: () => void }>) {
+﻿export default function GoogleButton({ onClick }: Readonly<{ onClick: () => void }>) {
   return (
     <button
       type="button"

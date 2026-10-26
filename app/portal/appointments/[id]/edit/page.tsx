@@ -69,7 +69,7 @@ export default async function EditAppointmentPage({
   const services = (servicesData ?? []) as unknown as AvailableService[];
 
   return (
-    <main className="max-w-3xl mx-auto p-6 space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       <Link
         href="/portal/appointments"
         className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground font-medium transition-colors"

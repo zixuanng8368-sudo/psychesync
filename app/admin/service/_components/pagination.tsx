@@ -1,1 +1,1 @@
-export { default } from "@/components/pagination";
+﻿export { default } from "@/components/pagination";

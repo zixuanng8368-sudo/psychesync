@@ -57,7 +57,7 @@ export default async function CaseWorkspacePage({
   );
 
   return (
-    <main className="w-full max-w-7xl mx-auto px-6 py-4 flex flex-col space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       {/* Top Navigation & Case Switcher Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <Button

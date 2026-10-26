@@ -50,7 +50,7 @@ export default async function ClientDetailPage({
     : client.client_profile;
 
   return (
-    <main className="w-full max-w-7xl mx-auto px-6 py-4 flex flex-col space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       {/* Return button */}
       <div>
         <Button variant="ghost" size="sm" asChild className="gap-1.5 -ml-2 text-xs">

@@ -3,9 +3,14 @@ import { Suspense } from "react";
 
 export default function ProfilePage() {
   return (
-    <main className="px-6 w-full mx-auto min-h-[70vh] flex flex-col">
-      <div className="flex flex-col mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Your Profile</h1>
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Your Profile</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manage your personal profile details and contact information.
+          </p>
+        </div>
       </div>
       <Suspense fallback="Loading profile...">
         <ProfileCard/>

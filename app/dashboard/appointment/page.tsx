@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getPractitionerAppointments } from "@/data-access/appointment";
 import { AppointmentCalendar } from "@/components/appointments/appointment-calendar";
@@ -9,12 +9,14 @@ export default async function AppointmentPage() {
   const { data: appointments, error } = await getPractitionerAppointments();
 
   return (
-    <main className="mx-auto flex min-h-[70vh] w-full flex-col px-6 py-2">
-      <div className="mb-6 flex flex-col">
-        <h1 className="text-2xl font-bold tracking-tight">Appointments</h1>
-        <p className="text-sm text-muted-foreground">
-          View your clinical schedule, consultations, and appointment analytics.
-        </p>
+    <main className="w-full flex flex-col p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Appointments</h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            View your clinical schedule, consultations, and appointment analytics.
+          </p>
+        </div>
       </div>
 
       {error ? (

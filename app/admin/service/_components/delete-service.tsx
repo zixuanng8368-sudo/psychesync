@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { useState } from "react";
 import { Trash2 } from "lucide-react";
@@ -16,7 +16,7 @@ import {
 } from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
-import { deleteService } from "@/actions/service";
+import { deleteService } from "@/data-mutate/service";
 
 interface DeleteServiceDialogProps {
   serviceId: string;

@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
 import MFAForm from "../_components/mfa-form";
 
 export default function MfaPage() {

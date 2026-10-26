@@ -5,9 +5,12 @@ import ProfileCard from "@/components/profile/profile-card";
 
 export default async function SettingPage() {
   return (
-    <main className="px-6 w-full mx-auto min-h-[70vh] flex flex-col">
+    <main className="w-full flex flex-col p-6">
       <div className="flex flex-col mb-6">
         <h1 className="text-2xl font-bold tracking-tight">Settings</h1>
+        <p className="text-sm text-muted-foreground mt-0.5">
+          Manage your administrator profile, security, and authentication preferences.
+        </p>
       </div>
       <Suspense fallback="Loading resources...">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
