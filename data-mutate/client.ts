@@ -1,6 +1,6 @@
 "use server";
 
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
 
 export type MutationResult<T = void> = {
@@ -39,14 +39,14 @@ export interface UpdateClientProfileInput {
 /**
  * Creates an offline/walk-in client profile without requiring an auth account.
  * Client record is inserted into `user_profile` (user_id = null) and `client_profile`.
- * Strictly executed on the server using admin client to bypass RLS restrictions.
+ * Strictly executed as authenticated user subject to Supabase RLS policies (no admin privilege bypass).
  */
 export async function createWalkInClient(
   input: CreateWalkInClientInput,
 ): Promise<MutationResult<{ id: string }>> {
   try {
-    const { userProfileId } = await requireRole(["PRACTITIONER", "ADMIN"]);
-    const supabaseAdmin = createAdminClient();
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
 
     // Validate required fields
     if (!input.firstName?.trim() || !input.lastName?.trim()) {
@@ -65,19 +65,17 @@ export async function createWalkInClient(
 
     const clientId = crypto.randomUUID();
 
-    // 1. Insert into user_profile with user_id = null
-    const { error: userInsertError } = await supabaseAdmin
-      .from("user_profile")
-      .insert({
-        id: clientId,
-        user_id: null,
-        first_name: input.firstName.trim(),
-        middle_name: input.middleName?.trim() || null,
-        last_name: input.lastName.trim(),
-        phone_number: input.phoneNumber.trim(),
-        email: input.email?.trim() || null,
-        role: "CLIENT",
-      });
+    // 1. Insert into user_profile (evaluated under RLS policy)
+    const { error: userInsertError } = await supabase.from("user_profile").insert({
+      id: clientId,
+      user_id: null,
+      first_name: input.firstName.trim(),
+      middle_name: input.middleName?.trim() || null,
+      last_name: input.lastName.trim(),
+      phone_number: input.phoneNumber.trim(),
+      email: input.email?.trim() || null,
+      role: "CLIENT",
+    });
 
     if (userInsertError) {
       console.error("Error creating walk-in user_profile:", userInsertError);
@@ -87,9 +85,9 @@ export async function createWalkInClient(
       };
     }
 
-    // 2. Insert into client_profile
+    // 2. Insert into client_profile (evaluated under RLS policy)
     const clientProfileId = crypto.randomUUID();
-    const { error: profileInsertError } = await supabaseAdmin
+    const { error: profileInsertError } = await supabase
       .from("client_profile")
       .insert({
         id: clientProfileId,
@@ -107,6 +105,10 @@ export async function createWalkInClient(
 
     if (profileInsertError) {
       console.error("Error creating client_profile record:", profileInsertError);
+      return {
+        success: false,
+        error: profileInsertError.message || "Failed to create client profile.",
+      };
     }
 
     return {
@@ -125,7 +127,7 @@ export async function createWalkInClient(
 
 /**
  * Updates a client's demographic and emergency contact attributes in `client_profile`.
- * Strictly executed on the server using admin client to bypass RLS restrictions.
+ * Strictly executed as authenticated user subject to Supabase RLS policies (no admin privilege bypass).
  */
 export async function updateClientProfile(
   clientId: string,
@@ -133,10 +135,10 @@ export async function updateClientProfile(
 ): Promise<MutationResult> {
   try {
     await requireRole(["PRACTITIONER", "ADMIN"]);
-    const supabaseAdmin = createAdminClient();
+    const supabase = await createClient();
 
     // Check if client_profile already exists for this client
-    const { data: existingProfile } = await supabaseAdmin
+    const { data: existingProfile } = await supabase
       .from("client_profile")
       .select("id")
       .eq("client_id", clientId)
@@ -156,7 +158,7 @@ export async function updateClientProfile(
     };
 
     if (existingProfile?.id) {
-      const { error: updateError } = await supabaseAdmin
+      const { error: updateError } = await supabase
         .from("client_profile")
         .update(payload)
         .eq("id", existingProfile.id);
@@ -169,8 +171,8 @@ export async function updateClientProfile(
         };
       }
     } else {
-      // Insert new client_profile
-      const { error: insertError } = await supabaseAdmin
+      // Insert new client_profile under RLS
+      const { error: insertError } = await supabase
         .from("client_profile")
         .insert({
           id: crypto.randomUUID(),
