@@ -29,11 +29,12 @@ const statusColorMap: Record<string, string> = {
 
 export function AppointmentCard({
   appointment,
-}: Readonly<{ appointment: AppointmentItem }>) {
+  autoOpenFeedback = false,
+}: Readonly<{ appointment: AppointmentItem; autoOpenFeedback?: boolean }>) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [isConfirmingCancel, setIsConfirmingCancel] = useState(false);
-  const [isFeedbackOpen, setIsFeedbackOpen] = useState(false);
+  const [isFeedbackOpen, setIsFeedbackOpen] = useState(autoOpenFeedback);
 
   const {
     id,
@@ -201,20 +202,14 @@ export function AppointmentCard({
                   Leave Session Feedback
                 </Button>
               )
-            ) : isOnline && google_meet_url ? (
-              <a
-                href={google_meet_url}
-                target="_blank"
-                rel="noopener noreferrer"
+            ) : isOnline ? (
+              <Link
+                href={`/portal/appointments/${id}/call`}
                 className="py-2 flex items-center justify-center gap-2 w-full rounded-lg bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-sm hover:opacity-90 transition"
               >
                 <Video className="w-3.5 h-3.5" />
-                Join Google Meet
-              </a>
-            ) : isOnline ? (
-              <div className="w-full py-2 flex items-center justify-center rounded-lg bg-muted/60 text-xs font-medium text-muted-foreground">
-                Online session link will be provided soon
-              </div>
+                Enter Telehealth Room
+              </Link>
             ) : (
               <div className="w-full py-2 flex items-center justify-center gap-1.5 rounded-lg bg-muted/40 text-xs font-medium text-muted-foreground border border-dashed border-border">
                 <MapPin className="h-3.5 w-3.5" />

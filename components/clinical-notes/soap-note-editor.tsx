@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState, useTransition, useImperativeHandle } from "react";
 import {
   FileText,
   Save,
@@ -26,10 +26,15 @@ import {
 } from "@/data-mutate/clinical-notes";
 import { toast } from "sonner";
 
+export interface SoapNoteEditorHandle {
+  saveDraft: () => Promise<boolean>;
+}
+
 interface SoapNoteEditorProps {
   appointmentId: string;
   initialNote?: ClinicalNoteItem | null;
   onSaved?: () => void;
+  editorRef?: React.Ref<SoapNoteEditorHandle>;
 }
 
 type SoapTab = "subjective" | "objective" | "assessment" | "plan" | "additional";
@@ -38,6 +43,7 @@ export function SoapNoteEditor({
   appointmentId,
   initialNote,
   onSaved,
+  editorRef,
 }: Readonly<SoapNoteEditorProps>) {
   const [activeTab, setActiveTab] = useState<SoapTab>("subjective");
   const [noteId, setNoteId] = useState<string | null>(initialNote?.id || null);
@@ -59,13 +65,9 @@ export function SoapNoteEditor({
   const [isLocking, startLocking] = useTransition();
   const [showLockDialog, setShowLockDialog] = useState(false);
 
-  const handleSaveDraft = () => {
-    if (isLocked) {
-      toast.error("This note is signed and locked. Modifications are disabled.");
-      return;
-    }
-
-    startSaving(async () => {
+  const executeSaveDraft = async (): Promise<boolean> => {
+    if (isLocked) return true;
+    try {
       const res = await saveClinicalNoteDraft({
         appointmentId,
         noteTitle: noteTitle.trim() || null,
@@ -78,14 +80,35 @@ export function SoapNoteEditor({
 
       if (!res.success) {
         toast.error(res.error || "Failed to save draft note.");
-        return;
+        return false;
       }
 
       if (res.data?.id) {
         setNoteId(res.data.id);
       }
-      toast.success("Clinical note draft saved successfully.");
       onSaved?.();
+      return true;
+    } catch (err) {
+      console.error("Save draft failed:", err);
+      return false;
+    }
+  };
+
+  useImperativeHandle(editorRef, () => ({
+    saveDraft: executeSaveDraft,
+  }));
+
+  const handleSaveDraft = () => {
+    if (isLocked) {
+      toast.error("This note is signed and locked. Modifications are disabled.");
+      return;
+    }
+
+    startSaving(async () => {
+      const success = await executeSaveDraft();
+      if (success) {
+        toast.success("Clinical note draft saved successfully.");
+      }
     });
   };
 
@@ -162,39 +185,43 @@ export function SoapNoteEditor({
   ];
 
   return (
-    <div className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-sm">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-border pb-4">
-        <div className="flex items-center gap-2">
-          <FileText className="h-5 w-5 text-primary" />
-          <h2 className="text-base font-semibold">SOAP Clinical Session Note</h2>
+    <div className="space-y-4 rounded-xl border border-border bg-card p-4 shadow-sm text-card-foreground">
+      <div className="flex flex-col gap-2.5 border-b border-border pb-3">
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0">
+            <FileText className="h-4 w-4 shrink-0 text-primary" />
+            <h2 className="text-sm font-semibold text-foreground truncate">SOAP Clinical Note</h2>
+          </div>
+          {isLocked && <NoteLockBadge lockedAt={lockedAt} />}
         </div>
-        {isLocked ? (
-          <NoteLockBadge lockedAt={lockedAt} />
-        ) : (
-          <div className="flex items-center gap-2">
+
+        {!isLocked && (
+          <div className="grid grid-cols-2 gap-2 w-full pt-0.5">
             <Button
+              type="button"
               variant="outline"
               size="sm"
               onClick={handleSaveDraft}
               disabled={isSaving || isLocking}
-              className="gap-1.5"
+              className="w-full h-8 text-xs font-medium gap-1.5 shadow-2xs"
             >
               {isSaving ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <Save className="h-3.5 w-3.5" />
               )}
-              Save Draft
+              <span>Save Draft</span>
             </Button>
             <Button
+              type="button"
               variant="default"
               size="sm"
               onClick={() => setShowLockDialog(true)}
               disabled={isSaving || isLocking}
-              className="gap-1.5 bg-zinc-900 text-white hover:bg-zinc-800 dark:bg-zinc-100 dark:text-zinc-900"
+              className="w-full h-8 text-xs font-medium gap-1.5 shadow-2xs"
             >
               <Lock className="h-3.5 w-3.5" />
-              Sign & Lock Note
+              <span>Sign & Lock Note</span>
             </Button>
           </div>
         )}

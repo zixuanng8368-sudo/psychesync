@@ -27,6 +27,7 @@ export function AppointmentList({
   const urlSearch = searchParams.get("search") || "";
   const urlStatus = (searchParams.get("status") as TabKey) || "upcoming";
   const urlMode = (searchParams.get("mode") as ModeFilter) || "all";
+  const feedbackAppointmentId = searchParams.get("feedbackAppointmentId");
 
   // Local state for immediate typing responsiveness
   const [searchQuery, setSearchQuery] = useState(urlSearch);
@@ -330,7 +331,11 @@ export function AppointmentList({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-start">
           {displayedAppointments.map((appointment) => (
-            <AppointmentCard key={appointment.id} appointment={appointment} />
+            <AppointmentCard
+              key={appointment.id}
+              appointment={appointment}
+              autoOpenFeedback={feedbackAppointmentId === appointment.id}
+            />
           ))}
         </div>
       )}
