@@ -10,6 +10,7 @@ import {
   ClientListFilterParams,
   ClientListItem,
   ClientMetrics,
+  ClientProfileRecord,
   PaginatedClientsResponse,
 } from "@/type/clients";
 
@@ -97,67 +98,130 @@ export const getClientDetailById = cache(
 );
 
 /**
- * Computes clinic-wide client portfolio KPIs.
+ * Computes client portfolio KPIs (either for a specific practitioner or clinic-wide).
  */
-export const getClientMetrics = cache(async (): Promise<ClientMetrics> => {
-  await requireRole(["PRACTITIONER", "ADMIN"]);
-  const supabase = await createClient();
+export const getClientMetrics = cache(
+  async (practitionerId?: string): Promise<ClientMetrics> => {
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
 
-  const [totalRes, activeCasesRes, completedApptsRes, emergencyProfilesRes] =
-    await Promise.all([
-      supabase
-        .from("user_profile")
-        .select("*", { count: "exact", head: true })
-        .eq("role", "CLIENT"),
-      supabase
-        .from("case")
-        .select("*", { count: "exact", head: true })
-        .eq("case_status", "OPEN"),
-      supabase
-        .from("appointment")
-        .select("*", { count: "exact", head: true })
-        .eq("appointment_status", "COMPLETED"),
-      supabase
-        .from("client_profile")
-        .select("emergency_name, emergency_contact"),
-    ]);
+    if (practitionerId) {
+      // Practitioner personal portfolio metrics
+      const [casesRes, apptsRes] = await Promise.all([
+        supabase
+          .from("case")
+          .select("id, client_id, case_status")
+          .eq("practitioner_id", practitionerId),
+        supabase
+          .from("appointment")
+          .select("id, client_id, appointment_status")
+          .eq("practitioner_id", practitionerId),
+      ]);
 
-  const totalClients = totalRes.count ?? 0;
-  const activeCaseCount = activeCasesRes.count ?? 0;
-  const completedAppointmentsCount = completedApptsRes.count ?? 0;
+      const myCases = casesRes.data ?? [];
+      const myAppts = apptsRes.data ?? [];
 
-  const validEmergencyProfiles = (emergencyProfilesRes.data ?? []).filter(
-    (p) => Boolean(p.emergency_name?.trim()) && Boolean(p.emergency_contact?.trim()),
-  ).length;
+      const assignedClientIds = Array.from(
+        new Set([
+          ...myCases.map((c) => c.client_id),
+          ...myAppts.map((a) => a.client_id),
+        ]),
+      );
 
-  const emergencyContactRate =
-    totalClients > 0
-      ? Math.round((validEmergencyProfiles / totalClients) * 100)
-      : 100;
+      const totalClients = assignedClientIds.length;
+      const activeCaseCount = myCases.filter((c) => c.case_status === "OPEN").length;
+      const completedAppointmentsCount = myAppts.filter(
+        (a) => a.appointment_status === "COMPLETED",
+      ).length;
 
-  return {
-    totalClients,
-    activeCaseCount,
-    completedAppointmentsCount,
-    emergencyContactRate,
-  };
-});
+      let emergencyContactRate = 100;
+      if (assignedClientIds.length > 0) {
+        const { data: profiles } = await supabase
+          .from("client_profile")
+          .select("client_id, emergency_contact_name, emergency_contact_phone")
+          .in("client_id", assignedClientIds);
+
+        const validEmergencyCount = (profiles ?? []).filter(
+          (p) =>
+            Boolean(p.emergency_contact_name?.trim()) &&
+            Boolean(p.emergency_contact_phone?.trim()),
+        ).length;
+
+        emergencyContactRate = Math.round(
+          (validEmergencyCount / assignedClientIds.length) * 100,
+        );
+      }
+
+      return {
+        totalClients,
+        activeCaseCount,
+        completedAppointmentsCount,
+        emergencyContactRate,
+      };
+    }
+
+    // Clinic-wide metrics (Admin)
+    const [totalRes, activeCasesRes, completedApptsRes, emergencyProfilesRes] =
+      await Promise.all([
+        supabase
+          .from("user_profile")
+          .select("*", { count: "exact", head: true })
+          .eq("role", "CLIENT"),
+        supabase
+          .from("case")
+          .select("*", { count: "exact", head: true })
+          .eq("case_status", "OPEN"),
+        supabase
+          .from("appointment")
+          .select("*", { count: "exact", head: true })
+          .eq("appointment_status", "COMPLETED"),
+        supabase
+          .from("client_profile")
+          .select("emergency_contact_name, emergency_contact_phone"),
+      ]);
+
+    const totalClients = totalRes.count ?? 0;
+    const activeCaseCount = activeCasesRes.count ?? 0;
+    const completedAppointmentsCount = completedApptsRes.count ?? 0;
+
+    const validEmergencyProfiles = (emergencyProfilesRes.data ?? []).filter(
+      (p) =>
+        Boolean(p.emergency_contact_name?.trim()) &&
+        Boolean(p.emergency_contact_phone?.trim()),
+    ).length;
+
+    const emergencyContactRate =
+      totalClients > 0
+        ? Math.round((validEmergencyProfiles / totalClients) * 100)
+        : 100;
+
+    return {
+      totalClients,
+      activeCaseCount,
+      completedAppointmentsCount,
+      emergencyContactRate,
+    };
+  },
+);
 
 interface RawClientProfileRow {
   id: string;
-  nric_id?: string | null;
+  client_id: string;
+  identification_number?: string | null;
   gender?: string | null;
   marital_status?: string | null;
   race?: string | null;
   religion?: string | null;
-  emergency_name?: string | null;
-  emergency_contact?: string | null;
-  emergency_relationship?: string | null;
-  date_of_birth?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+  emergency_contact_relationship?: string | null;
+  dateOfBirth?: string | null;
 }
 
 interface RawCaseRow {
   id: string;
+  client_id: string;
+  practitioner_id: string;
   case_title: string;
   case_status: "OPEN" | "CLOSED";
   opened_date: string;
@@ -166,6 +230,8 @@ interface RawCaseRow {
 
 interface RawAppointmentRow {
   id: string;
+  client_id: string;
+  practitioner_id: string;
   appointment_date: string;
   start_time: string;
   appointment_status: string;
@@ -195,6 +261,7 @@ export async function getClientsPaginated({
   caseStatus = "ALL",
   gender = "ALL",
   emergencyStatus = "ALL",
+  practitionerId,
 }: ClientListFilterParams): Promise<PaginatedClientsResponse> {
   await requireRole(["PRACTITIONER", "ADMIN"]);
   const supabase = await createClient();
@@ -215,16 +282,20 @@ export async function getClientsPaginated({
       created_at,
       client_profile:client_profile!client_profile_client_id_fkey (
         id,
+        identification_number,
         gender,
         marital_status,
         race,
         religion,
-        emergency_name,
-        emergency_contact,
-        emergency_relationship
+        emergency_contact_name,
+        emergency_contact_phone,
+        emergency_contact_relationship,
+        dateOfBirth
       ),
       cases:case!case_client_id_fkey (
         id,
+        client_id,
+        practitioner_id,
         case_title,
         case_status,
         opened_date,
@@ -232,6 +303,8 @@ export async function getClientsPaginated({
       ),
       appointments:appointment!appointment_client_id_fkey (
         id,
+        client_id,
+        practitioner_id,
         appointment_date,
         start_time,
         appointment_status
@@ -270,13 +343,26 @@ export async function getClientsPaginated({
     const cases = row.cases ?? [];
     const appointments = row.appointments ?? [];
 
-    const activeCase = cases.find((c) => c.case_status === "OPEN") ?? null;
-    const completedAppts = appointments.filter(
+    // Filter active case: if practitionerId is specified, check cases for this clinician, or any open case
+    const relevantCases = practitionerId
+      ? cases.filter((c) => c.practitioner_id === practitionerId)
+      : cases;
+
+    const activeCase =
+      relevantCases.find((c) => c.case_status === "OPEN") ??
+      cases.find((c) => c.case_status === "OPEN") ??
+      null;
+
+    const relevantAppts = practitionerId
+      ? appointments.filter((a) => a.practitioner_id === practitionerId)
+      : appointments;
+
+    const completedAppts = relevantAppts.filter(
       (a) => a.appointment_status === "COMPLETED",
     ).length;
 
     // Sort appointments descending
-    const sortedAppts = [...appointments].sort((a, b) =>
+    const sortedAppts = [...relevantAppts].sort((a, b) =>
       b.appointment_date.localeCompare(a.appointment_date),
     );
 
@@ -297,9 +383,10 @@ export async function getClientsPaginated({
       image: row.image,
       created_at: row.created_at,
       gender: cp?.gender ?? null,
-      emergency_name: cp?.emergency_name ?? null,
-      emergency_contact: cp?.emergency_contact ?? null,
-      emergency_relationship: cp?.emergency_relationship ?? null,
+      identification_number: cp?.identification_number ?? null,
+      emergency_contact_name: cp?.emergency_contact_name ?? null,
+      emergency_contact_phone: cp?.emergency_contact_phone ?? null,
+      emergency_contact_relationship: cp?.emergency_contact_relationship ?? null,
       active_case: activeCase
         ? {
             id: activeCase.id,
@@ -307,12 +394,31 @@ export async function getClientsPaginated({
             opened_date: activeCase.opened_date,
           }
         : null,
-      total_cases: cases.length,
+      total_cases: relevantCases.length,
       last_appointment_date: pastAppts[0]?.appointment_date ?? null,
       next_appointment_date: upcomingAppts[0]?.appointment_date ?? null,
       completed_appointments_count: completedAppts,
     };
   });
+
+  // Apply practitioner relationship scoping
+  if (practitionerId) {
+    transformed = transformed.filter((client) => {
+      const rawRow = rawRows.find((r) => r.id === client.id);
+      const hasCaseWithMe = (rawRow?.cases ?? []).some(
+        (c) => c.practitioner_id === practitionerId,
+      );
+      const hasApptWithMe = (rawRow?.appointments ?? []).some(
+        (a) => a.practitioner_id === practitionerId,
+      );
+      // Also show walk-in clients with no cases/appointments yet so newly created walk-in clients are visible
+      const isUnassignedWalkIn =
+        (rawRow?.cases ?? []).length === 0 &&
+        (rawRow?.appointments ?? []).length === 0;
+
+      return hasCaseWithMe || hasApptWithMe || isUnassignedWalkIn;
+    });
+  }
 
   // Apply filters
   if (gender && gender !== "ALL") {
@@ -324,11 +430,15 @@ export async function getClientsPaginated({
   if (emergencyStatus && emergencyStatus !== "ALL") {
     if (emergencyStatus === "COMPLETE") {
       transformed = transformed.filter(
-        (c) => Boolean(c.emergency_name?.trim()) && Boolean(c.emergency_contact?.trim()),
+        (c) =>
+          Boolean(c.emergency_contact_name?.trim()) &&
+          Boolean(c.emergency_contact_phone?.trim()),
       );
     } else if (emergencyStatus === "MISSING") {
       transformed = transformed.filter(
-        (c) => !c.emergency_name?.trim() || !c.emergency_contact?.trim(),
+        (c) =>
+          !c.emergency_contact_name?.trim() ||
+          !c.emergency_contact_phone?.trim(),
       );
     }
   }
@@ -486,7 +596,7 @@ export async function getClientDossierById(
       image: userData.image,
       phone_number: userData.phone_number,
       created_at: userData.created_at,
-      client_profile: cp || null,
+      client_profile: (cp as ClientProfileRecord) || null,
       cases: (casesRes.data as ClientDossierData["cases"]) ?? [],
       appointments: formattedAppts,
     };

@@ -113,8 +113,8 @@ export default async function AdminClientTable({
                 );
 
                 const hasEmergency =
-                  Boolean(client.emergency_name?.trim()) &&
-                  Boolean(client.emergency_contact?.trim());
+                  Boolean(client.emergency_contact_name?.trim()) &&
+                  Boolean(client.emergency_contact_phone?.trim());
 
                 return (
                   <tr
@@ -188,7 +188,7 @@ export default async function AdminClientTable({
                             <span>Verified Valid</span>
                           </span>
                           <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">
-                            {client.emergency_name} ({client.emergency_relationship || "Contact"})
+                            {client.emergency_contact_name} ({client.emergency_contact_relationship || "Contact"})
                           </p>
                         </div>
                       ) : (

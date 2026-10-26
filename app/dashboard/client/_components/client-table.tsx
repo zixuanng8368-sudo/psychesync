@@ -42,7 +42,7 @@ export default async function ClientTable({
 }: Readonly<ClientTableProps>) {
   // Fetch metrics and paginated list concurrently
   const [metrics, paginatedData] = await Promise.all([
-    getClientMetrics(),
+    getClientMetrics(practitionerProfileId),
     getClientsPaginated({
       page: currentPage,
       pageSize,
@@ -50,6 +50,7 @@ export default async function ClientTable({
       caseStatus,
       gender,
       emergencyStatus,
+      practitionerId: practitionerProfileId,
     }),
   ]);
 
@@ -118,8 +119,8 @@ export default async function ClientTable({
                 );
 
                 const hasEmergency =
-                  Boolean(client.emergency_name?.trim()) &&
-                  Boolean(client.emergency_contact?.trim());
+                  Boolean(client.emergency_contact_name?.trim()) &&
+                  Boolean(client.emergency_contact_phone?.trim());
 
                 return (
                   <tr
@@ -213,9 +214,9 @@ export default async function ClientTable({
                             <span>Verified</span>
                           </span>
                           <p className="text-[11px] text-muted-foreground truncate max-w-[180px]">
-                            {client.emergency_name}
-                            {client.emergency_relationship &&
-                              ` (${client.emergency_relationship})`}
+                            {client.emergency_contact_name}
+                            {client.emergency_contact_relationship &&
+                              ` (${client.emergency_contact_relationship})`}
                           </p>
                         </div>
                       ) : (

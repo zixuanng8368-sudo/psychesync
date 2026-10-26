@@ -189,7 +189,10 @@ export default async function AdminClientDetailPage({
 
         {/* Right 1 Col: Demographics & Emergency Next-of-Kin */}
         <div>
-          <ClientDemographicsCard profile={client_profile} />
+          <ClientDemographicsCard
+            profile={client_profile}
+            clientId={client.id}
+          />
         </div>
       </div>
     </main>

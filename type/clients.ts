@@ -1,6 +1,6 @@
 export type UserProfile = {
   id: string;
-  user_id: string;
+  user_id: string | null;
   first_name: string;
   middle_name: string | null;
   last_name: string;
@@ -12,6 +12,22 @@ export type UserProfile = {
   updated_at: string;
 };
 
+export type ClientProfileRecord = {
+  id: string;
+  client_id: string;
+  identification_number?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  marital_status?: string | null;
+  race?: string | null;
+  religion?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+  emergency_contact_relationship?: string | null;
+  created_at?: string;
+  updated_at?: string;
+};
+
 export type ClientDetail = {
   id: string;
   first_name: string;
@@ -21,16 +37,7 @@ export type ClientDetail = {
   image: string | null;
   phone_number: string | null;
   created_at: string;
-  client_profile?: {
-    id: string;
-    gender?: string | null;
-    marital_status?: string | null;
-    race?: string | null;
-    religion?: string | null;
-    emergency_name?: string | null;
-    emergency_contact?: string | null;
-    emergency_relationship?: string | null;
-  }[] | null;
+  client_profile?: ClientProfileRecord[] | ClientProfileRecord | null;
 };
 
 export type ClientListItem = Pick<
@@ -46,9 +53,10 @@ export type ClientListItem = Pick<
 > & {
   gender?: string | null;
   date_of_birth?: string | null;
-  emergency_name?: string | null;
-  emergency_contact?: string | null;
-  emergency_relationship?: string | null;
+  identification_number?: string | null;
+  emergency_contact_name?: string | null;
+  emergency_contact_phone?: string | null;
+  emergency_contact_relationship?: string | null;
   active_case?: {
     id: string;
     case_title: string;
@@ -74,6 +82,7 @@ export type ClientListFilterParams = {
   caseStatus?: "ALL" | "ACTIVE" | "CLOSED" | "NONE" | string;
   gender?: "ALL" | "MALE" | "FEMALE" | string;
   emergencyStatus?: "ALL" | "COMPLETE" | "MISSING" | string;
+  practitionerId?: string; // If provided, limits visibility to practitioner's assigned roster
 };
 
 export type PaginatedClientsResponse = {
@@ -117,18 +126,7 @@ export type ClientDossierData = {
   image: string | null;
   phone_number: string | null;
   created_at: string;
-  client_profile?: {
-    id: string;
-    nric_id?: string | null;
-    gender?: string | null;
-    marital_status?: string | null;
-    race?: string | null;
-    religion?: string | null;
-    emergency_name?: string | null;
-    emergency_contact?: string | null;
-    emergency_relationship?: string | null;
-    date_of_birth?: string | null;
-  } | null;
+  client_profile?: ClientProfileRecord | null;
   cases: {
     id: string;
     case_title: string;

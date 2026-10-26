@@ -2,6 +2,7 @@ import { requireRole } from "@/lib/auth";
 import { Suspense } from "react";
 import ClientTable from "./_components/client-table";
 import ClientSkeleton from "./_components/client-skeleton";
+import { NewClientDialog } from "./_components/new-client-dialog";
 
 interface ClientPageProps {
   searchParams: Promise<{
@@ -31,13 +32,16 @@ export default async function ClientPage({
 
   return (
     <main className="w-full flex flex-col p-6 space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          Assigned Clients
-        </h1>
-        <p className="text-sm text-muted-foreground mt-0.5">
-          Manage clinical client rosters, track active episodes of care, monitor emergency contacts, and initiate direct messaging.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">
+            Assigned Clients
+          </h1>
+          <p className="text-sm text-muted-foreground mt-0.5">
+            Manage clinical client rosters, track active episodes of care, monitor emergency contacts, and initiate direct messaging.
+          </p>
+        </div>
+        <NewClientDialog />
       </div>
 
       <Suspense
