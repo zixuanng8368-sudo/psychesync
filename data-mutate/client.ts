@@ -27,6 +27,7 @@ export interface CreateWalkInClientInput {
 export interface UpdateClientProfileInput {
   identificationNumber?: string;
   gender?: string;
+  dateOfBirth?: string;
   maritalStatus?: string;
   race?: string;
   religion?: string;
@@ -163,6 +164,7 @@ export async function updateClientProfile(
     const payload = {
       identification_number: input.identificationNumber?.trim() || null,
       gender: input.gender?.trim() || null,
+      dateOfBirth: input.dateOfBirth?.trim() || null,
       marital_status: input.maritalStatus?.trim() || null,
       race: input.race?.trim() || null,
       religion: input.religion?.trim() || null,

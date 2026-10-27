@@ -6,7 +6,9 @@ import { cache } from "react";
 import {
   ClientDetail,
   ClientDossierAppointment,
+  ClientDossierCase,
   ClientDossierData,
+  ClientInvoice,
   ClientListFilterParams,
   ClientListItem,
   ClientMetrics,
@@ -504,11 +506,23 @@ export async function getClientDossierById(
         .select(
           `
           id,
+          client_id,
+          practitioner_id,
           case_title,
           case_description,
+          diagnosis,
+          treatment_plan,
           case_status,
           opened_date,
-          closed_date
+          closed_date,
+          created_at,
+          updated_at,
+          practitioner:user_profile!case_practitioner_id_fkey (
+            id,
+            first_name,
+            middle_name,
+            last_name
+          )
         `,
         )
         .eq("client_id", clientId)
@@ -519,6 +533,7 @@ export async function getClientDossierById(
         .select(
           `
           id,
+          case_id,
           appointment_date,
           start_time,
           end_time,
@@ -571,6 +586,7 @@ export async function getClientDossierById(
 
       return {
         id: item.id as string,
+        case_id: (item.case_id as string | null) || null,
         appointment_date: item.appointment_date as string,
         start_time: item.start_time as string,
         end_time: item.end_time as string,
@@ -578,6 +594,91 @@ export async function getClientDossierById(
         billing_status: item.billing_status as string,
         service: s || null,
         service_mode: sm || null,
+        practitioner: p || null,
+      };
+    });
+
+    // Fetch invoices associated with this client's appointments
+    const apptIds = formattedAppts.map((a) => a.id);
+    let clientInvoices: ClientInvoice[] = [];
+
+    if (apptIds.length > 0) {
+      const { data: invoiceItems } = await supabase
+        .from("invoice_item")
+        .select(
+          `
+          id,
+          appointment_id,
+          invoice:invoice!invoice_item_invoice_id_fkey (
+            id,
+            invoice_number,
+            invoice_date,
+            subtotal,
+            discount_amount,
+            total_amount,
+            invoice_status
+          )
+        `,
+        )
+        .in("appointment_id", apptIds);
+
+      if (invoiceItems && invoiceItems.length > 0) {
+        const invoiceMap = new Map<string, ClientInvoice>();
+        for (const item of invoiceItems) {
+          const inv = Array.isArray(item.invoice)
+            ? item.invoice[0]
+            : item.invoice;
+          if (inv && !invoiceMap.has(inv.id)) {
+            const linkedAppt = formattedAppts.find(
+              (a) => a.id === item.appointment_id,
+            );
+            invoiceMap.set(inv.id, {
+              id: inv.id,
+              invoice_number: inv.invoice_number,
+              invoice_date: inv.invoice_date,
+              subtotal: Number(inv.subtotal) || 0,
+              discount_amount: Number(inv.discount_amount) || 0,
+              total_amount: Number(inv.total_amount) || 0,
+              invoice_status: inv.invoice_status,
+              appointment_id: item.appointment_id,
+              service_name: linkedAppt?.service?.service_name ?? "Clinical Consultation",
+            });
+          }
+        }
+        clientInvoices = Array.from(invoiceMap.values());
+      }
+    }
+
+    const totalBilled = clientInvoices.reduce(
+      (sum, inv) => sum + (Number(inv.total_amount) || 0),
+      0,
+    );
+    const totalPaid = clientInvoices
+      .filter((i) => i.invoice_status === "PAID")
+      .reduce((sum, inv) => sum + (Number(inv.total_amount) || 0), 0);
+    const totalPending = clientInvoices
+      .filter((i) => i.invoice_status === "ISSUED" || i.invoice_status === "DRAFT")
+      .reduce((sum, inv) => sum + (Number(inv.total_amount) || 0), 0);
+    const uninvoicedCount = formattedAppts.filter(
+      (a) => a.billing_status === "UNBILLED",
+    ).length;
+
+    const rawCases = (casesRes.data as unknown as Record<string, unknown>[]) ?? [];
+    const formattedCases: ClientDossierCase[] = rawCases.map((c) => {
+      const p = Array.isArray(c.practitioner) ? c.practitioner[0] : c.practitioner;
+      return {
+        id: c.id as string,
+        client_id: (c.client_id as string) || clientId,
+        practitioner_id: (c.practitioner_id as string) || "",
+        case_title: c.case_title as string,
+        case_description: (c.case_description as string | null) || null,
+        diagnosis: (c.diagnosis as string | null) || null,
+        treatment_plan: (c.treatment_plan as string | null) || null,
+        case_status: c.case_status as "OPEN" | "CLOSED",
+        opened_date: c.opened_date as string,
+        closed_date: (c.closed_date as string | null) || null,
+        created_at: (c.created_at as string) || "",
+        updated_at: (c.updated_at as string) || "",
         practitioner: p || null,
       };
     });
@@ -592,8 +693,15 @@ export async function getClientDossierById(
       phone_number: userData.phone_number,
       created_at: userData.created_at,
       client_profile: (cp as ClientProfileRecord) || null,
-      cases: (casesRes.data as ClientDossierData["cases"]) ?? [],
+      cases: formattedCases,
       appointments: formattedAppts,
+      invoices: clientInvoices,
+      financialSummary: {
+        totalBilled,
+        totalPaid,
+        totalPending,
+        uninvoicedCount,
+      },
     };
 
     return { data: dossier, error: null };

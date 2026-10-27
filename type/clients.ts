@@ -94,6 +94,7 @@ export type PaginatedClientsResponse = {
 
 export type ClientDossierAppointment = {
   id: string;
+  case_id?: string | null;
   appointment_date: string;
   start_time: string;
   end_time: string;
@@ -117,6 +118,46 @@ export type ClientDossierAppointment = {
   } | null;
 };
 
+export type ClientDossierCase = {
+  id: string;
+  client_id: string;
+  practitioner_id: string;
+  case_title: string;
+  case_description: string | null;
+  diagnosis: string | null;
+  treatment_plan: string | null;
+  case_status: "OPEN" | "CLOSED";
+  opened_date: string;
+  closed_date: string | null;
+  created_at: string;
+  updated_at: string;
+  practitioner?: {
+    id: string;
+    first_name: string;
+    middle_name: string | null;
+    last_name: string;
+  } | null;
+};
+
+export type ClientInvoice = {
+  id: string;
+  invoice_number: number;
+  invoice_date: string;
+  subtotal: number;
+  discount_amount: number;
+  total_amount: number;
+  invoice_status: "DRAFT" | "ISSUED" | "PAID" | "VOID";
+  appointment_id?: string | null;
+  service_name?: string | null;
+};
+
+export type ClientFinancialSummary = {
+  totalBilled: number;
+  totalPaid: number;
+  totalPending: number;
+  uninvoicedCount: number;
+};
+
 export type ClientDossierData = {
   id: string;
   first_name: string;
@@ -127,13 +168,8 @@ export type ClientDossierData = {
   phone_number: string | null;
   created_at: string;
   client_profile?: ClientProfileRecord | null;
-  cases: {
-    id: string;
-    case_title: string;
-    case_description: string | null;
-    case_status: "OPEN" | "CLOSED";
-    opened_date: string;
-    closed_date: string | null;
-  }[];
+  cases: ClientDossierCase[];
   appointments: ClientDossierAppointment[];
+  invoices: ClientInvoice[];
+  financialSummary: ClientFinancialSummary;
 };

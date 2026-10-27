@@ -21,11 +21,13 @@ import { toast } from "sonner";
 interface EditClientProfileDialogProps {
   clientId: string;
   profile?: ClientProfileRecord | null;
+  trigger?: React.ReactNode;
 }
 
 export default function EditClientProfileDialog({
   clientId,
   profile,
+  trigger,
 }: Readonly<EditClientProfileDialogProps>) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -35,6 +37,7 @@ export default function EditClientProfileDialog({
     profile?.identification_number ?? "",
   );
   const [gender, setGender] = useState(profile?.gender ?? "");
+  const [dateOfBirth, setDateOfBirth] = useState(profile?.dateOfBirth ?? "");
   const [maritalStatus, setMaritalStatus] = useState(
     profile?.marital_status ?? "",
   );
@@ -56,6 +59,7 @@ export default function EditClientProfileDialog({
       const res = await updateClientProfile(clientId, {
         identificationNumber,
         gender,
+        dateOfBirth,
         maritalStatus,
         race,
         religion,
@@ -78,14 +82,16 @@ export default function EditClientProfileDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
-        >
-          <Edit3 className="h-3 w-3" />
-          <span>Edit</span>
-        </Button>
+        {trigger || (
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
+          >
+            <Edit3 className="h-3 w-3" />
+            <span>Edit</span>
+          </Button>
+        )}
       </DialogTrigger>
 
       <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto">
@@ -154,16 +160,30 @@ export default function EditClientProfileDialog({
               Demographic Profile
             </h4>
 
-            <div className="space-y-1">
-              <label className="text-xs font-medium text-foreground">
-                Identification / NRIC Number
-              </label>
-              <Input
-                placeholder="e.g. 980102-14-5566"
-                value={identificationNumber}
-                onChange={(e) => setIdentificationNumber(e.target.value)}
-                className="h-8 text-xs"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-foreground">
+                  Identification / NRIC Number
+                </label>
+                <Input
+                  placeholder="e.g. 980102-14-5566"
+                  value={identificationNumber}
+                  onChange={(e) => setIdentificationNumber(e.target.value)}
+                  className="h-8 text-xs"
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-xs font-medium text-foreground">
+                  Date of Birth
+                </label>
+                <Input
+                  type="date"
+                  value={dateOfBirth}
+                  onChange={(e) => setDateOfBirth(e.target.value)}
+                  className="h-8 text-xs"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
