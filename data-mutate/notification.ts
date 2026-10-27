@@ -156,8 +156,6 @@ export async function createInAppNotification(
 ): Promise<NotificationMutationResult> {
   const supabase = createClient();
 
-  // The notification table stores id, user_id, title, message, notification_type, is_read, read_at, created_at.
-  // Deep-links are dynamically inferred on the client by notification-provider.tsx.
   const payload: Record<string, unknown> = {
     user_id: input.userId,
     title: input.title,
@@ -167,7 +165,18 @@ export async function createInAppNotification(
     created_at: new Date().toISOString(),
   };
 
-  const { error } = await supabase.from("notification").insert(payload);
+  if (input.link) {
+    payload.link = input.link;
+  }
+
+  let { error } = await supabase.from("notification").insert(payload);
+
+  // Fallback: If 'link' column hasn't been migrated yet to the DB, retry without 'link'
+  if (error && error.code === "42703" && "link" in payload) {
+    delete payload.link;
+    const retry = await supabase.from("notification").insert(payload);
+    error = retry.error;
+  }
 
   if (error) {
     console.error("Failed to create in-app notification:", error);
@@ -186,11 +195,24 @@ export interface NotifyTelehealthJoinedInput {
 
 /**
  * Dispatches an in-app notification when a practitioner or client enters the telehealth consultation room.
- * Checks for existing unread join notifications for this appointment to prevent duplicate spam on reconnects.
+ * Attempts server-side dispatch route first (bypassing client RLS), then falls back to direct client insertion.
  */
 export async function notifyTelehealthParticipantJoined(
   input: NotifyTelehealthJoinedInput,
 ): Promise<NotificationMutationResult> {
+  // 1. Attempt authoritative server route dispatch
+  try {
+    const res = await fetch(`/api/appointments/${input.appointmentId}/notify-join`, {
+      method: "POST",
+    });
+    if (res.ok) {
+      return { success: true };
+    }
+  } catch (routeErr) {
+    console.warn("Server notify-join route unreachable, falling back to direct client dispatch:", routeErr);
+  }
+
+  // 2. Direct client-side fallback
   const supabase = createClient();
 
   const title = input.isPractitioner
@@ -204,7 +226,7 @@ export async function notifyTelehealthParticipantJoined(
   const message = `${input.senderName} has entered the consultation room for your appointment.`;
 
   try {
-    // 1. Check if an unread join notification for this appointment already exists for the recipient
+    // Check if an unread join notification for this appointment already exists for the recipient
     const { data: existing, error: checkError } = await supabase
       .from("notification")
       .select("id")
@@ -221,7 +243,6 @@ export async function notifyTelehealthParticipantJoined(
       return { success: true };
     }
 
-    // 2. Dispatch the notification
     return await createInAppNotification({
       userId: input.recipientProfileId,
       title,

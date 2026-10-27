@@ -9,6 +9,7 @@ export type TelehealthSessionData = {
   currentUserProfileId: string;
   currentUserRole: "CLIENT" | "PRACTITIONER" | "ADMIN";
   currentUserName: string;
+  partnerProfileId: string;
   partnerName: string;
   partnerImage: string | null;
   roomId: string;
@@ -113,6 +114,10 @@ export async function getTelehealthSession(
       ? `${appointment.practitioner?.first_name ?? "Practitioner"} ${appointment.practitioner?.last_name ?? ""}`.trim()
       : `${appointment.client?.first_name ?? "Client"} ${appointment.client?.last_name ?? ""}`.trim();
 
+    const partnerProfileId = isPractitioner || isAdmin
+      ? appointment.client?.id ?? ""
+      : appointment.practitioner?.id ?? "";
+
     const partnerName = isPractitioner || isAdmin
       ? `${appointment.client?.first_name ?? "Client"} ${appointment.client?.last_name ?? ""}`.trim()
       : `Dr. ${appointment.practitioner?.first_name ?? "Practitioner"} ${appointment.practitioner?.last_name ?? ""}`.trim();
@@ -130,6 +135,7 @@ export async function getTelehealthSession(
         currentUserProfileId: authUser.userProfileId,
         currentUserRole: authUser.role as "CLIENT" | "PRACTITIONER" | "ADMIN",
         currentUserName,
+        partnerProfileId,
         partnerName,
         partnerImage,
         roomId,

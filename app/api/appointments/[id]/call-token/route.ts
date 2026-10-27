@@ -40,6 +40,7 @@ export async function GET(
       currentUserProfileId: session.currentUserProfileId,
       currentUserName: session.currentUserName,
       currentUserRole: session.currentUserRole,
+      partnerProfileId: session.partnerProfileId,
       partnerName: session.partnerName,
       partnerImage: session.partnerImage,
       isPractitioner: session.isPractitioner,

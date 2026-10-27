@@ -51,6 +51,7 @@ interface TelehealthRoomProps {
   currentUserId: string;
   currentUserProfileId: string;
   currentUserName: string;
+  partnerProfileId?: string;
   partnerName: string;
   partnerImage: string | null;
   isPractitioner: boolean;
@@ -94,6 +95,7 @@ export function TelehealthRoom({
   appointment,
   currentUserId,
   currentUserName,
+  partnerProfileId,
   partnerName,
   partnerImage,
   isPractitioner,
@@ -192,9 +194,11 @@ export function TelehealthRoom({
 
   // Notify partner that user has joined the telehealth consultation room
   useEffect(() => {
-    const recipientProfileId = isPractitioner
-      ? appointment.client?.id
-      : appointment.practitioner?.id;
+    const recipientProfileId =
+      partnerProfileId ||
+      (isPractitioner
+        ? appointment.client?.id
+        : appointment.practitioner?.id);
 
     if (recipientProfileId && appointment.id) {
       notifyTelehealthParticipantJoined({
@@ -208,6 +212,7 @@ export function TelehealthRoom({
     appointment.id,
     appointment.client,
     appointment.practitioner,
+    partnerProfileId,
     isPractitioner,
     currentUserName,
   ]);
@@ -394,7 +399,7 @@ export function TelehealthRoom({
                 ? `Waiting for ${isPractitioner ? "client" : "practitioner"}`
                 : connectionStatus}
             </span>
-            <span className="text-muted-foreground/40">•</span>
+            <span className="text-muted-foreground/40">&bull;</span>
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-500" />
             <span>Encrypted P2P</span>
           </div>

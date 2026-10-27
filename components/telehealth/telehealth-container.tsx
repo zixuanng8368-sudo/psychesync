@@ -6,6 +6,7 @@ import { TelehealthRoom } from "./telehealth-room";
 import { TelehealthSessionData } from "@/data-access/telehealth";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
+import { notifyTelehealthParticipantJoined } from "@/data-mutate/notification";
 
 interface TelehealthContainerProps {
   session: TelehealthSessionData;
@@ -37,6 +38,17 @@ export function TelehealthContainer({
     setAudioEnabled(settings.audioEnabled);
     setVideoEnabled(settings.videoEnabled);
     setInCall(true);
+
+    if (session.partnerProfileId) {
+      notifyTelehealthParticipantJoined({
+        appointmentId: session.appointment.id,
+        recipientProfileId: session.partnerProfileId,
+        senderName: session.currentUserName,
+        isPractitioner: session.isPractitioner,
+      }).catch((err) => {
+        console.warn("Could not dispatch join notification:", err);
+      });
+    }
   };
 
   if (!inCall || !activeStream) {
@@ -62,6 +74,7 @@ export function TelehealthContainer({
       currentUserId={session.currentUserId}
       currentUserProfileId={session.currentUserProfileId}
       currentUserName={session.currentUserName}
+      partnerProfileId={session.partnerProfileId}
       partnerName={session.partnerName}
       partnerImage={session.partnerImage}
       isPractitioner={session.isPractitioner}
