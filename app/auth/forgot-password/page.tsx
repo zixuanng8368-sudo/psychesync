@@ -1,4 +1,4 @@
-﻿import EmailForm from "../_components/email-form";
+import EmailForm from "../_components/email-form";
 
 export default function ForgotPasswordPage() {
   return (
@@ -7,7 +7,7 @@ export default function ForgotPasswordPage() {
         <div>
           <h1 className="text-2xl font-semibold">Forgot Password</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Enter your email address and we鈥檒l send you a link to reset your
+            Enter your email address and we&apos;ll send you a link to reset your
             password.
           </p>
         </div>
