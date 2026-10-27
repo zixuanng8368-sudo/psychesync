@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useState } from "react";
 import {
@@ -222,7 +222,7 @@ export default function PractitionerDetailsDialog({
                         {service.service_name}
                       </p>
                       <span className="text-xs text-muted-foreground">
-                        {service.duration} mins 鈥?RM {Number(service.price).toFixed(2)}
+                        {service.duration} mins • RM {Number(service.price).toFixed(2)}
                       </span>
                     </div>
                     <Badge variant="outline">{service.service_code}</Badge>
@@ -261,7 +261,7 @@ export default function PractitionerDetailsDialog({
                     </span>
                     {schedule ? (
                       <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                        {schedule.start} 鈥?{schedule.end}
+                        {schedule.start} - {schedule.end}
                       </span>
                     ) : (
                       <span className="text-muted-foreground">Off</span>

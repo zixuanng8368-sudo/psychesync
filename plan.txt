@@ -1,4 +1,4 @@
-# PsycheSync 鈥?System Architecture & Design Document
+# PsycheSync — System Architecture & Design Document
 
 > **Project Name:** PsycheSync (Final Year Project)  
 > **Tech Stack:** Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Supabase (PostgreSQL, Realtime, Auth with TOTP MFA, Storage), Tiptap v3 Editor, Shadcn UI / Radix UI, Sonner, Third-Party WebRTC (LiveKit / Daily.co).  
@@ -16,7 +16,7 @@
 2. **Clinical Case Management & Practitioner Hub:** Manage client records, formal counselling episodes (`case`), structured SOAP clinical session notes (`clinical_notes`), formal diagnoses (DSM-5 / ICD-11), treatment plans (goals & modalities), and case progress metrics. Seamlessly auto-provision cases on first-time appointment bookings and allow practitioners to create new cases or move appointments between cases. Author psychoeducational resources (`resource`) with rich-text content.
 3. **Client Self-Service Portal:** Allow clients to browse services, book appointments with real-time slot conflict calculation, pay online or track invoice status, attend in-app voice consultations, read resources, and engage in comments.
 4. **Strictly Isolated Realtime Messaging (Confidentiality):** Enable 1-on-1 messaging between clients and practitioners via Supabase Realtime **only** if an active clinical relationship exists (via `appointment` or `case`). Client-to-client communication is strictly prohibited.
-5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) 鈥?**strictly avoiding Google Meet**.
+5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) — **strictly avoiding Google Meet**.
 6. **Billing & Invoicing System:** Complete financial tracking leveraging existing `invoice`, `invoice_item`, and appointment billing statuses (`BILLED`, `UNBILLED`).
 
 ---
@@ -185,7 +185,7 @@ The Clinical Case Management Module binds client consultations, clinical observa
    - **Move Appointment into Another Case:** Practitioners can seamlessly move an appointment (along with its clinical notes) to a different existing case of that client at any time directly from `/dashboard/appointment/[id]` via a "Move to Case" dialog. Note lock status and audit history are strictly preserved during moves.
    - **Unlink / Standalone Appointment:** If an appointment is a one-off screening, triage session, or emergency consultation that should not belong to a case, the practitioner can decouple it (`appointment.case_id = NULL`).
 
-3. **Strict Confidentiality 鈥?100% Practitioner-Only:**
+3. **Strict Confidentiality — 100% Practitioner-Only:**
    - The entire Clinical Case Management module (Case Information, Diagnosis, Treatment Plan, Clinical Notes, and Case Progress) is **strictly internal and confidential** to practitioners and clinic admins.
    - Clients have **no access** to cases in `/portal`; they interact strictly with appointments, voice calls, resources, and billing.
 
@@ -251,7 +251,7 @@ The Clinical Case Management Module binds client consultations, clinical observa
   - Standardized Therapeutic Sections:
     - Modality Applied (CBT, ACT, SFBT, Psychodynamic, DBT).
     - Prioritized Problem List.
-    - SMART Goals (Short-term 1鈥? weeks, Long-term 2鈥? months).
+    - SMART Goals (Short-term 1-4 weeks, Long-term 2-6 months).
     - Clinical Interventions & Coping Skills (behavioral experiments, thought logs, grounding techniques).
     - Review Cycle Schedule (e.g. evaluated every 4 sessions).
 
@@ -736,7 +736,7 @@ To prevent visual jumping, shifting gaps, and arbitrary whitespace across screen
 | **`/portal/notifications`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Search, type filters, bulk mark-as-read, clear all, full notifications list. |
 | **`/portal/resources`** | Main Catalog | `w-full flex flex-col p-6` | None (Top-level) | Resource search bar, category & type filters, card grid, pagination. |
 | **`/portal/resources/[id]`** | Inner Detail | `w-full flex flex-col p-6` | **Yes** (`/portal/resources`) | Top return button, hero cover, rich text body, attachments, discussion comments. |
-| **`/portal/profile`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client personal profile card, emergency contacts. |
+| **`/portal/profile`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Client personal profile card (name and avatar only; emergency contacts and clinical demographics are strictly restricted to Practitioners and Admins in client_profile). |
 | **`/portal/settings`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Password change card, TOTP 2FA configuration card, Google account link. |
 | **`/dashboard`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Practitioner dashboard overview, clinical quick action cards. |
 | **`/dashboard/appointment`** | Main Hub | `w-full flex flex-col p-6` | None (Top-level) | Status & Mode Donut Charts, 24-Hour Calendar Grid (1-Day, 3-Day, 1-Week view toggle). |
@@ -846,7 +846,7 @@ The refurbished Practitioner Management module provides comprehensive administra
 
 In clinical practice, psychological and counselling consultations require strict buffer intervals around each session:
 1. **Preparation Buffer (`buffer_before_minute`):** Practitioner review of clinical history, prior session notes, diagnostic formulations, and psychometric assessments before client entry.
-2. **Consultation Window (`duration`):** The actual face-to-face or telehealth therapeutic consultation (typically 45鈥?0 minutes).
+2. **Consultation Window (`duration`):** The actual face-to-face or telehealth therapeutic consultation (typically 45-60 minutes).
 3. **Rest & Documentation Buffer (`buffer_after_minute`):** Clinician drafting of SOAP clinical notes, treatment goal updates, and mental decompression prior to the next client.
 
 #### Prior Flaw: Hardcoded 30-Minute Grid
