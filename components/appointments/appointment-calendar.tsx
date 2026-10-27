@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { formatTime, formatFullName } from "@/util/formatter";
 import { AppointmentItem } from "@/type/appointment";
 import { AppointmentAnalytics } from "./appointment-analytics";
+import { AppointmentAgendaView } from "./appointment-agenda-view";
 
 type ViewMode = "1-day" | "3-day" | "1-week";
 
@@ -51,6 +52,8 @@ export function AppointmentCalendar({
   initialAppointments,
 }: Readonly<AppointmentCalendarProps>) {
   const router = useRouter();
+  type MainTab = "calendar" | "agenda";
+  const [mainTab, setMainTab] = useState<MainTab>("calendar");
   const [viewMode, setViewMode] = useState<ViewMode>("1-week");
   const [currentDate, setCurrentDate] = useState<Date>(new Date());
   const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -149,15 +152,48 @@ export function AppointmentCalendar({
   const currentMinutes = now.getHours() * 60 + now.getMinutes();
 
   return (
-    <div className="w-full flex flex-col">
-      {/* 1. Dynamic Analytics & Charts (Synchronized to Active Calendar Window) */}
-      {/* <AppointmentAnalytics
-        appointments={filteredAppointments}
-        dateRangeLabel={dateRangeLabel}
-      /> */}
+    <div className="w-full flex flex-col gap-4">
+      {/* 1. View Switcher Tabs (Calendar vs Agenda) */}
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-1.5 bg-muted/60 p-1 rounded-xl border">
+          <button
+            type="button"
+            onClick={() => setMainTab("calendar")}
+            className={`flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              mainTab === "calendar"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <CalendarIcon className="h-3.5 w-3.5" />
+            <span>Calendar Grid</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setMainTab("agenda")}
+            className={`flex items-center gap-2 px-4 py-1.5 text-xs font-semibold rounded-lg transition-all ${
+              mainTab === "agenda"
+                ? "bg-background text-foreground shadow-xs"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <Clock className="h-3.5 w-3.5" />
+            <span>Agenda View</span>
+            {initialAppointments.length > 0 && (
+              <span className="ml-0.5 rounded-full bg-primary/10 text-primary px-1.5 py-0.2 text-[10px] font-bold">
+                {initialAppointments.length}
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
 
-      {/* 2. Calendar Controls Header */}
-      <div className="rounded-xl border bg-card p-4 shadow-sm mb-4 flex flex-col sm:flex-row items-center justify-between gap-4">
+      {mainTab === "agenda" ? (
+        <AppointmentAgendaView appointments={initialAppointments} />
+      ) : (
+        <>
+          {/* 2. Calendar Controls Header */}
+          <div className="rounded-xl border bg-card p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-4">
         {/* Left: Date Navigation */}
         <div className="flex items-center gap-2">
           <Button
@@ -237,64 +273,64 @@ export function AppointmentCalendar({
 
       {/* 3. Full 24-Hour Scrollable Calendar Grid */}
       <div className="rounded-xl border bg-card shadow-sm overflow-hidden flex flex-col">
-        {/* Day Column Headers */}
-        <div className="flex border-b bg-muted/20">
-          {/* Time gutter header spacer */}
-          <div className="w-16 sm:w-20 shrink-0 border-r py-3 text-center text-xs font-semibold text-muted-foreground">
-            Time
-          </div>
-
-          {/* Days */}
-          <div className="flex flex-1 divide-x">
-            {visibleDays.map((date) => {
-              const dateStr = toLocalDateString(date);
-              const isToday = dateStr === todayStr;
-              const weekday = date.toLocaleDateString("en-US", {
-                weekday: "short",
-              });
-              const dayNum = date.getDate();
-
-              return (
-                <div
-                  key={dateStr}
-                  className={`flex-1 py-3 px-2 text-center transition-colors ${
-                    isToday ? "bg-primary/5" : ""
-                  }`}
-                >
-                  <div className="text-xs font-medium text-muted-foreground">
-                    {weekday}
-                  </div>
-                  <div
-                    className={`inline-flex items-center justify-center mt-0.5 text-sm font-bold h-7 w-7 rounded-full ${
-                      isToday
-                        ? "bg-primary text-primary-foreground"
-                        : "text-foreground"
-                    }`}
-                  >
-                    {dayNum}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* 24-Hour Scrollable Timeline Grid */}
+        {/* 24-Hour Scrollable Timeline Grid with Sticky Aligned Header */}
         <div
           ref={scrollContainerRef}
           className="relative max-h-[640px] overflow-y-auto overflow-x-hidden"
           style={{ height: "640px" }}
         >
+          {/* Day Column Headers (Sticky Top Inside Scroll Container for 100% Pixel Alignment) */}
+          <div className="sticky top-0 z-30 flex border-b bg-card/95 backdrop-blur-xs shadow-xs">
+            {/* Time gutter header spacer */}
+            <div className="w-16 sm:w-20 shrink-0 border-r bg-muted/30 py-3 text-center text-xs font-semibold text-muted-foreground">
+              Time
+            </div>
+
+            {/* Days */}
+            <div className="flex flex-1 divide-x">
+              {visibleDays.map((date) => {
+                const dateStr = toLocalDateString(date);
+                const isToday = dateStr === todayStr;
+                const weekday = date.toLocaleDateString("en-US", {
+                  weekday: "short",
+                });
+                const dayNum = date.getDate();
+
+                return (
+                  <div
+                    key={dateStr}
+                    className={`flex-1 py-3 px-2 text-center transition-colors ${
+                      isToday ? "bg-primary/5" : "bg-muted/10"
+                    }`}
+                  >
+                    <div className="text-xs font-medium text-muted-foreground">
+                      {weekday}
+                    </div>
+                    <div
+                      className={`inline-flex items-center justify-center mt-0.5 text-sm font-bold h-7 w-7 rounded-full ${
+                        isToday
+                          ? "bg-primary text-primary-foreground"
+                          : "text-foreground"
+                      }`}
+                    >
+                      {dayNum}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
           <div
             className="relative flex"
             style={{ height: `${24 * HOUR_HEIGHT}px` }}
           >
             {/* Time Column Gutter */}
-            <div className="w-16 sm:w-20 shrink-0 border-r bg-muted/10 divide-y select-none">
+            <div className="w-16 sm:w-20 shrink-0 border-r bg-muted/10 select-none box-border">
               {HOURS.map((hour) => (
                 <div
                   key={`gutter-${hour}`}
-                  className="relative text-[11px] text-muted-foreground font-medium text-right pr-2 pt-1"
+                  className="relative border-b border-muted/50 text-[11px] text-muted-foreground font-medium text-right pr-2.5 pt-1.5 box-border select-none"
                   style={{ height: `${HOUR_HEIGHT}px` }}
                 >
                   {formatHour(hour)}
@@ -320,7 +356,7 @@ export function AppointmentCalendar({
                     {HOURS.map((hour) => (
                       <div
                         key={`line-${dateStr}-${hour}`}
-                        className="border-b border-muted/50"
+                        className="border-b border-muted/50 box-border"
                         style={{ height: `${HOUR_HEIGHT}px` }}
                       />
                     ))}
@@ -441,6 +477,8 @@ export function AppointmentCalendar({
           </div>
         </div>
       </div>
+    </>
+  )}
     </div>
   );
 }

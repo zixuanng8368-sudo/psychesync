@@ -156,6 +156,8 @@ export async function createInAppNotification(
 ): Promise<NotificationMutationResult> {
   const supabase = createClient();
 
+  // The notification table stores id, user_id, title, message, notification_type, is_read, read_at, created_at.
+  // Deep-links are dynamically inferred on the client by notification-provider.tsx.
   const payload: Record<string, unknown> = {
     user_id: input.userId,
     title: input.title,
@@ -163,21 +165,9 @@ export async function createInAppNotification(
     notification_type: input.notificationType ?? "GENERAL",
     is_read: false,
     created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
   };
 
-  if (input.link) {
-    payload.link = input.link;
-  }
-
-  let { error } = await supabase.from("notification").insert(payload);
-
-  // Fallback: If 'link' column hasn't been added yet to the DB, retry without 'link'
-  if (error && error.code === "42703" && "link" in payload) {
-    delete payload.link;
-    const retry = await supabase.from("notification").insert(payload);
-    error = retry.error;
-  }
+  const { error } = await supabase.from("notification").insert(payload);
 
   if (error) {
     console.error("Failed to create in-app notification:", error);
@@ -185,4 +175,66 @@ export async function createInAppNotification(
   }
 
   return { success: true };
+}
+
+export interface NotifyTelehealthJoinedInput {
+  appointmentId: string;
+  recipientProfileId: string;
+  senderName: string;
+  isPractitioner: boolean;
+}
+
+/**
+ * Dispatches an in-app notification when a practitioner or client enters the telehealth consultation room.
+ * Checks for existing unread join notifications for this appointment to prevent duplicate spam on reconnects.
+ */
+export async function notifyTelehealthParticipantJoined(
+  input: NotifyTelehealthJoinedInput,
+): Promise<NotificationMutationResult> {
+  const supabase = createClient();
+
+  const title = input.isPractitioner
+    ? "Practitioner Joined Telehealth Session"
+    : "Client Joined Telehealth Session";
+
+  const link = input.isPractitioner
+    ? `/portal/appointments/${input.appointmentId}/call`
+    : `/dashboard/appointment/${input.appointmentId}/call`;
+
+  const message = `${input.senderName} has entered the consultation room for your appointment.`;
+
+  try {
+    // 1. Check if an unread join notification for this appointment already exists for the recipient
+    const { data: existing, error: checkError } = await supabase
+      .from("notification")
+      .select("id")
+      .eq("user_id", input.recipientProfileId)
+      .eq("notification_type", "APPOINTMENT")
+      .eq("is_read", false)
+      .ilike("title", "%Joined Telehealth Session%")
+      .limit(1);
+
+    if (checkError) {
+      console.warn("Could not check existing notifications:", checkError.message);
+    } else if (existing && existing.length > 0) {
+      // Unread notification already active for this recipient, skip duplicate insertion
+      return { success: true };
+    }
+
+    // 2. Dispatch the notification
+    return await createInAppNotification({
+      userId: input.recipientProfileId,
+      title,
+      message: `${message} (${input.appointmentId})`,
+      notificationType: "APPOINTMENT",
+      link,
+    });
+  } catch (err: unknown) {
+    console.error("Exception in notifyTelehealthParticipantJoined:", err);
+    return {
+      success: false,
+      error:
+        err instanceof Error ? err.message : "Failed to dispatch notification.",
+    };
+  }
 }

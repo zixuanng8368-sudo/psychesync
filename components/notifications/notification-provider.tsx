@@ -37,8 +37,24 @@ const NotificationContext = createContext<NotificationContextValue | null>(null)
 function resolveFallbackLink(
   notificationType: string,
   role: "CLIENT" | "PRACTITIONER" | "ADMIN",
+  title?: string,
+  message?: string,
 ): string | null {
   const isClient = role === "CLIENT";
+
+  if (
+    title?.includes("Joined Telehealth Session") ||
+    message?.includes("consultation room")
+  ) {
+    const match = message?.match(
+      /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i,
+    );
+    if (match) {
+      return isClient
+        ? `/portal/appointments/${match[0]}/call`
+        : `/dashboard/appointment/${match[0]}/call`;
+    }
+  }
 
   switch (notificationType) {
     case "MESSAGE":
@@ -100,7 +116,7 @@ export function NotificationProvider({
           link:
             item.link && item.link.trim().length > 0
               ? item.link
-              : resolveFallbackLink(item.notification_type, role),
+              : resolveFallbackLink(item.notification_type, role, item.title, item.message),
           is_read: Boolean(item.is_read),
           read_at: item.read_at,
           created_at: item.created_at,
@@ -198,7 +214,12 @@ export function NotificationProvider({
             link:
               typeof raw.link === "string" && raw.link.trim().length > 0
                 ? raw.link
-                : resolveFallbackLink(String(raw.notification_type), role),
+                : resolveFallbackLink(
+                    String(raw.notification_type),
+                    role,
+                    String(raw.title),
+                    String(raw.message),
+                  ),
             is_read: Boolean(raw.is_read),
             read_at: (raw.read_at as string | null) || null,
             created_at: String(raw.created_at),

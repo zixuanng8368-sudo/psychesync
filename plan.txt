@@ -1513,4 +1513,35 @@ To ensure high-performance pagination and search across thousands of patient rec
 | `app/admin/client/_components/admin-client-table.tsx` | Administrative client directory with assigned clinician tags, billing status, and emergency audit tools. |
 | `app/admin/_components/app-sidebar.tsx` | Addition of the "Clients" navigation menu item for clinic administrators. |
 
+---
 
+## 15. Clinical Session Ergonomics, Agenda View & Telehealth Integrations
+
+### 15.1. Dual-View Appointment Hub: Calendar Grid & Agenda Schedule
+To optimize daily practitioner workflow and scheduling clarity, the Appointment hub (`app/dashboard/appointment/page.tsx`) provides a seamless tabbed interface between:
+1. **Interactive Calendar Grid:** Full 24-hour visual schedule supporting 1-Day, 3-Day, and 1-Week views with auto-scroll to business hours (08:00 AM) and live real-time position indicator.
+   - **Pixel-Perfect Alignment Architecture:** The day column headers are rendered as a sticky element (`sticky top-0 z-30`) directly inside the scrollable container (`scrollContainerRef`). This guarantees that header column widths and timeline grid columns match down to the exact subpixel regardless of OS scrollbar dimensions (resolving Windows Chrome ~15px scrollbar drift).
+   - **Continuous Horizontal Grid Lines:** Removed disparate `divide-y` styling from the time gutter and synchronized both time gutter and timeline columns with matching `border-b border-muted/50 box-border` at fixed `HOUR_HEIGHT` (60px), ensuring flawless continuous horizontal lines from time labels across all date columns.
+2. **Clinical Agenda View (`components/appointments/appointment-agenda-view.tsx`):**
+   - Chronological grouping by appointment date with animated pulse indicators on "Today" and formatted date section banners.
+   - Comprehensive multi-faceted filtering: Real-time search by client or service name, status segment control (Upcoming, Completed, Cancelled/No Show, All), and service mode toggles (Online Telehealth vs In-Clinic).
+   - Integrated quick actions: Direct one-click "Join Telehealth" button for online sessions, "Details & Notes" session link, and direct navigation to the client's longitudinal dossier.
+
+### 15.2. Standardized Modal Confirmations (Zero Browser `window.confirm`)
+- **Clinical Session Actions:** Replaced native browser `window.confirm` in `components/appointments/appointment-detail-view.tsx` with a dedicated Radix UI `Dialog` modal. Features distinct clinical context and risk warnings:
+  - *Mark as Completed:* Emerald checkmark icon, explains session finalization and client feedback release.
+  - *Mark as No Show:* Amber warning icon, documents unnotified client absence.
+  - *Cancel Appointment:* Destructive red icon, records appointment cancellation.
+  - Includes loading spinners (`Loader2`) and transition protection during asynchronous Supabase mutation.
+- **Notification Center:** Replaced native browser `window.confirm` in `components/notifications/notification-center-view.tsx` with a Radix UI `Dialog` modal for permanent notification clearing.
+
+### 15.3. Bulletproof SOAP Note Persistence (`note_title` Constraint Resolution)
+- **Problem:** Database schema defines `clinical_notes.note_title` as `NOT NULL`. When clinicians left the note title field untouched or blank while saving drafts or signing notes, Postgres rejected the mutation with error code `23502`.
+- **Solution:** Implemented dual-layer fallback resilience:
+  1. *Component Layer (`components/clinical-notes/soap-note-editor.tsx`):* Resolves empty titles to `"Clinical Session Note"` before dispatching save or lock mutations, and informs the clinician via input placeholder.
+  2. *Data Mutation Layer (`data-mutate/clinical-notes.ts`):* Server/client mutation handler guarantees `input.noteTitle?.trim() || "Clinical Session Note"`, preventing `null` from ever reaching PostgreSQL.
+  3. *In-Call Conclude Action (`components/telehealth/telehealth-room.tsx`):* Concluding consultation with notes succeeds immediately without schema constraint crashes.
+
+### 15.4. Telehealth & Client Dossier Cross-Module Ergonomics
+- **Quick-Launch Telehealth:** Integrated direct "Join Call" buttons into `overview-tab.tsx` and `appointments-tab.tsx` within the practitioner 5-tab client dossier (`app/dashboard/client/[id]`) for active upcoming online consultations.
+- **Bidirectional In-App Notifications:** Automated realtime alerts triggered when either practitioner or client enters the telehealth consultation room, equipped with unread notification deduplication to prevent spamming.

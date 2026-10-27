@@ -16,6 +16,15 @@ import { useNotifications } from "@/hooks/use-notifications";
 import { NotificationItem } from "./notification-item";
 import { InAppNotification, NotificationType } from "@/type/notification";
 import { cn } from "@/lib/utils";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { AlertTriangle } from "lucide-react";
 
 interface NotificationCenterViewProps {
   userProfileId?: string;
@@ -43,6 +52,7 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
 
   // Local state for immediate typing responsiveness
   const [searchQuery, setSearchQuery] = useState(urlSearch);
+  const [showClearDialog, setShowClearDialog] = useState(false);
 
   const {
     notifications,
@@ -151,15 +161,7 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              if (
-                window.confirm(
-                  "Are you sure you want to permanently clear all notifications?",
-                )
-              ) {
-                clearAll();
-              }
-            }}
+            onClick={() => setShowClearDialog(true)}
             disabled={notifications.length === 0}
             className="text-xs text-destructive hover:bg-destructive/10 hover:text-destructive"
           >
@@ -300,6 +302,43 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
           </div>
         )}
       </div>
+    
+      {/* Clear All Notifications Confirmation Dialog */}
+      <Dialog open={showClearDialog} onOpenChange={setShowClearDialog}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <AlertTriangle className="h-5 w-5 text-destructive" />
+              <span>Clear All Notifications</span>
+            </DialogTitle>
+            <DialogDescription className="pt-2 text-sm text-muted-foreground leading-relaxed">
+              Are you sure you want to permanently clear all notifications? This action cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 sm:gap-0 mt-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setShowClearDialog(false)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              onClick={() => {
+                setShowClearDialog(false);
+                clearAll();
+              }}
+            >
+              Clear All
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }

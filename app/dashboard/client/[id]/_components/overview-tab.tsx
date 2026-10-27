@@ -224,17 +224,31 @@ export default function OverviewTab({
                       </div>
                     </div>
 
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      asChild
-                      className="gap-1 text-xs shrink-0 self-end sm:self-center"
-                    >
-                      <Link href={`/dashboard/appointment/${appt.id}`}>
-                        <span>Details</span>
-                        <ExternalLink className="h-3 w-3" />
-                      </Link>
-                    </Button>
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      {isOnline && appt.appointment_status !== "CANCEL" && appt.appointment_status !== "COMPLETED" && (
+                        <Button
+                          size="sm"
+                          asChild
+                          className="bg-sky-600 hover:bg-sky-700 text-white text-xs gap-1.5 h-7 px-2.5 font-medium shadow-xs"
+                        >
+                          <Link href={`/dashboard/appointment/${appt.id}/call`}>
+                            <Video className="h-3 w-3" />
+                            <span>Join Call</span>
+                          </Link>
+                        </Button>
+                      )}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        asChild
+                        className="gap-1 text-xs h-7 px-2.5"
+                      >
+                        <Link href={`/dashboard/appointment/${appt.id}`}>
+                          <span>Details</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      </Button>
+                    </div>
                   </div>
                 );
               })}

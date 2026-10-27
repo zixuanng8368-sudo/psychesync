@@ -40,6 +40,7 @@ import { DeviceSettingsDialog } from "./device-settings-dialog";
 import { TelehealthWaitingRoom } from "./telehealth-waiting-room";
 import { SoapNoteEditor, SoapNoteEditorHandle } from "@/components/clinical-notes/soap-note-editor";
 import { updateAppointmentStatus } from "@/data-mutate/appointment";
+import { notifyTelehealthParticipantJoined } from "@/data-mutate/notification";
 import { AppointmentItem } from "@/type/appointment";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
@@ -189,6 +190,28 @@ export function TelehealthRoom({
     startConsultation(initialStream);
   }, [startConsultation, initialStream]);
 
+  // Notify partner that user has joined the telehealth consultation room
+  useEffect(() => {
+    const recipientProfileId = isPractitioner
+      ? appointment.client?.id
+      : appointment.practitioner?.id;
+
+    if (recipientProfileId && appointment.id) {
+      notifyTelehealthParticipantJoined({
+        appointmentId: appointment.id,
+        recipientProfileId,
+        senderName: currentUserName,
+        isPractitioner,
+      });
+    }
+  }, [
+    appointment.id,
+    appointment.client,
+    appointment.practitioner,
+    isPractitioner,
+    currentUserName,
+  ]);
+
   // Attach remote stream to video element
   useEffect(() => {
     const videoEl = remoteVideoRef.current;
@@ -244,7 +267,11 @@ export function TelehealthRoom({
     startEnding(async () => {
       if (soapNoteRef.current) {
         toast.info("Saving clinical notes...");
-        await soapNoteRef.current.saveDraft();
+        const saved = await soapNoteRef.current.saveDraft();
+        if (!saved) {
+          toast.error("Please provide a note title in the SOAP tab before concluding with notes.");
+          return;
+        }
       }
 
       const res = await updateAppointmentStatus(appointment.id, "COMPLETED");

@@ -1,0 +1,850 @@
+================================================================================
+  LIGHTHOUSE ANALYSIS REPORT — PsycheSync /dashboard/appointment
+  URL    : https://psychesync-tawny.vercel.app/dashboard/appointment
+  Tool   : Lighthouse v13.4.1
+  Date   : 2026-10-27
+================================================================================
+
+TABLE OF CONTENTS
+-----------------
+  1. Score Summary
+  2. Performance Issues
+     2a. Speed Index (Score 0.55) — Slow Visual Completion
+     2b. Excessive Unused JavaScript (20 chunks, 318 KB total)
+     2c. Slow Main Document Load (3.1 s)
+     2d. Three Fonts Loading Late
+  3. Accessibility Issues
+     3a. Avatar Fallback Colour Contrast Failure
+     3b. Calendar Weekday Label Colour Contrast Failure
+  4. Security / Best Practice Issues
+     4a. No Content-Security-Policy (CSP) Header
+     4b. No Cross-Origin-Opener-Policy (COOP) Header
+     4c. No X-Frame-Options / frame-ancestors Protection
+     4d. No Trusted-Types Directive
+  5. Things That Are Working Well
+  6. Priority Fix Checklist
+
+
+================================================================================
+  1. SCORE SUMMARY
+================================================================================
+
+  Metric                        Value       Benchmark      Status
+  ─────────────────────────────────────────────────────────────────
+  First Contentful Paint        0.3 s       < 934 ms       PASS ✓
+  Largest Contentful Paint      0.5 s       < 1200 ms      PASS ✓
+  Total Blocking Time           0 ms        < 150 ms       PASS ✓
+  Cumulative Layout Shift       0           < 0.1          PASS ✓
+  Time to Interactive           0.5 s       (good)         PASS ✓
+  Speed Index                   2.2 s       < 1311 ms      FAIL ✗
+  Max Potential FID             50 ms       (good)         PASS ✓
+
+  Accessibility Failures        2 (colour contrast — WCAG 2.1 AA)
+  Security Headers Missing      4 (CSP, COOP, XFO, Trusted Types)
+
+
+================================================================================
+  2. PERFORMANCE ISSUES
+================================================================================
+
+────────────────────────────────────────────────────────────────────────────────
+  2a. SPEED INDEX — 2.2 s  (Score: 0.55 / 1.0 — "Needs Improvement")
+────────────────────────────────────────────────────────────────────────────────
+
+  WHAT IS SPEED INDEX?
+  Speed Index measures how quickly the visible content of a page is visually
+  populated. A score of 2.2 s means users are staring at a partially-blank
+  or loading screen for over 2 seconds before the full UI appears, even though
+  the first paint happens at 0.3 s.
+
+  WHY IS IT SLOW HERE?
+  The main HTML document takes 3.1 s to fully download (the server streams
+  the SSR response, but JS-dependent UI like the calendar grid does not appear
+  until all 20 JavaScript bundles have loaded and executed). The observed
+  "first visual change" in real time was at 3.3 s, and "last visual change"
+  was at 3.6 s — meaning the calendar was blank for 3+ seconds in practice.
+
+  ROOT CAUSE:
+  The appointment page server component calls getPractitionerAppointments()
+  which makes a Supabase database query inside the SSR render. This blocks
+  the full HTML response from being sent until the query finishes. The
+  document networkEndTime was 3143 ms — the 3-second gap is mostly this
+  server-side fetch.
+
+  FILE:  app/dashboard/appointment/page.tsx
+  CODE:
+    export default async function AppointmentPage() {
+      await requireRole(["PRACTITIONER"]);
+      const { data: appointments, error } = await getPractitionerAppointments();
+      // ^ This blocks the entire HTML response until the DB query returns
+      ...
+    }
+
+  FILE:  data-access/appointment.ts (getPractitionerAppointments)
+  CODE:
+    const { data, error } = await supabase
+      .from("appointment")
+      .select(`id, case_id, appointment_date, start_time, end_time, ...`)
+      .eq("practitioner_id", userProfileId)
+      .order("appointment_date", { ascending: false })
+      .order("start_time", { ascending: true });
+    // No date filter — fetches ALL appointments for this practitioner ever
+
+  HOW TO FIX IT:
+
+  Fix 1 — Filter appointments to a reasonable date window
+  Instead of fetching ALL historical appointments, only fetch a rolling
+  date window (e.g. 6 months back, 1 month forward). This reduces DB
+  query time significantly.
+
+    // data-access/appointment.ts
+    export async function getPractitionerAppointments(): Promise<...> {
+      const { userProfileId } = await requireRole(["PRACTITIONER"]);
+      const supabase = await createClient();
+
+      // Only fetch appointments within a rolling 6-month window
+      const sixMonthsAgo = new Date();
+      sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+      const oneMonthAhead = new Date();
+      oneMonthAhead.setMonth(oneMonthAhead.getMonth() + 1);
+
+      const { data, error } = await supabase
+        .from("appointment")
+        .select(`id, appointment_date, start_time, end_time, ...`)
+        .eq("practitioner_id", userProfileId)
+        .gte("appointment_date", sixMonthsAgo.toISOString().slice(0, 10))
+        .lte("appointment_date", oneMonthAhead.toISOString().slice(0, 10))
+        .order("appointment_date", { ascending: false })
+        .order("start_time", { ascending: true });
+    }
+
+  Fix 2 — Stream the page using React Suspense (already partially done)
+  The page already wraps <AppointmentCalendar> in <Suspense> — good.
+  But the data fetch happens BEFORE the Suspense boundary. Move the
+  data fetch inside the suspended component so the shell renders first.
+
+    // app/dashboard/appointment/page.tsx — BEFORE (blocks page)
+    export default async function AppointmentPage() {
+      const { data: appointments } = await getPractitionerAppointments(); // blocks
+      return (
+        <Suspense fallback={<CalendarSkeleton />}>
+          <AppointmentCalendar initialAppointments={appointments ?? []} />
+        </Suspense>
+      );
+    }
+
+    // app/dashboard/appointment/page.tsx — AFTER (streams)
+    export default async function AppointmentPage() {
+      await requireRole(["PRACTITIONER"]);
+      // Do NOT await the data here — pass the Promise to a component
+      const appointmentsPromise = getPractitionerAppointments();
+
+      return (
+        <Suspense fallback={<CalendarSkeleton />}>
+          <AppointmentCalendarWrapper promise={appointmentsPromise} />
+        </Suspense>
+      );
+    }
+
+    // New async wrapper component that resolves the promise inside Suspense
+    async function AppointmentCalendarWrapper({
+      promise,
+    }: {
+      promise: ReturnType<typeof getPractitionerAppointments>;
+    }) {
+      const { data: appointments, error } = await promise;
+      if (error) {
+        return <div className="text-destructive">Failed to load: {error.message}</div>;
+      }
+      return <AppointmentCalendar initialAppointments={appointments ?? []} />;
+    }
+
+  EXPECTED IMPROVEMENT:
+  The CalendarSkeleton would be shown within ~100 ms while the DB query
+  runs in parallel. Speed Index should improve from 2.2 s to ~0.5–0.8 s.
+
+
+────────────────────────────────────────────────────────────────────────────────
+  2b. EXCESSIVE UNUSED JAVASCRIPT — 318 KB scripts, high unused bytes
+────────────────────────────────────────────────────────────────────────────────
+
+  WHAT IS THE ISSUE?
+  The page loads 20 separate JavaScript chunks. Many of these contain
+  large amounts of code that is not used on this specific page (unused bytes
+  means the code is downloaded and parsed but never executed).
+
+  TOP OFFENDERS:
+  ┌─────────────────────────────────────────────┬──────────┬────────┬──────────┐
+  │ Chunk File                                  │ Resource │ Unused │ Unused % │
+  ├─────────────────────────────────────────────┼──────────┼────────┼──────────┤
+  │ 0f1zwaeodml2a.js                            │ 249 KB   │ 182 KB │   73 %   │
+  │ 42u8d42oifwbm.js                            │ 227 KB   │  79 KB │   35 %   │
+  │ 14mrh2-p_w84d.js                            │  55 KB   │  47 KB │   85 %   │
+  │ 0d1u011pgkbno.js                            │  44 KB   │  37 KB │   84 %   │
+  │ 2m2ql30ib9tul.js                            │  37 KB   │  29 KB │   80 %   │
+  │ 15dngylw941qt.js                            │  34 KB   │  25 KB │   75 %   │
+  │ 2vgbbq3djcv1j.js                            │ 110 KB   │  45 KB │   41 %   │
+  └─────────────────────────────────────────────┴──────────┴────────┴──────────┘
+
+  The largest chunk (0f1zwaeodml2a.js, 249 KB) is likely a shared vendor
+  chunk containing recharts/chart libraries used by AppointmentAnalytics.
+
+  HOW TO FIX IT:
+
+  Fix 1 — Dynamically import AppointmentAnalytics (chart library is heavy)
+  The recharts library (used in appointment-analytics.tsx) is a large
+  dependency. It should only load when the user actually needs it.
+
+    // components/appointments/appointment-calendar.tsx
+    // BEFORE — static import loads recharts on every page visit
+    import { AppointmentAnalytics } from "./appointment-analytics";
+
+    // AFTER — recharts only downloads when the component mounts
+    import dynamic from "next/dynamic";
+
+    const AppointmentAnalytics = dynamic(
+      () =>
+        import("./appointment-analytics").then((m) => m.AppointmentAnalytics),
+      {
+        ssr: false,
+        loading: () => (
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            {[...Array(4)].map((_, i) => (
+              <div key={i} className="rounded-xl border bg-card p-4 h-32 animate-pulse bg-muted/20" />
+            ))}
+          </div>
+        ),
+      }
+    );
+
+  Fix 2 — Dynamically import AppointmentAgendaView (only used on tab switch)
+  This component only renders when the user clicks "Agenda View". There is
+  no reason to load its code on initial page load.
+
+    // BEFORE
+    import { AppointmentAgendaView } from "./appointment-agenda-view";
+
+    // AFTER — only loads when user switches to agenda tab
+    const AppointmentAgendaView = dynamic(
+      () =>
+        import("./appointment-agenda-view").then((m) => m.AppointmentAgendaView),
+      { ssr: false, loading: () => <div className="animate-pulse h-64 bg-muted/20 rounded-xl" /> }
+    );
+
+  Fix 3 — Run bundle analyzer to identify what's in each chunk
+
+    # Install the analyzer
+    npm install --save-dev @next/bundle-analyzer
+
+    # next.config.ts — wrap the config
+    import bundleAnalyzer from "@next/bundle-analyzer";
+
+    const withBundleAnalyzer = bundleAnalyzer({
+      enabled: process.env.ANALYZE === "true",
+    });
+
+    export default withBundleAnalyzer(nextConfig);
+
+    # Run it
+    ANALYZE=true npm run build
+
+  This opens a visual treemap showing exactly what code lives in each
+  chunk so you can identify and eliminate unused imports.
+
+  EXPECTED IMPROVEMENT:
+  Removing recharts from the initial bundle saves ~100-150 KB of JS.
+  Parse time drops, Speed Index and TTI both improve.
+
+
+────────────────────────────────────────────────────────────────────────────────
+  2c. SLOW MAIN DOCUMENT LOAD — HTML took 3.1 s to fully download
+────────────────────────────────────────────────────────────────────────────────
+
+  WHAT IS THE ISSUE?
+  The HTML document for /dashboard/appointment had:
+    - networkRequestTime  :   6 ms  (request sent almost immediately)
+    - networkEndTime      : 3143 ms (3.1 s to finish loading HTML)
+
+  This is unusually long for an HTML document that is only 9.3 KB in size.
+  The extra time is the server waiting for the Supabase query inside the
+  SSR render to complete before it can start streaming HTML.
+
+  Additional sub-requests (prefetched RSC payloads for other nav items)
+  were also observed running in the 3.5–4.9 s range:
+    /dashboard/settings?_rsc=...    → 398 ms
+    /dashboard/resources?_rsc=...   → 617 ms
+    /dashboard/notifications?_rsc=  → 346 ms
+    /dashboard/client?_rsc=...      → 301 ms
+    /dashboard/appointment?_rsc=... → 304 ms
+
+  These are Next.js RSC prefetch requests for sidebar navigation links,
+  each making their own server-side calls, which adds server load.
+
+  HOW TO FIX IT:
+
+  Fix 1 — Add database-level index on appointment_date and practitioner_id
+  If the Supabase table does not have a composite index on
+  (practitioner_id, appointment_date), the query does a full table scan.
+
+    -- Run in Supabase SQL Editor
+    CREATE INDEX IF NOT EXISTS idx_appointment_practitioner_date
+      ON appointment (practitioner_id, appointment_date DESC);
+
+  Fix 2 — Cache the appointments query with Next.js unstable_cache
+  Since appointment data doesn't change every second, cache the DB result
+  for a short period so repeated page loads don't re-query.
+
+    // data-access/appointment.ts
+    import { unstable_cache } from "next/cache";
+
+    export const getPractitionerAppointments = unstable_cache(
+      async (userProfileId: string) => {
+        const supabase = await createClient();
+        const { data, error } = await supabase
+          .from("appointment")
+          .select(`...`)
+          .eq("practitioner_id", userProfileId)
+          ...
+        return { data, error };
+      },
+      ["practitioner-appointments"],
+      {
+        revalidate: 60,  // cache for 60 seconds
+        tags: ["appointments"],
+      }
+    );
+
+    // Then in page.tsx, pass the userProfileId explicitly:
+    const { userProfileId } = await requireRole(["PRACTITIONER"]);
+    const { data: appointments } = await getPractitionerAppointments(userProfileId);
+
+  Fix 3 — Reduce RSC prefetch overhead for sidebar navigation
+  The sidebar prefetches RSC payloads for every nav link on mount.
+  You can disable prefetching for links that are heavy:
+
+    // app/dashboard/_components/nav-main.tsx
+    // Add prefetch={false} to non-critical navigation links
+    <Link href={item.url} prefetch={false}>
+      {item.title}
+    </Link>
+
+
+────────────────────────────────────────────────────────────────────────────────
+  2d. THREE FONTS LOADING LATE — 101 KB total, delayed by document
+────────────────────────────────────────────────────────────────────────────────
+
+  WHAT IS THE ISSUE?
+  Three WOFF2 fonts are loaded for the page:
+    - 797e433ab948586e-s.p.woff2  (23 KB) — Inter/Geist variant
+    - 83afe278b6a6bb3c-s.p.woff2  (49 KB) — larger variant
+    - caa3a2e1cccd8315-s.p.woff2  (29 KB) — another variant
+
+  They are correctly link-preloaded, but they only start downloading
+  after the HTML document is received (~2.9 s in). The fonts are not
+  causing layout shift (CLS = 0) but they contribute to the observed
+  Speed Index because text without fonts renders differently.
+
+  Also noticed in app/layout.tsx:
+    - Inter font is imported from google fonts
+    - Geist and Geist_Mono are also imported
+  This loads THREE font families — only one may be needed.
+
+  HOW TO FIX IT:
+
+  Fix 1 — Consolidate to one font family
+  Geist is already a comprehensive font. Inter duplicates it.
+
+    // app/layout.tsx — BEFORE (3 font families)
+    const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
+    const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+    const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
+    // app/layout.tsx — AFTER (2 font families, remove Inter if not needed)
+    // Check if "--font-sans" is actually using inter or geistSans in globals.css
+    // If --font-sans maps to Geist, remove Inter entirely:
+    const geistSans = Geist({
+      variable: "--font-sans",  // map directly to --font-sans
+      subsets: ["latin"],
+      display: "swap",          // ensure fallback renders first
+    });
+    const geistMono = Geist_Mono({
+      variable: "--font-mono",
+      subsets: ["latin"],
+      display: "swap",
+    });
+
+  Fix 2 — Add display: "swap" to prevent invisible text during font load
+
+    const geistSans = Geist({
+      variable: "--font-geist-sans",
+      subsets: ["latin"],
+      display: "swap",  // use system font until Geist loads
+    });
+
+
+================================================================================
+  3. ACCESSIBILITY ISSUES
+================================================================================
+
+  Lighthouse uses axe-core 4.12.1 for accessibility checks.
+  The following failures violate WCAG 2.1 Level AA — this is the standard
+  required for most professional and government web applications.
+
+────────────────────────────────────────────────────────────────────────────────
+  3a. AVATAR FALLBACK COLOUR CONTRAST FAILURE
+────────────────────────────────────────────────────────────────────────────────
+
+  SEVERITY : Serious (WCAG 2.1 AA — criterion 1.4.3)
+  ELEMENT  : Avatar initials shown in sidebar footer (shows "CL" for "Ching Liang")
+  FILE     : app/dashboard/_components/nav-user.tsx  (lines 63–68)
+
+  WHAT IS THE ISSUE?
+  The avatar fallback (the circle that shows initials when no profile photo
+  is present) uses Tailwind's "muted" colours for its background and text.
+  These colours do not have enough contrast for sighted users, especially
+  those with low vision.
+
+  CONTRAST MEASURED BY LIGHTHOUSE:
+    Foreground colour : #737373  (muted-foreground — medium grey text)
+    Background colour : #f5f5f5  (muted — very light grey)
+    Actual ratio      : 4.34 : 1
+    Required ratio    : 4.5 : 1  (WCAG AA for normal text)
+    Shortfall         : 0.16 — just slightly below the threshold
+
+  WHERE IN THE CODE:
+    // nav-user.tsx — line 63–68
+    <Avatar className="h-8 w-8 rounded-lg">
+      <AvatarImage src={userData?.image ?? undefined} alt={fullName} />
+      <AvatarFallback className="rounded-lg">
+        {initialFirst}
+        {initialLast}
+      </AvatarFallback>
+    </Avatar>
+
+  The AvatarFallback component (from shadcn/ui) uses "bg-muted" and
+  "text-muted-foreground" by default. On a light background, this
+  grey-on-light-grey combination fails the contrast check.
+
+  HOW TO FIX IT:
+
+  Option A — Override the fallback className with higher-contrast colours:
+
+    // nav-user.tsx
+    <AvatarFallback className="rounded-lg bg-neutral-200 text-neutral-800">
+      {initialFirst}
+      {initialLast}
+    </AvatarFallback>
+
+    Why this works:
+      #404040 (neutral-800 text) on #e5e5e5 (neutral-200 bg) = ~7.2:1 ratio ✓
+
+  Option B — Use the primary colour scheme for better visual identity:
+
+    <AvatarFallback className="rounded-lg bg-primary/20 text-primary font-semibold">
+      {initialFirst}
+      {initialLast}
+    </AvatarFallback>
+
+    Note: Test this against your specific --primary CSS variable value.
+    The ratio depends on what colour --primary resolves to.
+
+  Option C — Use a darker background so the muted text passes:
+
+    <AvatarFallback className="rounded-lg bg-muted-foreground/20 text-foreground">
+      {initialFirst}
+      {initialLast}
+    </AvatarFallback>
+
+  RECOMMENDED: Option A (neutral-200 / neutral-800) is the safest and
+  most readable across both light and dark modes.
+
+
+────────────────────────────────────────────────────────────────────────────────
+  3b. CALENDAR WEEKDAY LABEL COLOUR CONTRAST FAILURE
+────────────────────────────────────────────────────────────────────────────────
+
+  SEVERITY : Serious (WCAG 2.1 AA — criterion 1.4.3)
+  ELEMENT  : Weekday labels ("Mon", "Tue", "Wed"…) in the calendar header row
+             specifically in the currently-highlighted "today" column
+  FILE     : components/appointments/appointment-calendar.tsx  (lines 300–308)
+
+  WHAT IS THE ISSUE?
+  In the weekly calendar grid, the current day's column has a subtle blue
+  tint applied via "bg-primary/5" (5% opacity primary colour). This
+  slightly changes the background colour of that column. The weekday label
+  text ("Tue", "Wed" etc.) uses the "text-muted-foreground" class, which
+  is designed for use on the default background. On the tinted background,
+  the contrast drops just below the required threshold.
+
+  CONTRAST MEASURED BY LIGHTHOUSE:
+    Foreground colour : #737373  (muted-foreground)
+    Background colour : #f2f2f2  (muted/20 + primary/5 overlay)
+    Actual ratio      : 4.23 : 1
+    Required ratio    : 4.5 : 1
+    Shortfall         : 0.27
+
+  WHERE IN THE CODE:
+    // appointment-calendar.tsx — lines 300–308
+    <div
+      key={dateStr}
+      className={`flex-1 py-3 px-2 text-center transition-colors ${
+        isToday ? "bg-primary/5" : "bg-muted/10"    // <-- tint applied here
+      }`}
+    >
+      <div className="text-xs font-medium text-muted-foreground">
+        {weekday}                                     // <-- this text fails contrast
+      </div>
+      ...
+    </div>
+
+  HOW TO FIX IT:
+
+  Option A — Use a slightly darker text colour specifically for the today column:
+
+    // appointment-calendar.tsx — lines 300–308
+    <div
+      key={dateStr}
+      className={`flex-1 py-3 px-2 text-center transition-colors ${
+        isToday ? "bg-primary/5" : "bg-muted/10"
+      }`}
+    >
+      <div
+        className={`text-xs font-medium ${
+          isToday
+            ? "text-foreground/60"         // darker on tinted bg (~5.4:1 ratio)
+            : "text-muted-foreground"       // normal elsewhere
+        }`}
+      >
+        {weekday}
+      </div>
+      ...
+    </div>
+
+  Option B — Increase the font weight to "semibold" for the today column.
+  WCAG AA only requires 4.5:1 for normal text but only 3:1 for bold text
+  that is at least 18px (or 14px bold). At text-xs (12px) bold would
+  still require 4.5:1, so this alone does NOT fix it. Use in combination
+  with Option A.
+
+    <div
+      className={`text-xs font-semibold ${
+        isToday ? "text-foreground/60" : "text-muted-foreground"
+      }`}
+    >
+      {weekday}
+    </div>
+
+  Option C — Remove the background tint from the header cell only,
+  and keep the tint only in the body rows (the actual time grid):
+
+    // Header cell — no tint, cleaner contrast
+    <div
+      key={dateStr}
+      className="flex-1 py-3 px-2 text-center transition-colors bg-muted/10"
+    >
+      <div className="text-xs font-medium text-muted-foreground">
+        {weekday}
+      </div>
+      ...
+    </div>
+
+    // Body column — keep tint in the scrollable time area only
+    // (the isToday tint in the body columns at line 353 is fine to keep)
+
+  RECOMMENDED: Option A — change the text class conditionally for the
+  today column header. One-line change, fixes the contrast issue cleanly.
+
+
+================================================================================
+  4. SECURITY / BEST PRACTICE ISSUES
+================================================================================
+
+  Lighthouse flagged 4 missing HTTP security headers. These are especially
+  important for PsycheSync because it handles sensitive mental health data.
+  All 4 can be fixed with a single addition to next.config.ts.
+
+────────────────────────────────────────────────────────────────────────────────
+  4a. NO CONTENT-SECURITY-POLICY (CSP) HEADER
+────────────────────────────────────────────────────────────────────────────────
+
+  SEVERITY : High (Lighthouse Best Practices)
+  WHAT IS IT?
+  A Content-Security-Policy (CSP) header tells the browser which sources
+  of scripts, styles, images, and connections are trusted. Without a CSP,
+  if an attacker ever manages to inject malicious script into your page
+  (e.g. via a compromised dependency or XSS vulnerability), the browser
+  will execute it without restriction.
+
+  WHY IT MATTERS FOR PSYCHESYNC:
+  The app handles patient records, session notes, and clinical data.
+  An XSS attack on this page could allow an attacker to:
+    - Steal the practitioner's session token (impersonate them)
+    - Read patient appointment data from the page
+    - Make unauthorised Supabase API calls
+
+  HOW TO FIX IT:
+  Add a headers() function to next.config.ts. Start with a permissive
+  policy and tighten over time:
+
+    // next.config.ts
+    import type { NextConfig } from "next";
+
+    const nextConfig: NextConfig = {
+      cacheComponents: false,
+      experimental: {
+        authInterrupts: true,
+      },
+      images: {
+        remotePatterns: [
+          { protocol: "https", hostname: "xfvbwyrztkreeigvgkik.supabase.co" },
+          { protocol: "https", hostname: "lh3.googleusercontent.com" },
+        ],
+      },
+      async headers() {
+        return [
+          {
+            source: "/(.*)",
+            headers: [
+              // Content Security Policy
+              {
+                key: "Content-Security-Policy",
+                value: [
+                  "default-src 'self'",
+                  // Next.js requires unsafe-inline and unsafe-eval for dev
+                  // In production you can tighten these with nonces
+                  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+                  "style-src 'self' 'unsafe-inline'",
+                  "img-src 'self' data: blob: https://xfvbwyrztkreeigvgkik.supabase.co https://lh3.googleusercontent.com",
+                  "font-src 'self'",
+                  // Allow Supabase REST + Realtime WebSocket connections
+                  "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
+                  "frame-ancestors 'none'",
+                  "base-uri 'self'",
+                  "form-action 'self'",
+                ].join("; "),
+              },
+              // Prevent clickjacking (redundant with frame-ancestors but belt+suspenders)
+              {
+                key: "X-Frame-Options",
+                value: "DENY",
+              },
+              // Prevent MIME sniffing
+              {
+                key: "X-Content-Type-Options",
+                value: "nosniff",
+              },
+              // Control referrer information
+              {
+                key: "Referrer-Policy",
+                value: "strict-origin-when-cross-origin",
+              },
+              // Cross-Origin Opener Policy (see 4b)
+              {
+                key: "Cross-Origin-Opener-Policy",
+                value: "same-origin",
+              },
+              // Restrict browser features
+              {
+                key: "Permissions-Policy",
+                value: "camera=(), microphone=(), geolocation=(), payment=()",
+              },
+            ],
+          },
+        ];
+      },
+    };
+
+    export default nextConfig;
+
+  NOTE: After adding the CSP, test thoroughly. If the app breaks:
+    - Check browser console for CSP violations
+    - Supabase Realtime (WebSockets) needs "wss://*.supabase.co" in connect-src
+    - Google OAuth redirect needs to be allowed in form-action or frame-src
+    - Recharts SVG may need specific permissions
+
+
+────────────────────────────────────────────────────────────────────────────────
+  4b. NO CROSS-ORIGIN-OPENER-POLICY (COOP) HEADER
+────────────────────────────────────────────────────────────────────────────────
+
+  SEVERITY : High (Lighthouse Best Practices)
+  WHAT IS IT?
+  The Cross-Origin-Opener-Policy header controls how your window can be
+  accessed by other browser contexts (e.g. pop-ups opened from your page,
+  or other tabs that linked to your page).
+
+  WHY IT MATTERS:
+  Without COOP, a malicious site opened as a pop-up from your app could
+  potentially access your window object and manipulate it. This is a
+  Spectre-class side-channel attack vector.
+
+  HOW TO FIX IT:
+  Already included in the headers() config in section 4a above:
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin" }
+
+  If you use Google Sign-In pop-ups (OAuth), use "same-origin-allow-popups"
+  instead to allow the auth pop-up to communicate back:
+    { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" }
+
+
+────────────────────────────────────────────────────────────────────────────────
+  4c. NO X-FRAME-OPTIONS / FRAME-ANCESTORS PROTECTION
+────────────────────────────────────────────────────────────────────────────────
+
+  SEVERITY : High (Lighthouse Best Practices)
+  WHAT IS IT?
+  Without frame embedding protection, your app could be loaded inside an
+  <iframe> on a malicious website. The attacker overlays invisible elements
+  on top of your UI to trick users into clicking things they cannot see
+  (this is called "clickjacking").
+
+  WHY IT MATTERS FOR PSYCHESYNC:
+  A practitioner could be tricked into clicking "Confirm Appointment",
+  "Delete Record", or another action while they think they are interacting
+  with a different page.
+
+  HOW TO FIX IT:
+  Two headers provide this protection (both are included in section 4a):
+    - X-Frame-Options: DENY  — older browsers
+    - CSP frame-ancestors 'none'  — modern browsers (more powerful)
+
+  If you ever need to embed your app in an iframe for a legitimate reason
+  (e.g. embedding a booking widget), change these to:
+    - X-Frame-Options: SAMEORIGIN
+    - CSP frame-ancestors 'self'
+
+
+────────────────────────────────────────────────────────────────────────────────
+  4d. NO TRUSTED TYPES DIRECTIVE
+────────────────────────────────────────────────────────────────────────────────
+
+  SEVERITY : High (Lighthouse informational)
+  WHAT IS IT?
+  Trusted Types is a browser API that prevents DOM-based XSS attacks by
+  requiring that values assigned to dangerous DOM sinks (like innerHTML,
+  eval, document.write) are explicitly marked as "trusted" by your code.
+
+  WHY IT MATTERS:
+  Even if your own code does not use innerHTML, third-party libraries or
+  browser extensions might. Trusted Types would block those.
+
+  HOW TO FIX IT:
+  Add to your CSP header (inside the connect-src block in 4a):
+
+    "require-trusted-types-for 'script'",
+    "trusted-types 'none'",   // or list allowed policy names
+
+  WARNING: This may break React itself or shadcn/ui components that rely
+  on innerHTML. Only add this if you have verified your dependencies are
+  Trusted Types compatible, or after testing in report-only mode first:
+
+    // Test in report-only mode first (logs violations but does not block):
+    {
+      key: "Content-Security-Policy-Report-Only",
+      value: "require-trusted-types-for 'script'; report-uri /api/csp-report",
+    }
+
+
+================================================================================
+  5. THINGS THAT ARE WORKING WELL
+================================================================================
+
+  The following metrics are excellent — do not change them:
+
+  FCP 0.3 s
+    Server-side rendering via Next.js App Router is working perfectly.
+    The first text/image appears in 0.3 s, well above the 0.934 s threshold.
+
+  LCP 0.5 s
+    The largest element on screen renders in 0.5 s. Exceptional.
+
+  Total Blocking Time 0 ms
+    The main thread is never blocked. No long JavaScript tasks are blocking
+    user interaction. The calendar component's JavaScript is well-written.
+
+  Cumulative Layout Shift 0
+    The page has zero layout shift. The fixed-height calendar grid with
+    explicit dimensions prevents any element from jumping after load.
+    The CalendarSkeleton placeholder matches the real component dimensions.
+
+  Time to Interactive 0.5 s
+    The page becomes fully interactive in 0.5 s. Exceptional.
+
+  No Console Errors
+    The page runs cleanly with no JavaScript errors or unhandled promises.
+
+  No Third-Party Cookie Leakage
+    Supabase integration does not set any cross-site tracking cookies.
+
+  Correct ARIA Labelling
+    Navigation buttons (chevron arrows) have aria-label attributes.
+    Appointment event cards use role="button" and tabIndex={0} with title text.
+    The sidebar navigation structure is semantically correct.
+
+  HTTPS Enforced
+    All resources load over HTTPS. No mixed content.
+
+  Heading Order Correct
+    h1 → h3/h4 hierarchy is properly maintained across the page.
+
+
+================================================================================
+  6. PRIORITY FIX CHECKLIST
+================================================================================
+
+  Work through these in order. Each fix is independent of the others.
+
+  [ ] PRIORITY 1 — Fix colour contrast on avatar fallback (nav-user.tsx)
+      Time estimate : 5 minutes
+      Risk          : None
+      Impact        : Fixes WCAG AA violation, helps screen reader users
+
+  [ ] PRIORITY 2 — Fix colour contrast on calendar weekday labels
+      Time estimate : 5 minutes
+      Risk          : None
+      Impact        : Fixes WCAG AA violation in appointment-calendar.tsx
+
+  [ ] PRIORITY 3 — Add security headers to next.config.ts
+      Time estimate : 30 minutes (including testing)
+      Risk          : Low — may need to adjust CSP if Supabase calls break
+      Impact        : Fixes CSP, COOP, X-Frame-Options, clickjacking protection
+
+  [ ] PRIORITY 4 — Stream the SSR render (move data fetch inside Suspense)
+      Time estimate : 1–2 hours
+      Risk          : Medium — requires refactoring app/dashboard/appointment/page.tsx
+      Impact        : Speed Index drops from 2.2 s to < 0.8 s
+
+  [ ] PRIORITY 5 — Add date range filter to getPractitionerAppointments()
+      Time estimate : 30 minutes
+      Risk          : Low — add .gte() and .lte() filters to Supabase query
+      Impact        : Reduces DB query time, improves server response time
+
+  [ ] PRIORITY 6 — Add DB index on (practitioner_id, appointment_date)
+      Time estimate : 5 minutes (one SQL statement in Supabase dashboard)
+      Risk          : None
+      Impact        : Faster DB queries for appointment fetching
+
+  [ ] PRIORITY 7 — Dynamically import AppointmentAnalytics
+      Time estimate : 30 minutes
+      Risk          : Low — recharts will load lazily instead of upfront
+      Impact        : Reduces initial JS bundle by ~100-150 KB
+
+  [ ] PRIORITY 8 — Dynamically import AppointmentAgendaView
+      Time estimate : 15 minutes
+      Risk          : None — component is behind a tab click anyway
+      Impact        : Minor reduction in initial JS parse time
+
+  [ ] PRIORITY 9 — Remove redundant Inter font import in app/layout.tsx
+      Time estimate : 15 minutes
+      Risk          : Low — verify --font-sans still resolves correctly
+      Impact        : Saves 1 font file download (~23 KB)
+
+  [ ] PRIORITY 10 — Run bundle analyzer to find hidden dead code
+      Time estimate : 1 hour
+      Risk          : None (analysis only)
+      Impact        : Reveals further optimisation opportunities
+
+================================================================================
+  END OF REPORT
+  Generated : 2026-10-27  |  PsycheSync FYP Project
+================================================================================

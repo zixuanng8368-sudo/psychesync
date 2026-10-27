@@ -55,6 +55,7 @@ export function SoapNoteEditor({
   );
 
   const [noteTitle, setNoteTitle] = useState(initialNote?.note_title || "");
+  const [titleError, setTitleError] = useState(false);
   const [subjective, setSubjective] = useState(initialNote?.subjective || "");
   const [objective, setObjective] = useState(initialNote?.objective || "");
   const [assessment, setAssessment] = useState(initialNote?.assessment || "");
@@ -67,10 +68,18 @@ export function SoapNoteEditor({
 
   const executeSaveDraft = async (): Promise<boolean> => {
     if (isLocked) return true;
+    const cleanTitle = noteTitle.trim();
+    if (!cleanTitle) {
+      toast.error("Note title is required. Please provide a title before saving.");
+      setTitleError(true);
+      return false;
+    }
+    setTitleError(false);
+
     try {
       const res = await saveClinicalNoteDraft({
         appointmentId,
-        noteTitle: noteTitle.trim() || null,
+        noteTitle: cleanTitle,
         subjective,
         objective,
         assessment,
@@ -113,13 +122,21 @@ export function SoapNoteEditor({
   };
 
   const handleConfirmLock = () => {
+    const cleanTitle = noteTitle.trim();
+    if (!cleanTitle) {
+      toast.error("Note title is required before signing and locking.");
+      setTitleError(true);
+      return;
+    }
+    setTitleError(false);
+
     startLocking(async () => {
       // If note hasn't been saved to DB yet, save it first
       let currentId = noteId;
       if (!currentId) {
         const saveRes = await saveClinicalNoteDraft({
           appointmentId,
-          noteTitle: noteTitle.trim() || null,
+          noteTitle: cleanTitle,
           subjective,
           objective,
           assessment,
@@ -229,15 +246,31 @@ export function SoapNoteEditor({
 
       {/* Note Title */}
       <div className="space-y-1.5">
-        <label className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          Note Title / Focus
-        </label>
+        <div className="flex items-center justify-between">
+          <label
+            htmlFor="clinical-note-title"
+            className="text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+          >
+            Note Title / Focus <span className="text-destructive">*</span>
+          </label>
+          {titleError && (
+            <span className="text-xs text-destructive font-medium">
+              Title cannot be empty
+            </span>
+          )}
+        </div>
         <Input
+          id="clinical-note-title"
           placeholder="e.g. Session 3: Cognitive Restructuring & Exposure Homework"
           value={noteTitle}
-          onChange={(e) => setNoteTitle(e.target.value)}
+          onChange={(e) => {
+            setNoteTitle(e.target.value);
+            if (e.target.value.trim()) setTitleError(false);
+          }}
           disabled={isLocked}
-          className="bg-background text-sm"
+          className={`bg-background text-sm ${
+            titleError ? "border-destructive focus-visible:ring-destructive" : ""
+          }`}
         />
       </div>
 

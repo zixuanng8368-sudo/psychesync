@@ -55,8 +55,16 @@ export async function saveClinicalNoteDraft(
     };
   }
 
+  const cleanTitle = input.noteTitle?.trim();
+  if (!cleanTitle) {
+    return {
+      success: false,
+      error: "Note title is required. Please provide a title or clinical focus for this note.",
+    };
+  }
+
   const payload = {
-    note_title: input.noteTitle?.trim() || null,
+    note_title: cleanTitle,
     subjective: input.subjective?.trim() || null,
     objective: input.objective?.trim() || null,
     assessment: input.assessment?.trim() || null,

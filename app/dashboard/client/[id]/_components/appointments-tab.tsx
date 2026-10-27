@@ -223,17 +223,31 @@ export default function AppointmentsTab({
 
                       {/* Actions */}
                       <td className="px-5 py-4 text-right whitespace-nowrap">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          asChild
-                          className="h-7 px-2 text-xs gap-1"
-                        >
-                          <Link href={`/dashboard/appointment/${appt.id}`}>
-                            <span>View</span>
-                            <ExternalLink className="h-3 w-3" />
-                          </Link>
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {isOnline && appt.appointment_status !== "CANCEL" && appt.appointment_status !== "COMPLETED" && (
+                            <Button
+                              size="sm"
+                              asChild
+                              className="h-7 px-2 text-xs gap-1 bg-sky-600 hover:bg-sky-700 text-white"
+                            >
+                              <Link href={`/dashboard/appointment/${appt.id}/call`}>
+                                <Video className="h-3 w-3" />
+                                <span>Join</span>
+                              </Link>
+                            </Button>
+                          )}
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            asChild
+                            className="h-7 px-2 text-xs gap-1"
+                          >
+                            <Link href={`/dashboard/appointment/${appt.id}`}>
+                              <span>View</span>
+                              <ExternalLink className="h-3 w-3" />
+                            </Link>
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   );

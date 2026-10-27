@@ -36,6 +36,14 @@ import { updateAppointmentStatus } from "@/data-mutate/appointment";
 import { toast } from "sonner";
 import { SoapNoteEditor } from "@/components/clinical-notes/soap-note-editor";
 import { MoveCaseDialog } from "@/components/cases/move-case-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
 import { Folder } from "lucide-react";
@@ -73,33 +81,38 @@ export function AppointmentDetailView({
     appointment.appointment_status === "NO_SHOW" ||
     appointment.appointment_status === "NO SHOW";
 
+  // Status confirmation dialog state
+  const [pendingStatus, setPendingStatus] = useState<
+    "COMPLETED" | "NO_SHOW" | "CANCEL" | null
+  >(null);
+
   // Status handler (Client mutation - no server actions)
   const handleStatusChange = (
     newStatus: "COMPLETED" | "NO_SHOW" | "CANCEL",
   ) => {
+    setPendingStatus(newStatus);
+  };
+
+  const confirmStatusChange = () => {
+    if (!pendingStatus) return;
+
     const statusLabels: Record<string, string> = {
       COMPLETED: "completed",
       NO_SHOW: "no-show",
       CANCEL: "cancelled",
     };
 
-    if (
-      !confirm(
-        `Are you sure you want to mark this appointment as ${statusLabels[newStatus]}?`,
-      )
-    ) {
-      return;
-    }
-
+    const targetStatus = pendingStatus;
     startTransition(async () => {
-      const res = await updateAppointmentStatus(appointment.id, newStatus);
+      const res = await updateAppointmentStatus(appointment.id, targetStatus);
+      setPendingStatus(null);
       if (!res.success) {
         toast.error(res.error ?? "Failed to update appointment status.");
         return;
       }
 
       toast.success(
-        `Appointment successfully marked as ${statusLabels[newStatus]}.`,
+        `Appointment successfully marked as ${statusLabels[targetStatus]}.`,
       );
       router.refresh();
     });
@@ -518,6 +531,83 @@ export function AppointmentDetailView({
           </div>
         </div>
       </div>
+    {/* Clinical Session Action Confirmation Dialog */}
+      <Dialog
+        open={pendingStatus !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingStatus(null);
+        }}
+      >
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              {pendingStatus === "COMPLETED" && (
+                <>
+                  <CheckCircle className="h-5 w-5 text-emerald-600" />
+                  <span>Mark as Completed</span>
+                </>
+              )}
+              {pendingStatus === "NO_SHOW" && (
+                <>
+                  <AlertTriangle className="h-5 w-5 text-amber-500" />
+                  <span>Mark as No Show</span>
+                </>
+              )}
+              {pendingStatus === "CANCEL" && (
+                <>
+                  <XCircle className="h-5 w-5 text-destructive" />
+                  <span>Cancel Appointment</span>
+                </>
+              )}
+            </DialogTitle>
+            <DialogDescription className="pt-2 text-sm text-muted-foreground leading-relaxed">
+              {pendingStatus === "COMPLETED" &&
+                "Are you sure you want to mark this consultation session as completed? This confirms that the session took place and allows the client to leave feedback."}
+              {pendingStatus === "NO_SHOW" &&
+                "Are you sure you want to mark this appointment as a no-show? This records that the client was absent without prior notice."}
+              {pendingStatus === "CANCEL" &&
+                "Are you sure you want to cancel this appointment? This action will formally record the consultation as cancelled."}
+            </DialogDescription>
+          </DialogHeader>
+
+          <DialogFooter className="gap-2 sm:gap-0 mt-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setPendingStatus(null)}
+              disabled={isPending}
+            >
+              Keep as is
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant={
+                pendingStatus === "CANCEL"
+                  ? "destructive"
+                  : pendingStatus === "NO_SHOW"
+                  ? "secondary"
+                  : "default"
+              }
+              className={
+                pendingStatus === "COMPLETED"
+                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                  : pendingStatus === "NO_SHOW"
+                  ? "bg-amber-600 hover:bg-amber-700 text-white"
+                  : ""
+              }
+              onClick={confirmStatusChange}
+              disabled={isPending}
+            >
+              {isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {pendingStatus === "COMPLETED" && "Confirm Completion"}
+              {pendingStatus === "NO_SHOW" && "Confirm No-Show"}
+              {pendingStatus === "CANCEL" && "Confirm Cancellation"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
