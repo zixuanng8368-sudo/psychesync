@@ -3,6 +3,7 @@ import "server-only";
 import { requireRole, UserRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
+  CreateNotificationInput,
   InAppNotification,
   NotificationFilter,
   NotificationType,
@@ -134,3 +135,52 @@ export const getUnreadNotificationCount = cache(
     }
   },
 );
+
+/**
+ * Creates and dispatches an in-app notification from server contexts
+ * (Route Handlers, Server Actions/Components, background jobs, payment webhooks).
+ */
+export async function createInAppNotificationServer(
+  input: CreateNotificationInput,
+): Promise<{ success: boolean; error?: string | null }> {
+  try {
+    const supabase = await createClient();
+
+    const payload: Record<string, unknown> = {
+      user_id: input.userId,
+      title: input.title,
+      message: input.message,
+      notification_type: input.notificationType ?? "SYSTEM",
+      is_read: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    };
+
+    if (input.link) {
+      payload.link = input.link;
+    }
+
+    let { error } = await supabase.from("notification").insert(payload);
+
+    // Fallback: If 'link' column hasn't been added yet to the DB, retry without 'link'
+    if (error && error.code === "42703" && "link" in payload) {
+      delete payload.link;
+      const retry = await supabase.from("notification").insert(payload);
+      error = retry.error;
+    }
+
+    if (error) {
+      console.error("Failed to create in-app notification on server:", error);
+      return { success: false, error: error.message };
+    }
+
+    return { success: true };
+  } catch (err) {
+    console.error("Unexpected error in createInAppNotificationServer:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Unknown error",
+    };
+  }
+}
+

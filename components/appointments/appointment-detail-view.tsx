@@ -16,14 +16,12 @@ import {
   CheckCircle,
   AlertTriangle,
   XCircle,
-  ExternalLink,
-  Edit2,
   Loader2,
   FileText,
   Star,
+  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import Badge from "@/components/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -34,10 +32,7 @@ import {
 } from "@/util/formatter";
 import { AppointmentItem } from "@/type/appointment";
 import { MessageButton } from "@/components/inbox/message-button";
-import {
-  updateAppointmentStatus,
-  updateAppointmentMeetingUrl,
-} from "@/data-mutate/appointment";
+import { updateAppointmentStatus } from "@/data-mutate/appointment";
 import { toast } from "sonner";
 import { SoapNoteEditor } from "@/components/clinical-notes/soap-note-editor";
 import { MoveCaseDialog } from "@/components/cases/move-case-dialog";
@@ -62,11 +57,6 @@ export function AppointmentDetailView({
 }: Readonly<AppointmentDetailViewProps>) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [meetingUrl, setMeetingUrl] = useState(
-    appointment.google_meet_url ?? "",
-  );
-  const [isEditingMeetingUrl, setIsEditingMeetingUrl] = useState(false);
-  const [isUpdatingUrl, setIsUpdatingUrl] = useState(false);
 
   const clientName = formatFullName(
     appointment.client?.first_name,
@@ -113,22 +103,6 @@ export function AppointmentDetailView({
       );
       router.refresh();
     });
-  };
-
-  // Meeting URL update handler (Client mutation - no server actions)
-  const handleSaveMeetingUrl = async () => {
-    setIsUpdatingUrl(true);
-    const res = await updateAppointmentMeetingUrl(appointment.id, meetingUrl);
-    setIsUpdatingUrl(false);
-
-    if (!res.success) {
-      toast.error(res.error ?? "Failed to update meeting link.");
-      return;
-    }
-
-    toast.success("Meeting link updated successfully.");
-    setIsEditingMeetingUrl(false);
-    router.refresh();
   };
 
   return (
@@ -459,106 +433,34 @@ export function AppointmentDetailView({
 
         {/* Right Column (1 Col): Meeting Link & Status Actions */}
         <div className="flex flex-col gap-6">
-          {/* Telehealth Meeting Card */}
+          {/* Telehealth Consultation Card */}
           {isOnline && (
             <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-4">
-              <h3 className="text-sm font-semibold tracking-tight text-muted-foreground uppercase flex items-center gap-1.5">
-                <Video className="h-4 w-4 text-primary" />
-                Telehealth Link
-              </h3>
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold tracking-tight text-muted-foreground uppercase flex items-center gap-1.5">
+                  <Video className="h-4 w-4 text-primary" />
+                  Telehealth Consultation
+                </h3>
+                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                  In-App WebRTC
+                </span>
+              </div>
 
-              {appointment.google_meet_url ? (
-                <div className="flex flex-col gap-3">
-                  <Button
-                    type="button"
-                    asChild
-                    className="w-full gap-2 font-semibold"
-                  >
-                    <a
-                      href={appointment.google_meet_url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <ExternalLink className="h-4 w-4" />
-                      Join Google Meet
-                    </a>
-                  </Button>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Online clinical sessions take place in an encrypted, browser-based consultation room with real-time video, audio indicators, and embedded SOAP documentation.
+              </p>
 
-                  {!isEditingMeetingUrl ? (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      onClick={() => setIsEditingMeetingUrl(true)}
-                      className="text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      <Edit2 className="h-3 w-3 mr-1" />
-                      Edit Meeting Link
-                    </Button>
-                  ) : (
-                    <div className="flex flex-col gap-2 pt-2 border-t">
-                      <Input
-                        type="url"
-                        value={meetingUrl}
-                        onChange={(e) => setMeetingUrl(e.target.value)}
-                        placeholder="https://meet.google.com/..."
-                        className="text-xs h-8"
-                      />
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          size="xs"
-                          onClick={handleSaveMeetingUrl}
-                          disabled={isUpdatingUrl}
-                          className="flex-1 text-xs"
-                        >
-                          {isUpdatingUrl && (
-                            <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                          )}
-                          Save
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="xs"
-                          onClick={() => {
-                            setMeetingUrl(appointment.google_meet_url ?? "");
-                            setIsEditingMeetingUrl(false);
-                          }}
-                          className="text-xs"
-                        >
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="flex flex-col gap-2">
-                  <p className="text-xs text-muted-foreground">
-                    No meeting link has been attached to this session yet.
-                  </p>
-                  <Input
-                    type="url"
-                    value={meetingUrl}
-                    onChange={(e) => setMeetingUrl(e.target.value)}
-                    placeholder="https://meet.google.com/..."
-                    className="text-xs h-8"
-                  />
-                  <Button
-                    type="button"
-                    size="sm"
-                    onClick={handleSaveMeetingUrl}
-                    disabled={isUpdatingUrl || !meetingUrl.trim()}
-                    className="w-full text-xs font-semibold"
-                  >
-                    {isUpdatingUrl && (
-                      <Loader2 className="h-3.5 w-3.5 animate-spin mr-1" />
-                    )}
-                    Add Meeting Link
-                  </Button>
-                </div>
-              )}
+              <Button
+                type="button"
+                asChild
+                className="w-full gap-2 font-semibold shadow-sm"
+                disabled={isCancelled}
+              >
+                <Link href={`/dashboard/appointment/${appointment.id}/call`}>
+                  <Video className="h-4 w-4" />
+                  Enter Telehealth Room
+                </Link>
+              </Button>
             </div>
           )}
 

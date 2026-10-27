@@ -1020,4 +1020,497 @@ sequenceDiagram
 
 ### 12.7. Codebase Implementation Map
 
+```
+├── type/
+│   └── appointment.ts               # AppointmentItem, AppointmentStatus, AppointmentFeedback
+├── data-access/
+│   ├── appointment.ts               # getClientAppointments, getPractitionerAppointments
+│   └── service.ts                   # getServices, getPractitionerServices
+├── data-mutate/
+│   └── appointment.ts               # updateAppointmentStatus, cancelClientAppointment, submitAppointmentFeedback, createCaseAppointment
+├── components/
+│   ├── appointments/
+│   │   ├── appointment-calendar.tsx     # Practitioner 24-hour visual calendar grid
+│   │   └── appointment-detail-view.tsx  # Practitioner session workspace & clinical note launcher
+│   └── cases/
+│       └── case-schedule-dialog.tsx     # Case-linked booking modal with buffer interval calculation
+└── app/
+    ├── portal/
+    │   └── appointments/
+    │       ├── page.tsx             # Client appointment ledger with searchParams sync
+    │       ├── new/page.tsx         # Booking wizard
+    │       ├── [id]/edit/page.tsx   # Reschedule session
+    │       └── _components/
+    │           ├── appointment-list.tsx    # Dual-row filter/search hub (mirroring Notification UI)
+    │           └── appointment-card.tsx    # Consultation card with actions, feedback pill, chat
+    └── dashboard/
+        └── appointment/
+            ├── page.tsx             # Practitioner appointments calendar hub
+            └── [id]/page.tsx        # Consultation detail & clinical workspace
+```
+
+---
+
+## 13. In-App Notification System & Cross-Module Integration Guide
+
+The in-app notification module delivers real-time notifications to users across the platform without requiring full page refreshes or external third-party push services. Any module in PsycheSync (Billing, Cases, Appointments, Resources, Inbox, Admin) can dispatch notifications to clients, practitioners, or administrators using this architecture.
+
+### 13.1. System Architecture & Realtime Delivery Pipeline
+
+1. **Centralized Supabase Realtime WebSocket Channel:**
+   - Managed at the layout root by `<NotificationProvider userProfileId={userProfileId} role={role}>`.
+   - Subscribes once to `realtime:notifs:${userProfileId}:${uniqueId}` listening for `INSERT` events on `public.notification` filtered by `user_id = userProfileId`.
+   - Prevents duplicate channel subscriptions and the `cannot add postgres_changes callbacks after subscribe()` runtime error.
+2. **Instant Toast Alerts:**
+   - Automatically fires a live Sonner toast alert with title, message snippet, and an interactive "View" button that links directly to the relevant resource.
+3. **Multi-Location Live Badge Counters:**
+   - **Header (`NotificationBell`):** Floating dropdown popover with unread counter badge (`99+` support), quick-read preview items, and a direct link to the Notification Center.
+   - **Sidebar (`NavMain`):** Primary navigation "Notifications" tab displays the current unread count badge in real time.
+4. **Dedicated Notification Center (`NotificationCenterView`):**
+   - Available at `/portal/notifications`, `/dashboard/notifications`, and `/admin/notifications`.
+   - Features URL `searchParams`-synchronized search (`?search=`), status filtering (`?status=unread`), and category pills (`?type=APPOINTMENT`).
+   - Supports bulk actions: "Mark all as read" and "Clear all".
+
+---
+
+### 13.2. Data Model & Database Schema (`public.notification`)
+
+```sql
+create table if not exists public.notification (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.user_profile(id) on delete cascade,
+  title text not null,
+  message text not null,
+  notification_type text not null default 'SYSTEM', -- 'MESSAGE' | 'APPOINTMENT' | 'CASE' | 'RESOURCE' | 'SYSTEM'
+  link text null,                                   -- Relative route (e.g. '/portal/appointments/123')
+  is_read boolean not null default false,
+  read_at timestamp with time zone null,
+  created_at timestamp with time zone not null default now(),
+  updated_at timestamp with time zone not null default now()
+);
+
+-- Optimized compound index for fast unread counts & chronological ledger
+create index if not exists idx_notification_user_unread 
+  on public.notification(user_id, is_read, created_at desc);
+
+-- Realtime Publication
+alter publication supabase_realtime add table public.notification;
+```
+
+#### TypeScript Types (`type/notification.ts`):
+```ts
+export type NotificationType = "MESSAGE" | "APPOINTMENT" | "CASE" | "RESOURCE" | "SYSTEM";
+
+export interface CreateNotificationInput {
+  userId: string;                   // Must be user_profile.id (NOT auth.users.id)
+  title: string;                    // Short, descriptive title
+  message: string;                  // Concise descriptive message body
+  notificationType: NotificationType;
+  link?: string | null;             // Deep link route (e.g. '/dashboard/appointment/45')
+}
+```
+
+---
+
+### 13.3. How to Create Notifications (Cross-Module Developer Guide)
+
+Depending on where your module executes (Client Component / Mutation vs. Server Route Handler / Webhook vs. Database Trigger), use the appropriate method below.
+
+#### Method 1: Client-Side Mutations (`data-mutate/*.ts` or Client Components)
+Use `createInAppNotification` from `@/data-mutate/notification`.
+
+```ts
+import { createInAppNotification } from "@/data-mutate/notification";
+
+// Example: Triggered when client submits session feedback
+export async function submitAppointmentFeedback(input: FeedbackInput) {
+  // 1. Execute primary mutation
+  const { data, error } = await supabase.from("appointment_feedback").insert(...);
+  if (error) return { success: false, error: error.message };
+
+  // 2. Dispatch in-app notification (wrap in try/catch to ensure non-blocking dispatch)
+  try {
+    await createInAppNotification({
+      userId: input.practitionerId,       // Target user's profile ID
+      title: "New Session Feedback",
+      message: `A client left a ${input.rating}-star review for consultation on ${input.sessionDate}.`,
+      notificationType: "APPOINTMENT",
+      link: `/dashboard/appointment/${input.appointmentId}`,
+    });
+  } catch (notifErr) {
+    console.error("Non-fatal: Failed to send feedback notification:", notifErr);
+  }
+
+  return { success: true };
+}
+```
+
+#### Method 2: Server-Side Handlers (`app/api/.../route.ts`, Server Actions, Webhooks)
+Use `createInAppNotificationServer` from `@/data-access/notification`.
+
+```ts
+import { createInAppNotificationServer } from "@/data-access/notification";
+
+// Example: ToyyibPay Payment Webhook Handler (app/api/billing/payment-callback/route.ts)
+export async function POST(req: Request) {
+  // 1. Verify ToyyibPay MD5 signature and update invoice/payment record
+  await markInvoiceAsPaid(orderId);
+
+  // 2. Dispatch notification to the client
+  await createInAppNotificationServer({
+    userId: invoice.client_id,
+    title: "Payment Received",
+    message: `Payment of RM ${(invoice.total_amount).toFixed(2)} for Invoice #${invoice.invoice_number} was successfully processed.`,
+    notificationType: "SYSTEM",
+    link: `/portal/invoices/${invoice.id}`,
+  });
+
+  return Response.json({ success: true });
+}
+```
+
+#### Method 3: Database Triggers (PostgreSQL Function)
+For high-frequency or database-enforced notifications (such as chat messages), create a trigger that directly inserts into `public.notification`.
+
+```sql
+create or replace function public.fn_notify_message_recipient()
+returns trigger language plpgsql security definer as $$
+declare
+  v_recipient_id uuid;
+  v_sender_name text;
+begin
+  -- Resolve recipient from conversation
+  select case when client_id = new.sender_id then practitioner_id else client_id end
+  into v_recipient_id
+  from public.conversation where id = new.conversation_id;
+
+  select coalesce(first_name || ' ' || last_name, 'Someone') into v_sender_name
+  from public.user_profile where id = new.sender_id;
+
+  insert into public.notification (
+    user_id,
+    title,
+    message,
+    notification_type,
+    link,
+    is_read,
+    created_at,
+    updated_at
+  ) values (
+    v_recipient_id,
+    'New message from ' || v_sender_name,
+    substring(new.message_text from 1 for 100),
+    'MESSAGE',
+    case 
+      when (select role from public.user_profile where id = v_recipient_id) = 'CLIENT' 
+      then '/portal/inbox?id=' || new.conversation_id::text
+      else '/dashboard/inbox?id=' || new.conversation_id::text
+    end,
+    false,
+    now(),
+    now()
+  );
+
+  return new;
+end;
+$$;
+```
+
+---
+
+### 13.4. Cross-Module Notification Triggers & Implementation Status Matrix
+
+The following matrix documents all in-app notification triggers across the PsycheSync ecosystem, detailing the event trigger, recipient role, code location, and current implementation status (`COMPLETED`, `WORKING IN PROGRESS`, `HAVEN'T STARTED`):
+
+| Module | Event Trigger | Code Location / Mechanism | Recipient | Type | Notification Title & Destination Link | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **Inbox Messaging** | Direct message received | DB Trigger: `trg_notify_message_recipient` on `public.message` | Recipient (Client / Clinician) | `MESSAGE` | `"New message from [Sender]"`<br>`/portal/inbox` or `/dashboard/inbox` | **COMPLETED** |
+| **Appointments** | Status updated (`COMPLETED`, `NO_SHOW`, `CANCEL`) | `data-mutate/appointment.ts`<br>`updateAppointmentStatus()` | Client | `APPOINTMENT` | `"Appointment [Status]"`<br>`/portal/appointments/[id]` | **COMPLETED** |
+| **Appointments** | Session cancelled by client | `data-mutate/appointment.ts`<br>`cancelClientAppointment()` | Practitioner | `APPOINTMENT` | `"Appointment Cancelled by Client"`<br>`/dashboard/appointment` | **COMPLETED** |
+| **Appointments** | Follow-up booked from Case Workspace | `data-mutate/appointment.ts`<br>`createCaseAppointment()` | Client | `APPOINTMENT` | `"New Appointment Scheduled"`<br>`/portal/appointments` | **COMPLETED** |
+| **Case Management** | Episode of care closed / discharged | `data-mutate/case.ts`<br>`closeCase()` | Client | `CASE` | `"Clinical Case Concluded"`<br>`/portal` | **COMPLETED** |
+| **Appointments** | Client self-service booking from portal | `app/portal/appointments/new/...`<br>`booking-form.tsx` | Practitioner | `APPOINTMENT` | `"New Appointment Booked"`<br>`/dashboard/appointment` | **WORKING IN PROGRESS** |
+| **Appointments** | Client reschedules consultation | `app/portal/appointments/[id]/edit/...`<br>`edit-form.tsx` | Practitioner | `APPOINTMENT` | `"Appointment Rescheduled"`<br>`/dashboard/appointment` | **WORKING IN PROGRESS** |
+| **Appointments** | Client submits 1-5 star session feedback | `data-mutate/appointment.ts`<br>`submitAppointmentFeedback()` | Practitioner | `APPOINTMENT` | `"New Client Feedback"`<br>`/dashboard/appointment/[id]` | **WORKING IN PROGRESS** |
+| **Case Management** | Initial episode of care opened for client | `data-mutate/case.ts`<br>`createCase()` | Client | `CASE` | `"Clinical Case Opened"`<br>`/portal` | **HAVEN'T STARTED** |
+| **Case Management** | Treatment goals or modality updated | `data-mutate/case.ts`<br>`updateCase()` | Client | `CASE` | `"Treatment Plan Updated"`<br>`/portal` | **HAVEN'T STARTED** |
+| **Billing & Payments**| Practitioner / Admin issues new bill | `data-mutate/billing.ts`<br>`createInvoice()` | Client | `SYSTEM` | `"New Invoice Issued"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
+| **Billing & Payments**| ToyyibPay online payment processed | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Client | `SYSTEM` | `"Payment Receipt"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
+| **Billing & Payments**| ToyyibPay payment processed (Notification to Clinician) | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Practitioner | `SYSTEM` | `"Client Paid Invoice"`<br>`/dashboard/billing` | **HAVEN'T STARTED** |
+| **Billing & Payments**| ToyyibPay payment failed or expired | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Client | `SYSTEM` | `"Payment Failed"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
+| **Resource Library** | Practitioner assigns / shares resource | `data-mutate/resource.ts`<br>`assignResource()` | Client | `RESOURCE` | `"New Clinical Resource"`<br>`/portal/resources/[id]` | **HAVEN'T STARTED** |
+| **Resource Library** | New psychoeducational content published | `data-mutate/resource.ts`<br>`publishResource()` | All Active Clients | `RESOURCE` | `"New Resource in Library"`<br>`/portal/resources/[id]` | **HAVEN'T STARTED** |
+| **Telehealth** | Clinician starts WebRTC voice/video room | `data-mutate/telehealth.ts`<br>`startCallSession()` | Client | `APPOINTMENT` | `"Practitioner Joined Call"`<br>`/portal/appointments/[id]/call` | **HAVEN'T STARTED** |
+| **Admin Management** | Practitioner assigned new clinical service | `app/api/admin/practitioner`<br>Service Assignment Handler | Practitioner | `SYSTEM` | `"Service Assignment Updated"`<br>`/dashboard/settings` | **HAVEN'T STARTED** |
+
+
+---
+
+### 13.5. Mandatory Developer Implementation Rules
+
+1. **Target `user_id` Must Be `user_profile.id`:**
+   - Always pass the recipient's `user_profile.id` (UUID from the `user_profile` table), **never** the raw Supabase Auth UID (`auth.users.id`). The `notification.user_id` column references `user_profile(id)`.
+2. **Non-Blocking Execution (Graceful Failure):**
+   - Notification dispatch should **never** cause the primary business transaction to fail. Always wrap `createInAppNotification` / `createInAppNotificationServer` calls in a `try/catch` block.
+3. **Deep Link Routes Must Be Relative:**
+   - Set `link` as an internal relative path starting with `/` (e.g., `/portal/appointments/123`, `/dashboard/inbox?id=abc`). The `NotificationItem` and Sonner toast button use Next.js `router.push(notification.link)` for client-side transitions.
+4. **Role Link Auto-Resolution Fallback:**
+   - If `link` is omitted or `null`, `resolveNotificationLink()` in `data-access/notification.ts` will automatically route the user to their appropriate role hub based on `notification_type` (`/portal/inbox` for clients, `/dashboard/inbox` for practitioners).
+5. **Realtime Payload Size:**
+   - Keep `message` under 250 characters. Detailed summaries belong on the target resource page linked via `link`.
+
+
+| File / Component | Responsibility |
+| :--- | :--- |
+| `util/availability.ts` | Mathematical Dynamic Slot Engine, buffer interval application, boundary checks, and collision detection. |
+| `data-access/appointment.ts` | Server-only data access for appointments, booked slots, practitioner availability queries. |
+| `data-mutate/appointment.ts` | Appointment creation, rescheduling, cancellation, and case association mutation logic. |
+| `app/portal/appointments/new/page.tsx` | Client appointment booking flow with live dynamic slot picker and practitioner filtering. |
+| `app/portal/appointments/new/_components/booking-form.tsx` | Interactive slot selection, service mode toggle (`ONLINE` / `PHYSICAL`), and confirmation trigger. |
+| `app/dashboard/client/[id]/case/[caseId]/_components/case-schedule-dialog.tsx` | Practitioner case-linked scheduling dialog for follow-up session booking directly inside the active case workspace. |
+| `app/portal/appointments/page.tsx` | Unified client appointment portal with search, status filtering, and session action buttons. |
+| `app/api/appointments/route.ts` | Route handler executing slot booking, auto-provisioning cases if first-time booking, and setting billing status. |
+
+---
+
+## 14. Clinical Administration & Practitioner Hub: Client Management Module Design (Refurbished)
+
+### 14.1. Module Overview & Clinical Purpose
+
+In a mental healthcare clinic, managing client (patient) records requires a delicate balance between **clinical utility** (accessing longitudinal case history, session timelines, and emergency contacts) and **medical confidentiality** (ensuring sensitive psychiatric data is compartmentalized strictly by role).
+
+The refurbished **Client Management Module** provides a dual-surface architecture:
+1. **Practitioner Client Workspace (`/dashboard/client` & `/dashboard/client/[id]`):**  
+   Designed for counsellors, clinical psychologists, and therapists to review their client rosters, monitor active vs. closed episodes of care, inspect critical emergency contacts for safety triage, inspect chronological appointment attendance histories, and launch direct 1-on-1 confidential messaging threads.
+2. **Admin Client Registry (`/admin/client`):**  
+   Designed for clinic administrators to govern patient accounts, audit emergency contact compliance across the clinic, inspect practitioner case assignments, review billing/invoice records, and verify client demographics—**strictly walling off confidential SOAP notes and diagnostic psychiatric assessments** to uphold clinical healthcare ethics and data privacy regulations (PDPA / HIPAA).
+
+---
+
+### 14.2. Core System Requirements & Ethical Privacy Guardrails
+
+1. **Zero Client Cross-Exposure:**  
+   Users authenticated as `CLIENT` must **never** be presented with directory lookups, client rosters, or search bars that reveal other patients. Patient rosters are accessible exclusively to authenticated `PRACTITIONER` and `ADMIN` roles.
+2. **Ethical Separation of Clinical Notes vs. Administrative Records:**  
+   While clinic administrators have operational oversight over client profiles, billing invoices, and appointment dates, **SOAP session notes (`clinical_notes`) and psychiatric diagnostic formulations are restricted exclusively to the treating practitioner**. The Admin Client Registry must never render or expose SOAP clinical notes.
+3. **Emergency Contact Safety Prioritization:**  
+   In mental health practice, immediate access to verified next-of-kin or emergency contacts (`emergency_name`, `emergency_contact`, `emergency_relationship`) is vital during clinical crises or safety escalation. The system must prominently highlight clients with missing or incomplete emergency contacts.
+4. **Standardized UI Layout & Token Enforcement:**  
+   In accordance with `design.md`, all Client Management surfaces must adhere strictly to the universal container standards:
+   - Full width layout: `w-full flex flex-col p-6 space-y-6`.
+   - Typography: `text-2xl font-bold tracking-tight text-foreground` with muted subtitle.
+   - Debounced search: `@/components/searchbar` with `use-debounce`.
+   - Filters: `@/components/filter` dropdowns.
+   - Clear filters: `@/components/clear-search-filter`.
+   - Pagination: `@/components/pagination` with `PAGE_SIZE_OPTIONS = [10, 20, 50, 100]`.
+   - Table: `@/components/ui/table` with alternating row hover and border separation.
+   - Skeleton Loaders: Non-blocking component-level `<Skeleton />` loaders.
+   - Empty States: Actionable empty state indicators.
+
+---
+
+### 14.3. Practitioner Client Workspace Features (`/dashboard/client`)
+
+#### 1. Clinical KPI Metric Bar
+Positioned at the top of the client dashboard (`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4`), displaying real-time clinical portfolio metrics:
+- **Total Clients:** Total count of registered clients in the clinic roster.
+- **Active Episodes of Care:** Number of clients currently engaged in an open counselling case (`case_status = 'OPEN'`).
+- **Completed Consultations:** Cumulative number of completed therapeutic sessions (`appointment_status = 'COMPLETED'`).
+- **Emergency Safety Ready:** Percentage of clients with verified emergency contact information registered in `client_profile`.
+
+#### 2. Standardized Search & Multi-Dimensional Filter Hub
+- **URL-Debounced Search:** Filters across client full name (`first_name`, `middle_name`, `last_name`), email address, and direct phone number.
+- **Filter Dropdowns:**
+  - **Case Status:** `All Cases`, `Active Episode (OPEN)`, `Closed Cases Only (CLOSED)`, `No Episode Established`.
+  - **Gender:** `All Genders`, `MALE`, `FEMALE`.
+  - **Emergency Contact:** `All`, `Complete`, `Missing / Incomplete`.
+- **Clear Filters Button:** Automatically appears whenever search parameters or filters are active.
+
+#### 3. Refurbished Practitioner Client Table (Server Component)
+- **Client Column:** Avatar with initials fallback, client full name, email, and phone number.
+- **Active Episode / Case:** Badged indicator showing the title of the current open case (e.g. `Anxiety & Panic Disorder`) or `No Active Case`.
+- **Demographics & Profile:** Badges for Gender, Age (derived from `date_of_birth` where present), or registration date.
+- **Emergency Contact Badge:** High-visibility pill indicating emergency contact status (`Verified: Mother (Jane Doe)` or `⚠️ Missing Emergency Contact`).
+- **Recent / Next Consultation:** Date of the most recent past session or upcoming scheduled appointment.
+- **Actions Menu:**
+  - **Message:** Direct `MessageButton` that creates or navigates to the 1-on-1 thread in `/dashboard/inbox`.
+  - **Client Dossier:** Link to the client's detailed longitudinal record (`/dashboard/client/[id]`).
+
+---
+
+### 14.4. Longitudinal Client Dossier Hub (`/dashboard/client/[id]`)
+
+When a clinician clicks into a client's record, they are presented with an enriched 360-degree clinical dossier:
+
+```
++---------------------------------------------------------------------------------------------------+
+| [<- Back to Clients]                                                                              |
+|                                                                                                   |
+| +-- Client Dossier Header ----------------------------------------------------------------------+ |
+| | [Avatar]  Johnathan Doe                             [Message Client]   [+ Start New Case]     |
+| |           Client ID: c4f2... | Joined Oct 12, 2026                                              |
+| |           Email: john@example.com | Phone: +60 12-345 6789                                      |
+| +-----------------------------------------------------------------------------------------------+ |
+|                                                                                                   |
+| +-- Active Episode of Care (Prominent Banner) --------------------------------------------------+ |
+| | [*] Active Episode: Generalized Anxiety Disorder & Work Burnout        [Open Case Workspace ->] |
+| |     Initiated on 15 Oct 2026 by Dr. Sarah Jenkins (8 Sessions Tracked)                          |
+| +-----------------------------------------------------------------------------------------------+ |
+|                                                                                                   |
+| +-- 3-Column Clinical Dossier Grid -------------------------------------------------------------+ |
+| | [Col 1 & 2: Clinical Cases & Appointment Timeline]      | [Col 3: Demographic & Emergency]     |
+| |                                                         |                                      |
+| | * Clinical Cases Catalog (Tabs: Active / Closed)        | * Demographic Data                   |
+| |   - Case #102: Generalized Anxiety (OPEN)               |   - NRIC/Passport: *******-1234      |
+| |   - Case #041: Academic Stress Management (CLOSED)      |   - Gender: Male                     |
+| |                                                         |   - Marital Status: Single           |
+| | * Consultation History & Attendance Timeline            |   - Race / Religion: Chinese / None  |
+| |   - 24 Oct 2026: Individual CBT (Completed)             |                                      |
+| |   - 17 Oct 2026: Intake Session (Completed)             | * Emergency Contact (Safety Alert)   |
+| |   - 31 Oct 2026: Bi-Weekly Review (Upcoming)            |   - Name: Mary Doe (Mother)          |
+| |                                                         |   - Phone: +60 16-789 0123           |
+| | * Financial & Invoicing Summary                         |   - Verification: Verified Valid     |
+| |   - Total Invoiced: RM 450.00 | Paid: RM 450.00         |                                      |
+| +---------------------------------------------------------+--------------------------------------+ |
++---------------------------------------------------------------------------------------------------+
+```
+
+#### Detailed Dossier Components:
+1. **Header Dossier Card:** Summary identity card with client avatar, status badges, registration timestamp, direct messaging button, and quick "Start New Case" modal trigger.
+2. **Active Episode of Care Banner:** Highlights the ongoing therapeutic journey, linking directly to the Case Workspace (`/dashboard/client/[id]/case/[caseId]`) where SOAP notes, diagnosis, and treatment plans reside.
+3. **Demographic & Emergency Contact Card:**
+   - Displays identification number (safely masked), gender, marital status, race, and religion.
+   - Prominently displays the emergency contact (Name, Relationship, Phone Number). If unconfigured, renders a warning alert advising the clinician to collect emergency information during the next consultation.
+4. **All Clinical Cases Catalog:**
+   - Complete historical record of all cases opened for this client across the clinic.
+   - Shows opened date, closed date, clinician in charge, and direct workspace link.
+5. **Appointment Attendance Timeline:**
+   - Chronological session timeline featuring session date, service type, consultation mode (`ONLINE` vs `PHYSICAL`), and attendance status (`COMPLETED`, `CONFIRMED`, `NO_SHOW`, `CANCEL`).
+6. **Financial History Summary:**
+   - Tracks client invoices, payment status (`PAID`, `PENDING`), and transaction references without leaving the client hub.
+
+---
+
+### 14.5. Clinic Administration: Admin Client Registry (`/admin/client`)
+
+Clinic administrators oversee the full client population across all practitioners:
+1. **Administrative KPI Metric Bar:**
+   - Total Clinic Clients.
+   - Total Active Case Engagements across all practitioners.
+   - Incomplete Emergency Contacts requiring administrative follow-up.
+   - New Client Registrations this month.
+2. **Clinic-Wide Client Directory:**
+   - Comprehensive table with search and pagination.
+   - Displays assigned primary practitioner(s), total sessions attended, and emergency safety status.
+3. **Emergency Contact Governance:**
+   - Ability for administrators to filter clients missing emergency contacts and trigger reminder notifications.
+4. **Strict Confidentiality Wall:**
+   - Administrators cannot view `clinical_notes` (SOAP notes) or diagnostic formulation details.
+   - Viewing a client record from the Admin workspace redirects to an administrative dossier focusing on demographic data, invoice records, appointment attendance logs, and emergency contact details.
+
+---
+
+### 14.6. Sequence Diagram: Practitioner Client Dossier & Case Navigation
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor Clinician as Practitioner
+    participant ClientPage as /dashboard/client
+    participant DossierPage as /dashboard/client/[id]
+    participant CaseWorkspace as /dashboard/client/[id]/case/[caseId]
+    participant DB as Supabase DB
+
+    Clinician->>ClientPage: Access Client Roster
+    ClientPage->>DB: Query user_profile (role = 'CLIENT') with client_profile & "case"
+    DB-->>ClientPage: Return paginated client list & active cases
+    ClientPage-->>Clinician: Render Client Table with KPIs & Search/Filter
+
+    Clinician->>ClientPage: Search client name or filter by "Active Case"
+    ClientPage->>DB: Filtered query with debounced term & case status
+    DB-->>ClientPage: Return matching clients
+    ClientPage-->>Clinician: Update table via Server Component streaming
+
+    Clinician->>ClientPage: Click "View" or Client Name
+    ClientPage->>DossierPage: Navigate to /dashboard/client/[id]
+    DossierPage->>DB: Query user_profile, client_profile, "case", appointment, invoice
+    DB-->>DossierPage: Return complete longitudinal patient record
+    DossierPage-->>Clinician: Render Client Dossier (Demographics, Emergency Contact, Cases, History)
+
+    Clinician->>DossierPage: Click "Open Case Workspace" on Active Episode
+    DossierPage->>CaseWorkspace: Navigate to Case Workspace
+    CaseWorkspace->>DB: Query SOAP notes, DSM-5 diagnosis, treatment goals
+    DB-->>CaseWorkspace: Return clinical case records
+    CaseWorkspace-->>Clinician: Render 5-Pillar Case Workspace (SOAP Notes, Diagnosis, Progress)
+```
+
+---
+
+### 14.7. Data Access Architecture & Database Query Optimization
+
+The module utilizes dedicated server-only functions in `data-access/client.ts`:
+
+```typescript
+// Core Data Access Specifications for data-access/client.ts
+import "server-only";
+
+export interface ClientListParams {
+  page?: number;
+  pageSize?: number;
+  search?: string;
+  caseStatus?: "ALL" | "ACTIVE" | "CLOSED" | "NONE";
+  gender?: string;
+  emergencyStatus?: "ALL" | "COMPLETE" | "MISSING";
+}
+
+export interface ClientListResponse {
+  clients: ClientListItem[];
+  totalCount: number;
+  totalPages: number;
+  currentPage: number;
+}
+
+export interface ClientMetrics {
+  totalClients: number;
+  activeCaseCount: number;
+  completedAppointmentsCount: number;
+  emergencyContactRate: number;
+}
+
+// 1. Fetch paginated, filtered client roster
+export async function getClientsPaginated(params: ClientListParams): Promise<ClientListResponse>;
+
+// 2. Fetch aggregate clinical metrics for KPI bar
+export async function getClientMetrics(): Promise<ClientMetrics>;
+
+// 3. Fetch comprehensive client dossier with relational data
+export async function getClientDossierById(clientId: string): Promise<ClientDossierData | null>;
+```
+
+#### Database Indexing Recommendations:
+To ensure high-performance pagination and search across thousands of patient records:
+1. `CREATE INDEX IF NOT EXISTS idx_user_profile_client ON user_profile(role, created_at DESC) WHERE role = 'CLIENT';`
+2. `CREATE INDEX IF NOT EXISTS idx_client_profile_client_id ON client_profile(client_id);`
+3. `CREATE INDEX IF NOT EXISTS idx_case_client_status ON "case"(client_id, case_status);`
+4. `CREATE INDEX IF NOT EXISTS idx_appointment_client_date ON appointment(client_id, appointment_date DESC);`
+
+---
+
+### 14.8. Codebase Implementation Map
+
+| File / Component | Responsibility |
+| :--- | :--- |
+| `data-access/client.ts` | Server-only data access module for client pagination, relational joins, KPI calculation, and dossier querying. |
+| `app/dashboard/client/page.tsx` | Practitioner Client Hub entry point with role guard (`PRACTITIONER`), Suspense streaming, and layout container. |
+| `app/dashboard/client/_components/client-metrics.tsx` | KPI metric cards (Total Clients, Active Episodes, Completed Sessions, Emergency Ready rate). |
+| `app/dashboard/client/_components/client-table.tsx` | Data table with client avatars, active case badges, emergency contact status, and quick actions. |
+| `app/dashboard/client/_components/client-skeleton.tsx` | Standardized loading skeleton for KPI metrics and table rows. |
+| `app/dashboard/client/[id]/page.tsx` | Longitudinal Client Dossier Hub integrating demographics, emergency contacts, case catalog, and appointment timeline. |
+| `app/dashboard/client/[id]/_components/client-dossier-header.tsx` | Summary identity card with avatar, member since, quick messaging trigger, and new case dialog. |
+| `app/dashboard/client/[id]/_components/client-demographics-card.tsx` | Demographic attributes and emergency contact information with safety validation alerts. |
+| `app/dashboard/client/[id]/_components/client-appointment-history.tsx` | Chronological session attendance timeline with status badges and service mode indicators. |
+| `app/admin/client/page.tsx` | Clinic Administration Client Registry entry point (`ADMIN` role) for clinic-wide patient governance. |
+| `app/admin/client/_components/admin-client-table.tsx` | Administrative client directory with assigned clinician tags, billing status, and emergency audit tools. |
+| `app/admin/_components/app-sidebar.tsx` | Addition of the "Clients" navigation menu item for clinic administrators. |
+
 
