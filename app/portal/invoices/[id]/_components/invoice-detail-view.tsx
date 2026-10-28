@@ -167,13 +167,10 @@ export function InvoiceDetailView({
             <div className="text-xs text-muted-foreground">
               Issue Date: {formatDate(invoice.invoice_date)}
             </div>
-            <div className="text-xs text-muted-foreground">
-              Due Date: Due upon receipt
-            </div>
           </div>
         </div>
 
-        {/* 2. Client & Payment Terms Breakdown */}
+        {/* 2. Client & Payment Methods */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-1.5">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
@@ -192,11 +189,8 @@ export function InvoiceDetailView({
 
           <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-2 text-xs">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
-              Payment Terms & Settlement
+              Accepted Payment Methods
             </span>
-            <p className="text-xs font-semibold text-foreground">
-              Single Full Payment Policy
-            </p>
             <p className="text-[11px] text-muted-foreground leading-relaxed">
               Payable online via Malaysian FPX Online Banking and Credit/Debit Cards, or in-person at the clinic front desk.
             </p>
@@ -257,19 +251,19 @@ export function InvoiceDetailView({
           <div className="w-full sm:w-72 space-y-2 text-xs">
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal:</span>
-              <span className="">MYR {invoice.subtotal.toFixed(2)}</span>
+              <span>MYR {invoice.subtotal.toFixed(2)}</span>
             </div>
 
             {invoice.discount_amount > 0 && (
               <div className="flex justify-between text-destructive font-medium">
                 <span>Discount:</span>
-                <span className="">- MYR {invoice.discount_amount.toFixed(2)}</span>
+                <span>- MYR {invoice.discount_amount.toFixed(2)}</span>
               </div>
             )}
 
             <div className="flex justify-between text-muted-foreground">
               <span>Tax / SST (0%):</span>
-              <span className="">MYR 0.00</span>
+              <span>MYR 0.00</span>
             </div>
 
             <div className="border-t border-border pt-2 flex justify-between text-base font-extrabold text-foreground">

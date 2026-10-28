@@ -272,26 +272,18 @@ export function CreateInvoiceDialog({
         </DialogHeader>
 
         <div className="space-y-6 py-3">
-          {/* Invoice Date & Payment Terms */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="invoiceDate" className="text-xs font-semibold text-foreground">
-                Invoice Date
-              </label>
-              <Input
-                id="invoiceDate"
-                type="date"
-                value={invoiceDate}
-                onChange={(e) => setInvoiceDate(e.target.value)}
-                className="mt-1.5 h-9 text-xs"
-              />
-            </div>
-            <div>
-              <label className="text-xs font-semibold text-foreground">Payment Terms</label>
-              <div className="mt-1.5 h-9 px-3 rounded-md border border-border bg-muted/30 flex items-center text-xs text-muted-foreground font-medium">
-                Due upon receipt (Single full settlement)
-              </div>
-            </div>
+          {/* Invoice Date */}
+          <div className="max-w-xs">
+            <label htmlFor="invoiceDate" className="text-xs font-semibold text-foreground">
+              Invoice Date
+            </label>
+            <Input
+              id="invoiceDate"
+              type="date"
+              value={invoiceDate}
+              onChange={(e) => setInvoiceDate(e.target.value)}
+              className="mt-1.5 h-9 text-xs"
+            />
           </div>
 
           {/* 1. Unbilled Consultations Selection */}
@@ -604,7 +596,7 @@ export function CreateInvoiceDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-border">
+        <DialogFooter className="space-x-3 sm:space-x-0 pt-2 border-t border-border">
           <Button
             type="button"
             variant="outline"
