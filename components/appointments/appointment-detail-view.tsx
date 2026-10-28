@@ -397,7 +397,7 @@ export function AppointmentDetailView({
         <div className="rounded-xl border bg-card p-5 shadow-xs flex flex-col gap-3">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
-              <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
+  
               <h3 className="text-sm font-semibold tracking-tight text-foreground">
                 Client Session Feedback
               </h3>

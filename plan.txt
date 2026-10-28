@@ -1168,6 +1168,12 @@ The client portal provides intuitive, URL `searchParams`-synchronized navigation
 - Once a session is completed, clients can rate the consultation (1 to 5 stars) and submit written qualitative feedback via `AppointmentFeedbackDialog`.
 - Feedback is stored in `public.appointment_feedback` and linked to `appointment_id`, `client_id`, and `practitioner_id`.
 - Completed appointment cards display the practitioner's rating pill (`鈽?5.0`), and practitioners can review feedback within the Appointment Workspace (`/dashboard/appointment/[id]`).
+- **Row Level Security (RLS) Policies (ppointment_feedback_rls.sql):**
+  - **Enable RLS:** lter table public.appointment_feedback enable row level security;
+  - **SELECT Policy:** Client author (client_id = public.current_profile_id()), attending clinician (practitioner_id = public.current_profile_id()), or Clinic Admin.
+  - **INSERT Policy:** Client author only (client_id = public.current_profile_id()) for their own completed sessions (ppointment_status = 'COMPLETED').
+  - **UPDATE Policy:** Client author only (client_id = public.current_profile_id()).
+  - **DELETE Policy:** Client author or Clinic Admin.
 
 #### 4. Direct In-App Practitioner Messaging
 Every confirmed appointment card embeds a `MessageButton` that automatically navigates to `/portal/inbox?id=[conversationId]`, establishing or resuming the isolated 1-on-1 thread between the client and practitioner.

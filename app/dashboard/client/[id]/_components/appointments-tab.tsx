@@ -226,13 +226,19 @@ export default function AppointmentsTab({
                       {/* Billing Status */}
                       <td className="px-5 py-4 whitespace-nowrap">
                         <span
-                          className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-medium border ${
+                          className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-semibold border ${
                             appt.billing_status === "BILLED"
                               ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                              : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
+                              : appt.billing_status === "INVOICED"
+                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
+                              : "bg-muted text-muted-foreground border-border"
                           }`}
                         >
-                          {appt.billing_status === "BILLED" ? "Billed" : "Unbilled"}
+                          {appt.billing_status === "BILLED"
+                            ? "Billed"
+                            : appt.billing_status === "INVOICED"
+                            ? "Invoiced"
+                            : "Unbilled"}
                         </span>
                       </td>
 

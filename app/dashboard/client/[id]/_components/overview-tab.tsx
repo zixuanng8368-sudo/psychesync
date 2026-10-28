@@ -351,7 +351,7 @@ export default function OverviewTab({
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
-              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+       
               <h4 className="text-sm font-semibold text-foreground">
                 Client Session Feedback
               </h4>

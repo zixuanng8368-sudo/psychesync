@@ -162,10 +162,16 @@ export function AppointmentCard({
                 className={`font-semibold ${
                   billing_status === "BILLED"
                     ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-amber-600 dark:text-amber-400"
+                    : billing_status === "INVOICED"
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-muted-foreground"
                 }`}
               >
-                {billing_status}
+                {billing_status === "BILLED"
+                  ? "Billed"
+                  : billing_status === "INVOICED"
+                  ? "Invoiced"
+                  : "Unbilled"}
               </span>
             </div>
           </div>
