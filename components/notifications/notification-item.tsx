@@ -8,6 +8,8 @@ import {
   Briefcase,
   Calendar,
   Check,
+  ClipboardList,
+  CreditCard,
   MessageSquare,
   Trash2,
 } from "lucide-react";
@@ -24,28 +26,42 @@ interface NotificationItemProps {
 
 function getNotificationIcon(type: NotificationType) {
   switch (type) {
-    case "MESSAGE":
+    case NotificationType.MESSAGE:
       return {
         icon: MessageSquare,
         bg: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
       };
-    case "APPOINTMENT":
+    case NotificationType.APPOINTMENT:
       return {
         icon: Calendar,
         bg: "bg-purple-500/10 text-purple-600 dark:text-purple-400",
       };
-    case "CASE":
+    case NotificationType.ASSESSMENT:
+      return {
+        icon: ClipboardList,
+        bg: "bg-teal-500/10 text-teal-600 dark:text-teal-400",
+      };
+    case NotificationType.CASE:
       return {
         icon: Briefcase,
         bg: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
       };
-    case "RESOURCE":
+    case NotificationType.RESOURCE:
       return {
         icon: BookOpen,
         bg: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
       };
-    case "SYSTEM":
-    case "GENERAL":
+    case NotificationType.BILLING:
+      return {
+        icon: CreditCard,
+        bg: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+      };
+    case NotificationType.SYSTEM:
+      return {
+        icon: Bell,
+        bg: "bg-orange-500/10 text-orange-600 dark:text-orange-400",
+      };
+    case NotificationType.GENERAL:
     default:
       return {
         icon: Bell,

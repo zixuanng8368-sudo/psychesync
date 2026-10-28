@@ -3,9 +3,7 @@ import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
-  getCaseAppointments,
   getCaseById,
-  getCaseProgressStats,
   getClientCases,
 } from "@/data-access/case";
 import { getCaseClinicalNotes } from "@/data-access/clinical-notes";
@@ -22,14 +20,11 @@ export default async function CaseWorkspacePage({
   const { id: clientId, caseId } = await params;
   await requireRole(["PRACTITIONER", "ADMIN"]);
 
-  const [caseRes, clientCasesRes, apptsRes, statsRes, notesRes] =
-    await Promise.all([
-      getCaseById(caseId),
-      getClientCases(clientId),
-      getCaseAppointments(caseId),
-      getCaseProgressStats(caseId),
-      getCaseClinicalNotes(caseId),
-    ]);
+  const [caseRes, clientCasesRes, notesRes] = await Promise.all([
+    getCaseById(caseId),
+    getClientCases(clientId),
+    getCaseClinicalNotes(caseId),
+  ]);
 
   const caseItem = caseRes.data;
   if (!caseItem || caseItem.client_id !== clientId) {
@@ -37,17 +32,6 @@ export default async function CaseWorkspacePage({
   }
 
   const clientCases = clientCasesRes.data || [];
-  const appointments = apptsRes.data || [];
-  const stats = statsRes.data || {
-    totalSessions: appointments.length,
-    completedSessions: 0,
-    cancelledSessions: 0,
-    noShowSessions: 0,
-    upcomingSessions: 0,
-    attendanceRate: 0,
-    weeksActive: 1,
-    milestoneStage: caseItem.case_status === "CLOSED" ? "DISCHARGE" : "INTAKE",
-  };
   const notes = notesRes.data || [];
 
   const clientName = formatFullName(
@@ -80,11 +64,9 @@ export default async function CaseWorkspacePage({
         />
       </div>
 
-      {/* Main 5-Pillar Case Workspace */}
+      {/* Main Single-Page Case Workspace */}
       <CaseWorkspaceTabs
         caseItem={caseItem}
-        stats={stats}
-        appointments={appointments}
         notes={notes}
       />
     </main>

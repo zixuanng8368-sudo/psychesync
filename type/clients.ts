@@ -116,6 +116,12 @@ export type ClientDossierAppointment = {
     middle_name: string | null;
     last_name: string;
   } | null;
+  feedback?: {
+    id: string;
+    rating: number;
+    feedback_text: string | null;
+    created_at: string;
+  } | null;
 };
 
 export type ClientDossierCase = {

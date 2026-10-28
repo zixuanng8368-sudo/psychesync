@@ -12,6 +12,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { CaseItem } from "@/type/case";
 import { formatDate, formatFullName } from "@/util/formatter";
 import { CloseCaseDialog } from "./close-case-dialog";
+import { EditCaseDetailsDialog } from "./edit-case-details-dialog";
 
 interface CaseInfoCardProps {
   caseItem: CaseItem;
@@ -71,11 +72,20 @@ export function CaseInfoCard({
                 </span>
 
                 {!isClosed && (
-                  <CloseCaseDialog
-                    caseId={caseItem.id}
-                    caseTitle={caseItem.case_title}
-                    onClosed={onCaseUpdated}
-                  />
+                  <>
+                    <EditCaseDetailsDialog
+                      caseId={caseItem.id}
+                      initialTitle={caseItem.case_title}
+                      initialDescription={caseItem.case_description}
+                      isClosed={isClosed}
+                      onCaseUpdated={onCaseUpdated}
+                    />
+                    <CloseCaseDialog
+                      caseId={caseItem.id}
+                      caseTitle={caseItem.case_title}
+                      onClosed={onCaseUpdated}
+                    />
+                  </>
                 )}
               </div>
             </div>

@@ -53,6 +53,101 @@ export const getClients = cache(
 );
 
 /**
+ * Fetches clients that the specified practitioner has clinical access to
+ * (i.e., clients with whom the practitioner has at least one active or past case or appointment).
+ */
+export const getAccessibleClientsForPractitioner = cache(
+  async (
+    practitionerProfileId: string,
+  ): Promise<{ data: ClientListItem[] | null; error: Error | null }> => {
+    try {
+      await requireRole(["PRACTITIONER", "ADMIN"]);
+      const supabase = await createClient();
+
+      const [casesRes, apptsRes] = await Promise.all([
+        supabase
+          .from("case")
+          .select("client_id")
+          .eq("practitioner_id", practitionerProfileId),
+        supabase
+          .from("appointment")
+          .select("client_id")
+          .eq("practitioner_id", practitionerProfileId),
+      ]);
+
+      const clientIds = Array.from(
+        new Set([
+          ...(casesRes.data ?? []).map((c) => c.client_id),
+          ...(apptsRes.data ?? []).map((a) => a.client_id),
+        ]),
+      );
+
+      if (clientIds.length === 0) {
+        return { data: [], error: null };
+      }
+
+      const { data, error } = await supabase
+        .from("user_profile")
+        .select(
+          "id, first_name, middle_name, last_name, email, image, phone_number, created_at",
+        )
+        .in("id", clientIds)
+        .eq("role", "CLIENT")
+        .order("first_name", { ascending: true });
+
+      if (error) {
+        return { data: null, error: new Error(error.message) };
+      }
+
+      return { data: (data as ClientListItem[]) || [], error: null };
+    } catch (err: unknown) {
+      return {
+        data: null,
+        error:
+          err instanceof Error
+            ? err
+            : new Error("Failed to load accessible clients."),
+      };
+    }
+  },
+);
+
+/**
+ * Checks whether a practitioner has clinical access to a given client
+ * (i.e., shares an active/past case or appointment).
+ */
+export async function canPractitionerAccessClient(
+  practitionerProfileId: string,
+  clientId: string,
+): Promise<boolean> {
+  try {
+    const supabase = await createClient();
+
+    const [caseRes, apptRes] = await Promise.all([
+      supabase
+        .from("case")
+        .select("id")
+        .eq("practitioner_id", practitionerProfileId)
+        .eq("client_id", clientId)
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from("appointment")
+        .select("id")
+        .eq("practitioner_id", practitionerProfileId)
+        .eq("client_id", clientId)
+        .limit(1)
+        .maybeSingle(),
+    ]);
+
+    return Boolean(caseRes.data?.id || apptRes.data?.id);
+  } catch (err) {
+    console.error("Error checking practitioner client access:", err);
+    return false;
+  }
+}
+
+/**
  * Backward-compatible single client detail query.
  */
 export const getClientDetailById = cache(
@@ -554,6 +649,12 @@ export async function getClientDossierById(
             first_name,
             middle_name,
             last_name
+          ),
+          feedback:appointment_feedback (
+            id,
+            rating,
+            feedback_text,
+            created_at
           )
         `,
         )
@@ -584,6 +685,10 @@ export async function getClientDossierById(
         ? item.practitioner[0]
         : item.practitioner;
 
+      const fb = Array.isArray(item.feedback)
+        ? item.feedback[0]
+        : item.feedback;
+
       return {
         id: item.id as string,
         case_id: (item.case_id as string | null) || null,
@@ -595,6 +700,7 @@ export async function getClientDossierById(
         service: s || null,
         service_mode: sm || null,
         practitioner: p || null,
+        feedback: fb || null,
       };
     });
 

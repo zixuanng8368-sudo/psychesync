@@ -1,7 +1,7 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import { CreateNotificationInput } from "@/type/notification";
+import { CreateNotificationInput, NotificationType } from "@/type/notification";
 
 export type NotificationMutationResult = {
   success: boolean;
@@ -40,12 +40,18 @@ async function getCurrentUserProfileId(): Promise<{
  */
 export async function markNotificationAsRead(
   notificationId: number,
+  providedProfileId?: string,
 ): Promise<NotificationMutationResult> {
   const supabase = createClient();
-  const { profileId, error: profileError } = await getCurrentUserProfileId();
+  let profileId = providedProfileId;
 
-  if (profileError || !profileId) {
-    return { success: false, error: profileError || "Authentication required." };
+  if (!profileId) {
+    const { profileId: currentProfileId, error: profileError } =
+      await getCurrentUserProfileId();
+    if (profileError || !currentProfileId) {
+      return { success: false, error: profileError || "Authentication required." };
+    }
+    profileId = currentProfileId;
   }
 
   const now = new Date().toISOString();
@@ -70,12 +76,19 @@ export async function markNotificationAsRead(
 /**
  * Marks all unread in-app notifications as read for the current user.
  */
-export async function markAllNotificationsAsRead(): Promise<NotificationMutationResult> {
+export async function markAllNotificationsAsRead(
+  providedProfileId?: string,
+): Promise<NotificationMutationResult> {
   const supabase = createClient();
-  const { profileId, error: profileError } = await getCurrentUserProfileId();
+  let profileId = providedProfileId;
 
-  if (profileError || !profileId) {
-    return { success: false, error: profileError || "Authentication required." };
+  if (!profileId) {
+    const { profileId: currentProfileId, error: profileError } =
+      await getCurrentUserProfileId();
+    if (profileError || !currentProfileId) {
+      return { success: false, error: profileError || "Authentication required." };
+    }
+    profileId = currentProfileId;
   }
 
   const now = new Date().toISOString();
@@ -102,23 +115,41 @@ export async function markAllNotificationsAsRead(): Promise<NotificationMutation
  */
 export async function deleteNotification(
   notificationId: number,
+  providedProfileId?: string,
 ): Promise<NotificationMutationResult> {
   const supabase = createClient();
-  const { profileId, error: profileError } = await getCurrentUserProfileId();
+  let profileId = providedProfileId;
 
-  if (profileError || !profileId) {
-    return { success: false, error: profileError || "Authentication required." };
+  if (!profileId) {
+    const { profileId: currentProfileId, error: profileError } =
+      await getCurrentUserProfileId();
+    if (profileError || !currentProfileId) {
+      return { success: false, error: profileError || "Authentication required." };
+    }
+    profileId = currentProfileId;
   }
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from("notification")
     .delete()
     .eq("id", notificationId)
-    .eq("user_id", profileId);
+    .eq("user_id", profileId)
+    .select("id");
 
   if (error) {
     console.error("Failed to delete notification:", error);
     return { success: false, error: error.message };
+  }
+
+  if (!data || data.length === 0) {
+    console.warn(
+      `Delete notification ${notificationId} returned 0 rows affected. RLS DELETE policy may be missing or mismatched profile.`,
+    );
+    return {
+      success: false,
+      error:
+        "Unable to delete notification from the database. Please ensure database RLS DELETE policy is applied.",
+    };
   }
 
   return { success: true };
@@ -127,12 +158,19 @@ export async function deleteNotification(
 /**
  * Permanently deletes all notifications for the current user.
  */
-export async function clearAllNotifications(): Promise<NotificationMutationResult> {
+export async function clearAllNotifications(
+  providedProfileId?: string,
+): Promise<NotificationMutationResult> {
   const supabase = createClient();
-  const { profileId, error: profileError } = await getCurrentUserProfileId();
+  let profileId = providedProfileId;
 
-  if (profileError || !profileId) {
-    return { success: false, error: profileError || "Authentication required." };
+  if (!profileId) {
+    const { profileId: currentProfileId, error: profileError } =
+      await getCurrentUserProfileId();
+    if (profileError || !currentProfileId) {
+      return { success: false, error: profileError || "Authentication required." };
+    }
+    profileId = currentProfileId;
   }
 
   const { error } = await supabase
@@ -150,17 +188,33 @@ export async function clearAllNotifications(): Promise<NotificationMutationResul
 
 /**
  * Creates and dispatches an in-app notification to any target user.
+ * Invokes the database server function (RPC) `send_in_app_notification` with elevated definer privileges,
+ * falling back to direct table insertion if the RPC has not yet been executed in the DB.
  */
 export async function createInAppNotification(
   input: CreateNotificationInput,
 ): Promise<NotificationMutationResult> {
   const supabase = createClient();
 
+  // 1. Invoke the database server function (RPC)
+  const { error: rpcError } = await supabase.rpc("send_in_app_notification", {
+    p_user_id: input.userId,
+    p_title: input.title,
+    p_message: input.message,
+    p_notification_type: input.notificationType ?? NotificationType.GENERAL,
+    p_link: input.link || null,
+  });
+
+  if (!rpcError) {
+    return { success: true };
+  }
+
+  // 2. Fallback to direct client insert if RPC function is not yet created in DB
   const payload: Record<string, unknown> = {
     user_id: input.userId,
     title: input.title,
     message: input.message,
-    notification_type: input.notificationType ?? "GENERAL",
+    notification_type: input.notificationType ?? NotificationType.GENERAL,
     is_read: false,
     created_at: new Date().toISOString(),
   };
@@ -231,7 +285,7 @@ export async function notifyTelehealthParticipantJoined(
       .from("notification")
       .select("id")
       .eq("user_id", input.recipientProfileId)
-      .eq("notification_type", "APPOINTMENT")
+      .eq("notification_type", NotificationType.APPOINTMENT)
       .eq("is_read", false)
       .ilike("title", "%Joined Telehealth Session%")
       .limit(1);
@@ -247,7 +301,7 @@ export async function notifyTelehealthParticipantJoined(
       userId: input.recipientProfileId,
       title,
       message: `${message} (${input.appointmentId})`,
-      notificationType: "APPOINTMENT",
+      notificationType: NotificationType.APPOINTMENT,
       link,
     });
   } catch (err: unknown) {

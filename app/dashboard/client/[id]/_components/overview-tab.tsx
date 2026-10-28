@@ -3,13 +3,12 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
+  Star,
   Calendar,
   Clock,
   Folder,
   FolderPlus,
   ArrowRight,
-  ShieldAlert,
-  ShieldCheck,
   CreditCard,
   User,
   Plus,
@@ -26,7 +25,7 @@ import {
 } from "@/type/clients";
 import { formatDate } from "@/util/formatter";
 import { NewCaseDialog } from "@/components/cases/new-case-dialog";
-import EditClientProfileDialog from "./edit-client-profile-dialog";
+import CreateClientAppointmentDialog from "./create-client-appointment-dialog";
 
 interface OverviewTabProps {
   clientId: string;
@@ -73,9 +72,18 @@ export default function OverviewTab({
       ? pastAppointments
       : appointments;
 
-  const hasEmergency =
-    Boolean(profile?.emergency_contact_name?.trim()) &&
-    Boolean(profile?.emergency_contact_phone?.trim());
+  const feedbacks = appointments
+    .filter((a) => a.feedback)
+    .map((a) => ({
+      ...a.feedback!,
+      appointmentDate: a.appointment_date,
+      serviceName: a.service?.service_name ?? "Clinical Consultation",
+    }));
+
+  const averageRating =
+    feedbacks.length > 0
+      ? (feedbacks.reduce((sum, f) => sum + f.rating, 0) / feedbacks.length).toFixed(1)
+      : null;
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -150,12 +158,17 @@ export default function OverviewTab({
                   Schedule consultations to track session continuity and clinical progress.
                 </p>
               </div>
-              <Button asChild size="sm" className="gap-1.5 text-xs">
-                <Link href="/dashboard/appointment">
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Book Appointment</span>
-                </Link>
-              </Button>
+              <CreateClientAppointmentDialog
+                clientId={clientId}
+                clientName={clientName}
+                cases={cases}
+                trigger={
+                  <Button size="sm" className="gap-1.5 text-xs">
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>Book Appointment</span>
+                  </Button>
+                }
+              />
             </div>
           ) : (
             <div className="space-y-3">
@@ -232,8 +245,8 @@ export default function OverviewTab({
                           className="bg-sky-600 hover:bg-sky-700 text-white text-xs gap-1.5 h-7 px-2.5 font-medium shadow-xs"
                         >
                           <Link href={`/dashboard/appointment/${appt.id}/call`}>
-                            <Video className="h-3 w-3" />
-                            <span>Join Call</span>
+                            <Video className="h-3.5 w-3.5" />
+                            <span>Join Telehealth</span>
                           </Link>
                         </Button>
                       )}
@@ -255,196 +268,209 @@ export default function OverviewTab({
             </div>
           )}
         </div>
-      </div>
 
-      {/* Right 1 Col: Active Case, Emergency, Billing Snapshot */}
-      <div className="space-y-6">
-        {/* 1. Active Case Card */}
+        {/* Clinical Case Context Card */}
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <Folder className="h-4 w-4 text-primary" />
-              <span>Active Case</span>
-            </h3>
+            <div className="flex items-center gap-2">
+              <Folder className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <h4 className="text-sm font-semibold text-foreground">
+                Active Clinical Case
+              </h4>
+            </div>
 
             {activeCase ? (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                OPEN
-              </span>
-            ) : null}
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => onNavigateTab("cases")}
+                className="text-xs h-7 gap-1 text-primary hover:text-primary"
+              >
+                <span>View Full Case</span>
+                <ArrowRight className="h-3 w-3" />
+              </Button>
+            ) : (
+              <NewCaseDialog clientId={clientId} clientName={clientName} />
+            )}
           </div>
 
           {activeCase ? (
             <div className="space-y-3">
               <div>
-                <h4 className="font-semibold text-sm text-foreground">
-                  {activeCase.case_title}
-                </h4>
-                <p className="text-xs text-muted-foreground mt-0.5">
-                  Opened on {formatDate(activeCase.opened_date)}
-                </p>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold text-sm text-foreground">
+                    {activeCase.case_title}
+                  </span>
+                  <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20 px-1.5 py-0.2 text-[10px] font-medium">
+                    ● ACTIVE
+                  </span>
+                </div>
+                {activeCase.case_description && (
+                  <p className="text-xs text-muted-foreground mt-1 line-clamp-2 leading-relaxed">
+                    {activeCase.case_description}
+                  </p>
+                )}
               </div>
 
-              {activeCase.diagnosis && (
-                <div className="rounded-md bg-muted/40 p-2.5 border border-border/50 text-xs space-y-1">
-                  <span className="text-[10px] uppercase font-semibold text-muted-foreground">
-                    Clinical Diagnosis
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 text-xs">
+                <div className="rounded-md bg-muted/40 p-2.5">
+                  <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                    Working Diagnosis
                   </span>
-                  <p className="text-foreground line-clamp-2">
-                    {activeCase.diagnosis}
+                  <p className="text-foreground font-medium mt-0.5">
+                    {activeCase.diagnosis || "Pending diagnostic assessment"}
                   </p>
                 </div>
-              )}
-
-              {activeCase.case_description && (
-                <p className="text-xs text-muted-foreground line-clamp-2">
-                  {activeCase.case_description}
-                </p>
-              )}
-
-              <Button asChild size="sm" className="w-full gap-1.5 text-xs">
-                <Link href={`/dashboard/client/${clientId}/case/${activeCase.id}`}>
-                  <span>Open Case Workspace</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </Button>
-            </div>
-          ) : (
-            <div className="py-4 text-center space-y-3">
-              <p className="text-xs text-muted-foreground">
-                No active case for this client.
-              </p>
-              <NewCaseDialog
-                clientId={clientId}
-                clientName={clientName}
-                trigger={
-                  <Button size="sm" variant="outline" className="w-full gap-1.5 text-xs">
-                    <FolderPlus className="h-3.5 w-3.5" />
-                    <span>Create New Case</span>
-                  </Button>
-                }
-              />
-            </div>
-          )}
-        </div>
-
-        {/* 2. Emergency Safety Status Card */}
-        <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
-          <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              {hasEmergency ? (
-                <ShieldCheck className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <ShieldAlert className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              )}
-              <span>Emergency Contact</span>
-            </h3>
-
-            <span
-              className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-semibold border ${
-                hasEmergency
-                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
-              }`}
-            >
-              {hasEmergency ? "Verified" : "Missing"}
-            </span>
-          </div>
-
-          {hasEmergency ? (
-            <div className="space-y-2 text-xs">
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-medium">
-                  Next-of-Kin
-                </span>
-                <p className="font-semibold text-foreground">
-                  {profile?.emergency_contact_name}
-                  {profile?.emergency_contact_relationship && (
-                    <span className="font-normal text-muted-foreground">
-                      {" "}
-                      ({profile.emergency_contact_relationship})
-                    </span>
-                  )}
-                </p>
-              </div>
-
-              <div>
-                <span className="text-[10px] text-muted-foreground uppercase font-medium">
-                  Contact Number
-                </span>
-                <p className="font-mono text-foreground">
-                  {profile?.emergency_contact_phone}
-                </p>
+                <div className="rounded-md bg-muted/40 p-2.5">
+                  <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                    Treatment Approach
+                  </span>
+                  <p className="text-foreground font-medium mt-0.5">
+                    {activeCase.treatment_plan || "Plan formulation in progress"}
+                  </p>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="space-y-3">
-              <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md p-2.5 leading-relaxed">
-                No emergency next-of-kin registered. Clinical crisis protocols require an emergency contact.
+            <div className="rounded-lg border border-dashed border-border p-6 text-center space-y-2">
+              <FolderPlus className="h-6 w-6 text-muted-foreground mx-auto" />
+              <p className="text-xs font-semibold text-foreground">
+                No active case open
               </p>
-              <EditClientProfileDialog
-                clientId={clientId}
-                profile={profile}
-                trigger={
-                  <Button size="sm" variant="outline" className="w-full text-xs">
-                    Add Emergency Contact
-                  </Button>
-                }
-              />
+              <p className="text-[11px] text-muted-foreground max-w-xs mx-auto">
+                Opening an active case establishes structured episode continuity and treatment tracking.
+              </p>
             </div>
           )}
         </div>
+      </div>
 
-        {/* 3. Carepatron-Style Billing Snapshot */}
+      {/* Right Column: Financial Summary & Session Feedback */}
+      <div className="space-y-6">
+        {/* 1. Client Session Feedback Card */}
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
           <div className="flex items-center justify-between border-b border-border pb-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground flex items-center gap-1.5">
-              <CreditCard className="h-4 w-4 text-primary" />
-              <span>Billing Balance</span>
-            </h3>
-          </div>
-
-          <div className="space-y-3">
-            <div className="bg-primary/5 rounded-lg border border-primary/10 p-4 text-center">
-              <span className="text-xs text-muted-foreground font-medium uppercase tracking-wider">
-                Outstanding Balance
+            <div className="flex items-center gap-2">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+              <h4 className="text-sm font-semibold text-foreground">
+                Client Session Feedback
+              </h4>
+            </div>
+            {averageRating && (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20 px-2 py-0.5 text-xs font-bold">
+                ★ {averageRating} / 5.0
               </span>
-              <div className="text-2xl font-bold text-foreground mt-1 tracking-tight">
-                MYR {financialSummary.totalPending.toFixed(2)}
-              </div>
-            </div>
+            )}
+          </div>
 
-            <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-md bg-muted/40 p-2 border border-border/40">
-                <span className="text-[10px] text-muted-foreground block">Billed</span>
-                <span className="font-semibold text-foreground">
-                  MYR {financialSummary.totalBilled.toFixed(2)}
-                </span>
+          {feedbacks.length === 0 ? (
+            <div className="rounded-lg border border-dashed border-border bg-muted/20 p-6 text-center space-y-2">
+              <div className="mx-auto h-8 w-8 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
+                <Star className="h-4 w-4" />
               </div>
-              <div className="rounded-md bg-muted/40 p-2 border border-border/40">
-                <span className="text-[10px] text-muted-foreground block">Paid</span>
-                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
-                  MYR {financialSummary.totalPaid.toFixed(2)}
-                </span>
-              </div>
-              <div className="rounded-md bg-muted/40 p-2 border border-border/40">
-                <span className="text-[10px] text-muted-foreground block">Unbilled</span>
-                <span className="font-semibold text-amber-600 dark:text-amber-400">
-                  {financialSummary.uninvoicedCount}
-                </span>
-              </div>
+              <p className="text-xs font-semibold text-foreground">
+                No session feedback submitted
+              </p>
+              <p className="text-[11px] text-muted-foreground leading-relaxed">
+                Clients can rate and review clinical consultations upon completion from their portal.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
+              {feedbacks.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-lg border border-border/80 bg-muted/20 p-3.5 space-y-2"
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`h-3.5 w-3.5 ${
+                            star <= item.rating
+                              ? "fill-amber-400 text-amber-400"
+                              : "text-muted-foreground/30"
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <span className="text-[10px] text-muted-foreground">
+                      {formatDate(item.appointmentDate)}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-foreground/90 italic leading-relaxed">
+                    &ldquo;{item.feedback_text || "No written review provided."}&rdquo;
+                  </p>
+
+                  <div className="text-[10px] text-muted-foreground font-medium pt-1 border-t border-border/40 flex items-center justify-between">
+                    <span>{item.serviceName}</span>
+                    <span>{formatDate(item.created_at)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 2. Financial Overview */}
+        <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <h4 className="text-sm font-semibold text-foreground">
+                Financial Snapshot
+              </h4>
             </div>
 
             <Button
-              variant="outline"
+              variant="ghost"
               size="sm"
               onClick={() => onNavigateTab("billing")}
-              className="w-full gap-1.5 text-xs"
+              className="text-xs h-7 gap-1 text-primary hover:text-primary"
             >
-              <span>View Full Ledger</span>
-              <ArrowRight className="h-3.5 w-3.5" />
+              <span>Ledger</span>
+              <ArrowRight className="h-3 w-3" />
             </Button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <div className="rounded-lg border border-border bg-background p-3">
+              <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                Total Billed
+              </span>
+              <span className="text-lg font-bold text-foreground">
+                RM {financialSummary.totalBilled.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="rounded-lg border border-border bg-background p-3">
+              <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                Total Collected
+              </span>
+              <span className="text-lg font-bold text-emerald-600 dark:text-emerald-400">
+                RM {financialSummary.totalPaid.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="rounded-lg border border-border bg-background p-3">
+              <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                Pending Balance
+              </span>
+              <span className="text-lg font-bold text-amber-600 dark:text-amber-400">
+                RM {financialSummary.totalPending.toFixed(2)}
+              </span>
+            </div>
+
+            <div className="rounded-lg border border-border bg-background p-3">
+              <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
+                Unbilled Sessions
+              </span>
+              <span className="text-lg font-bold text-foreground">
+                {financialSummary.uninvoicedCount}
+              </span>
+            </div>
           </div>
         </div>
       </div>

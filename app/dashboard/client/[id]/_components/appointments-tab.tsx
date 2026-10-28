@@ -12,16 +12,21 @@ import {
   ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ClientDossierAppointment } from "@/type/clients";
+import { ClientDossierAppointment, ClientDossierCase } from "@/type/clients";
 import { formatDate } from "@/util/formatter";
+import CreateClientAppointmentDialog from "./create-client-appointment-dialog";
 
 interface AppointmentsTabProps {
   clientId: string;
+  clientName?: string;
+  cases?: ClientDossierCase[];
   appointments: ClientDossierAppointment[];
 }
 
 export default function AppointmentsTab({
   clientId,
+  clientName = "Client",
+  cases = [],
   appointments,
 }: Readonly<AppointmentsTabProps>) {
   const [filter, setFilter] = useState<
@@ -108,12 +113,11 @@ export default function AppointmentsTab({
           </button>
         </div>
 
-        <Button asChild size="sm" className="gap-1.5 text-xs shrink-0">
-          <Link href="/dashboard/appointment">
-            <Plus className="h-3.5 w-3.5" />
-            <span>Book Appointment</span>
-          </Link>
-        </Button>
+        <CreateClientAppointmentDialog
+          clientId={clientId}
+          clientName={clientName}
+          cases={cases}
+        />
       </div>
 
       {/* Appointments List */}
@@ -126,6 +130,17 @@ export default function AppointmentsTab({
           <p className="text-xs text-muted-foreground max-w-sm mx-auto">
             View all appointments or schedule a new consultation session for this client.
           </p>
+          <CreateClientAppointmentDialog
+            clientId={clientId}
+            clientName={clientName}
+            cases={cases}
+            trigger={
+              <Button size="sm" className="gap-1.5 text-xs">
+                <Plus className="h-3.5 w-3.5" />
+                <span>Create Appointment</span>
+              </Button>
+            }
+          />
         </div>
       ) : (
         <div className="rounded-xl border border-border bg-card overflow-hidden shadow-xs">
@@ -228,11 +243,11 @@ export default function AppointmentsTab({
                             <Button
                               size="sm"
                               asChild
-                              className="h-7 px-2 text-xs gap-1 bg-sky-600 hover:bg-sky-700 text-white"
+                              className="h-7 px-2.5 text-xs gap-1.5 bg-sky-600 hover:bg-sky-700 text-white font-medium shadow-xs"
                             >
                               <Link href={`/dashboard/appointment/${appt.id}/call`}>
                                 <Video className="h-3 w-3" />
-                                <span>Join</span>
+                                <span>Join Telehealth</span>
                               </Link>
                             </Button>
                           )}
@@ -240,7 +255,7 @@ export default function AppointmentsTab({
                             variant="ghost"
                             size="sm"
                             asChild
-                            className="h-7 px-2 text-xs gap-1"
+                            className="h-7 px-2 text-xs gap-1 text-muted-foreground hover:text-foreground"
                           >
                             <Link href={`/dashboard/appointment/${appt.id}`}>
                               <span>View</span>

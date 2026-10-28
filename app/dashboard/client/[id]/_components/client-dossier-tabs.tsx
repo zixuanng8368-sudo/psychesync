@@ -7,6 +7,7 @@ import {
   FolderOpen,
   Calendar,
   CreditCard,
+  ClipboardList,
 } from "lucide-react";
 import {
   ClientDossierAppointment,
@@ -16,11 +17,17 @@ import {
   ClientProfileRecord,
 } from "@/type/clients";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
+import {
+  AssessmentAssignment,
+  AssessmentTemplate,
+  AssessmentTrendDataPoint,
+} from "@/type/assessment";
 import OverviewTab from "./overview-tab";
 import PersonalTab from "./personal-tab";
 import CasesAndNotesTab from "./cases-and-notes-tab";
 import AppointmentsTab from "./appointments-tab";
 import BillingTab from "./billing-tab";
+import AssessmentsTab from "./assessments-tab";
 
 interface ClientDossierTabsProps {
   clientId: string;
@@ -38,9 +45,18 @@ interface ClientDossierTabsProps {
   financialSummary: ClientFinancialSummary;
   notesByCaseId: Record<string, ClinicalNoteItem[]>;
   assignedPractitionerName?: string | null;
+  templates?: AssessmentTemplate[];
+  assessmentAssignments?: AssessmentAssignment[];
+  trendData?: AssessmentTrendDataPoint[];
 }
 
-type TabKey = "overview" | "personal" | "cases" | "appointments" | "billing";
+type TabKey =
+  | "overview"
+  | "personal"
+  | "cases"
+  | "appointments"
+  | "billing"
+  | "assessments";
 
 export default function ClientDossierTabs({
   clientId,
@@ -58,6 +74,9 @@ export default function ClientDossierTabs({
   financialSummary,
   notesByCaseId,
   assignedPractitionerName,
+  templates = [],
+  assessmentAssignments = [],
+  trendData = [],
 }: Readonly<ClientDossierTabsProps>) {
   const [activeTab, setActiveTab] = useState<TabKey>("overview");
 
@@ -67,6 +86,7 @@ export default function ClientDossierTabs({
     { key: "cases", label: "Cases & Notes", icon: FolderOpen },
     { key: "appointments", label: "Appointments", icon: Calendar },
     { key: "billing", label: "Billing", icon: CreditCard },
+    { key: "assessments", label: "Assessments", icon: ClipboardList },
   ];
 
   return (
@@ -147,6 +167,8 @@ export default function ClientDossierTabs({
         {activeTab === "appointments" && (
           <AppointmentsTab
             clientId={clientId}
+            clientName={clientName}
+            cases={cases}
             appointments={appointments}
           />
         )}
@@ -155,6 +177,17 @@ export default function ClientDossierTabs({
           <BillingTab
             invoices={invoices}
             financialSummary={financialSummary}
+          />
+        )}
+
+        {activeTab === "assessments" && (
+          <AssessmentsTab
+            clientId={clientId}
+            clientName={clientName}
+            templates={templates}
+            assignments={assessmentAssignments}
+            trendData={trendData}
+            cases={cases}
           />
         )}
       </div>

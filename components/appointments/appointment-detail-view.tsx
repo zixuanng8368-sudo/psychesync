@@ -159,379 +159,291 @@ export function AppointmentDetailView({
         </div>
       </div>
 
-      {/* Main Grid: Details & Clinical Actions */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left Column (2 Cols): Client Card & Session Details */}
-        <div className="lg:col-span-2 flex flex-col gap-6">
-          {/* Client Information Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm">
-            <h3 className="text-sm font-semibold tracking-tight text-muted-foreground uppercase mb-4">
-              Client Profile
-            </h3>
+            {/* 1. Unified Client & Actions Header Card */}
+      <div className="rounded-xl border bg-card p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        {/* Left: Minimal Client Details */}
+        <div className="flex items-center gap-3.5">
+          <Avatar className="h-12 w-12 border border-border shrink-0">
+            <AvatarImage
+              src={appointment.client?.image ?? ""}
+              alt={clientName}
+            />
+            <AvatarFallback className="text-sm font-bold bg-primary/10 text-primary">
+              {clientName.slice(0, 2).toUpperCase()}
+            </AvatarFallback>
+          </Avatar>
 
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4">
-                <Avatar className="h-14 w-14 border-2 border-primary/20">
-                  <AvatarImage
-                    src={appointment.client?.image ?? ""}
-                    alt={clientName}
-                  />
-                  <AvatarFallback className="text-base font-bold bg-primary/10 text-primary">
-                    {clientName.slice(0, 2).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
-
-                <div>
-                  <h2 className="text-lg font-bold tracking-tight text-foreground">
-                    {clientName}
-                  </h2>
-                  <div className="flex flex-col gap-0.5 text-xs text-muted-foreground mt-1">
-                    {appointment.client?.email && (
-                      <span className="flex items-center gap-1.5">
-                        <Mail className="h-3.5 w-3.5" />
-                        {appointment.client.email}
-                      </span>
-                    )}
-                    {appointment.client?.phone_number && (
-                      <span className="flex items-center gap-1.5">
-                        <Phone className="h-3.5 w-3.5" />
-                        {appointment.client.phone_number}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-
-              {/* Action Buttons for Client */}
-              <div className="flex items-center gap-2 w-full sm:w-auto">
-                {appointment.client?.id && (
-                  <>
-                    <MessageButton
-                      clientId={appointment.client.id}
-                      practitionerId={practitionerId}
-                      navigatePrefix="/dashboard/inbox"
-                      buttonText="Message Client"
-                      size="sm"
-                      className="flex-1 sm:flex-initial"
-                    />
-
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      asChild
-                      className="flex-1 sm:flex-initial gap-1.5 text-xs"
-                    >
-                      <Link href={`/dashboard/client/${appointment.client.id}`}>
-                        <FileText className="h-3.5 w-3.5" />
-                        Client Record
-                      </Link>
-                    </Button>
-                  </>
-                )}
-              </div>
+          <div className="space-y-0.5">
+            <div className="flex items-center gap-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                Client
+              </span>
             </div>
-          </div>
-
-          {/* Consultation Session Details */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-4">
-            <h3 className="text-sm font-semibold tracking-tight text-muted-foreground uppercase">
-              Appointment Overview
-            </h3>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              {/* Service */}
-              <div className="rounded-lg bg-muted/20 border p-3.5">
-                <span className="text-xs text-muted-foreground font-medium">
-                  Service
+            <h2 className="text-base font-bold tracking-tight text-foreground leading-tight">
+              {clientName}
+            </h2>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground pt-0.5">
+              {appointment.client?.email && (
+                <span className="flex items-center gap-1">
+                  <Mail className="h-3 w-3" />
+                  {appointment.client.email}
                 </span>
-                <p className="text-sm font-bold text-foreground mt-0.5">
-                  {appointment.service?.service_name ?? "General Counselling"}
-                </p>
-                <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-                  <span>{appointment.service?.duration ?? 60} minutes</span>
-                  <span>•</span>
-                  <span>{formatPrice(appointment.service?.price)}</span>
-                </div>
-              </div>
-
-              {/* Delivery Mode */}
-              <div className="rounded-lg bg-muted/20 border p-3.5">
-                <span className="text-xs text-muted-foreground font-medium">
-                  Delivery Mode
+              )}
+              {appointment.client?.phone_number && (
+                <span className="flex items-center gap-1">
+                  <Phone className="h-3 w-3" />
+                  {appointment.client.phone_number}
                 </span>
-                <div className="flex items-center gap-2 mt-1">
-                  {isOnline ? (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-600 dark:text-violet-400">
-                      <Video className="h-4 w-4" />
-                      Online Consultation (Telehealth)
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-600 dark:text-cyan-400">
-                      <Building2 className="h-4 w-4" />
-                      Physical (In-Clinic Consultation)
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {isOnline
-                    ? "Conducted via video/audio conference."
-                    : "Conducted in-person at the clinic."}
-                </p>
-              </div>
-
-              {/* Date & Time */}
-              <div className="rounded-lg bg-muted/20 border p-3.5">
-                <span className="text-xs text-muted-foreground font-medium">
-                  Date & Scheduled Slot
-                </span>
-                <p className="text-sm font-bold text-foreground mt-0.5 flex items-center gap-1.5">
-                  <Calendar className="h-4 w-4 text-primary" />
-                  {formatDate(appointment.appointment_date)}
-                </p>
-                <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5" />
-                  {formatTime(appointment.start_time)} –{" "}
-                  {formatTime(appointment.end_time)}
-                </p>
-              </div>
-
-              {/* Billing Status */}
-              <div className="rounded-lg bg-muted/20 border p-3.5">
-                <span className="text-xs text-muted-foreground font-medium">
-                  Billing Status
-                </span>
-                <div className="mt-1">
-                  {appointment.billing_status === "BILLED" ? (
-                    <Badge variant="success">Billed</Badge>
-                  ) : (
-                    <Badge variant="outline">Unbilled</Badge>
-                  )}
-                </div>
-                <p className="text-[11px] text-muted-foreground mt-1">
-                  {appointment.billing_status === "BILLED"
-                    ? "Included in issued/paid invoice."
-                    : "Pending billing settlement."}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Linked Clinical Case Management Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-border pb-3">
-              <div className="flex items-center gap-2">
-                <Folder className="h-4 w-4 text-primary" />
-                <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                  Clinical Case Assignment
-                </h3>
-              </div>
-
-              {appointment.client?.id && (
-                <MoveCaseDialog
-                  appointmentId={appointment.id}
-                  currentCaseId={appointment.case_id || null}
-                  clientCases={clientCases}
-                />
               )}
             </div>
-
-            {linkedCase ? (
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg bg-muted/20 border p-4">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold text-sm text-foreground">
-                      {linkedCase.case_title}
-                    </span>
-                    <span
-                      className={`inline-flex items-center rounded-sm px-2 py-0.2 text-[10px] font-semibold ${
-                        linkedCase.case_status === "OPEN"
-                          ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20"
-                          : "bg-zinc-500/10 text-zinc-600"
-                      }`}
-                    >
-                      ● {linkedCase.case_status}
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Opened on {formatDate(linkedCase.opened_date)}
-                    {linkedCase.case_description && ` • ${linkedCase.case_description}`}
-                  </p>
-                </div>
-
-                {appointment.client?.id && (
-                  <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs shrink-0">
-                    <Link href={`/dashboard/client/${appointment.client.id}/case/${linkedCase.id}`}>
-                      <span>Case Workspace</span>
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </Link>
-                  </Button>
-                )}
-              </div>
-            ) : (
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-lg border border-dashed p-4 text-xs">
-                <div>
-                  <p className="font-medium text-foreground">Standalone Consultation Session</p>
-                  <p className="text-muted-foreground mt-0.5">
-                    This appointment is currently not assigned to any formal clinical case.
-                  </p>
-                </div>
-              </div>
-            )}
           </div>
-
-          {/* Embedded SOAP Clinical Session Note Editor */}
-          <SoapNoteEditor
-            appointmentId={appointment.id}
-            initialNote={initialNote}
-          />
-
-          {/* Client Session Feedback Card */}
-          {isCompleted && (
-            <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-3">
-              <div className="flex items-center justify-between border-b border-border pb-3">
-                <div className="flex items-center gap-2">
-                  <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
-                  <h3 className="text-sm font-semibold tracking-tight text-foreground">
-                    Client Session Feedback
-                  </h3>
-                </div>
-                {appointment.feedback && (
-                  <span className="text-xs text-muted-foreground">
-                    Submitted {formatDate(appointment.feedback.created_at)}
-                  </span>
-                )}
-              </div>
-
-              {appointment.feedback ? (
-                <div className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <div className="flex items-center gap-1">
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          className={`h-4 w-4 ${
-                            star <= appointment.feedback!.rating
-                              ? "text-amber-400 fill-amber-400"
-                              : "text-muted-foreground/30"
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-sm font-bold text-foreground">
-                      {appointment.feedback.rating} / 5
-                    </span>
-                  </div>
-
-                  {appointment.feedback.feedback_text ? (
-                    <div className="rounded-lg bg-muted/20 border p-3.5 text-xs text-foreground leading-relaxed italic">
-                      &ldquo;{appointment.feedback.feedback_text}&rdquo;
-                    </div>
-                  ) : (
-                    <p className="text-xs text-muted-foreground">
-                      Client left a star rating without written comments.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <div className="rounded-lg border border-dashed p-4 text-center">
-                  <p className="text-xs text-muted-foreground">
-                    The client has not yet submitted feedback for this completed consultation.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
         </div>
 
-        {/* Right Column (1 Col): Meeting Link & Status Actions */}
-        <div className="flex flex-col gap-6">
-          {/* Telehealth Consultation Card */}
-          {isOnline && (
-            <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-semibold tracking-tight text-muted-foreground uppercase flex items-center gap-1.5">
-                  <Video className="h-4 w-4 text-primary" />
-                  Telehealth Consultation
-                </h3>
-                <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                  In-App WebRTC
-                </span>
-              </div>
-
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                Online clinical sessions take place in an encrypted, browser-based consultation room with real-time video, audio indicators, and embedded SOAP documentation.
-              </p>
-
-              <Button
-                type="button"
-                asChild
-                className="w-full gap-2 font-semibold shadow-sm"
-                disabled={isCancelled}
-              >
-                <Link href={`/dashboard/appointment/${appointment.id}/call`}>
-                  <Video className="h-4 w-4" />
-                  Enter Telehealth Room
-                </Link>
-              </Button>
-            </div>
+        {/* Right: Consolidated Action Buttons */}
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-center">
+          {/* Telehealth Room Button (if Online Session) */}
+          {isOnline && !isCancelled && (
+            <Button
+              type="button"
+              asChild
+              size="sm"
+              className="bg-sky-600 hover:bg-sky-700 text-white font-semibold text-xs gap-1.5 h-8 shadow-xs"
+            >
+              <Link href={`/dashboard/appointment/${appointment.id}/call`}>
+                <Video className="h-3.5 w-3.5" />
+                <span>Enter Telehealth Room</span>
+              </Link>
+            </Button>
           )}
 
-          {/* Clinical Status Actions Card */}
-          <div className="rounded-xl border bg-card p-6 shadow-sm flex flex-col gap-4">
-            <h3 className="text-sm font-semibold tracking-tight text-muted-foreground uppercase">
-              Clinical Session Actions
-            </h3>
-
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Update the appointment status according to the attendance and
-              clinical outcome of this consultation.
-            </p>
-
-            <div className="flex flex-col gap-2 pt-1">
-              {/* Mark Completed */}
+          {/* Clinical Status Actions */}
+          <div className="flex items-center gap-1.5">
+            {!isCompleted && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleStatusChange("COMPLETED")}
-                disabled={isPending || isCompleted}
-                className="w-full justify-start text-xs font-medium hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-400"
+                disabled={isPending}
+                className="h-8 px-2.5 text-xs font-medium hover:bg-emerald-500/10 hover:text-emerald-700 dark:hover:text-emerald-400 gap-1"
               >
-                <CheckCircle className="h-4 w-4 mr-2 text-emerald-600" />
-                {isCompleted ? "Already Completed" : "Mark as Completed"}
+                <CheckCircle className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Complete</span>
               </Button>
+            )}
 
-              {/* Mark No Show */}
+            {!isNoShow && !isCompleted && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleStatusChange("NO_SHOW")}
-                disabled={isPending || isNoShow}
-                className="w-full justify-start text-xs font-medium hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-400"
+                disabled={isPending}
+                className="h-8 px-2.5 text-xs font-medium hover:bg-amber-500/10 hover:text-amber-700 dark:hover:text-amber-400 gap-1"
               >
-                <AlertTriangle className="h-4 w-4 mr-2 text-amber-500" />
-                {isNoShow ? "Marked as No Show" : "Mark as No Show"}
+                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                <span>No Show</span>
               </Button>
+            )}
 
-              {/* Cancel Appointment */}
+            {!isCancelled && !isCompleted && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => handleStatusChange("CANCEL")}
-                disabled={isPending || isCancelled}
-                className="w-full justify-start text-xs font-medium text-destructive hover:bg-destructive/10"
+                disabled={isPending}
+                className="h-8 px-2.5 text-xs font-medium text-destructive hover:bg-destructive/10 gap-1"
               >
-                <XCircle className="h-4 w-4 mr-2" />
-                {isCancelled ? "Appointment Cancelled" : "Cancel Appointment"}
+                <XCircle className="h-3.5 w-3.5" />
+                <span>Cancel</span>
+              </Button>
+            )}
+          </div>
+
+          {/* Client Messaging & Dossier Links */}
+          {appointment.client?.id && (
+            <div className="flex items-center gap-1.5 border-l border-border pl-2">
+              <MessageButton
+                clientId={appointment.client.id}
+                practitionerId={practitionerId}
+                navigatePrefix="/dashboard/inbox"
+                buttonText="Message"
+                size="sm"
+                className="h-8 px-2.5 text-xs"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                asChild
+                className="h-8 px-2.5 text-xs gap-1"
+              >
+                <Link href={`/dashboard/client/${appointment.client.id}`}>
+                  <FileText className="h-3 w-3" />
+                  <span>Dossier</span>
+                </Link>
               </Button>
             </div>
-          </div>
+          )}
         </div>
       </div>
-    {/* Clinical Session Action Confirmation Dialog */}
+
+      {/* 2. Compact Appointment & Case Overview Strip */}
+      <div className="rounded-xl border border-border bg-muted/30 p-3.5 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        {/* Left: Schedule, Service, Mode & Billing */}
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          {/* Date & Time */}
+          <div className="flex items-center gap-1.5 font-semibold text-foreground">
+            <Calendar className="h-3.5 w-3.5 text-primary" />
+            <span>{formatDate(appointment.appointment_date)}</span>
+            <span className="text-muted-foreground">•</span>
+            <Clock className="h-3 w-3 text-muted-foreground" />
+            <span>
+              {formatTime(appointment.start_time)} – {formatTime(appointment.end_time)}
+            </span>
+            <span className="text-muted-foreground">({appointment.service?.duration ?? 60}m)</span>
+          </div>
+
+          {/* Service & Price */}
+          <div className="flex items-center gap-1 text-muted-foreground">
+            <span className="font-medium text-foreground">
+              {appointment.service?.service_name ?? "Clinical Consultation"}
+            </span>
+            <span>•</span>
+            <span>{formatPrice(appointment.service?.price)}</span>
+          </div>
+
+          {/* Mode */}
+          <div className="flex items-center gap-1 font-medium">
+            {isOnline ? (
+              <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400">
+                <Video className="h-3 w-3" />
+                Telehealth
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+                <Building2 className="h-3 w-3" />
+                In-Clinic
+              </span>
+            )}
+          </div>
+
+          {/* Billing Status Badge */}
+          <div>
+            <span
+              className={`inline-flex items-center rounded-sm px-1.5 py-0.2 text-[10px] font-semibold border ${
+                appointment.billing_status === "BILLED"
+                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                  : "bg-muted text-muted-foreground border-border"
+              }`}
+            >
+              {appointment.billing_status === "BILLED" ? "Billed" : "Unbilled"}
+            </span>
+          </div>
+        </div>
+
+        {/* Right: Clinical Case Assignment */}
+        <div className="flex items-center gap-2 shrink-0 self-end md:self-center border-t md:border-t-0 md:border-l border-border pt-2 md:pt-0 md:pl-3">
+          {linkedCase ? (
+            <div className="flex items-center gap-2">
+              <span className="text-muted-foreground text-[11px]">Case:</span>
+              <span className="font-semibold text-foreground truncate max-w-[140px] sm:max-w-[200px]">
+                {linkedCase.case_title}
+              </span>
+              <span className="inline-flex items-center rounded-sm px-1.5 py-0.2 text-[10px] font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                ● {linkedCase.case_status}
+              </span>
+              {appointment.client?.id && (
+                <Button variant="ghost" size="sm" asChild className="h-6 px-1.5 text-[11px] gap-1 text-primary">
+                  <Link href={`/dashboard/client/${appointment.client.id}/case/${linkedCase.id}`}>
+                    <ExternalLink className="h-3 w-3" />
+                  </Link>
+                </Button>
+              )}
+            </div>
+          ) : (
+            <span className="text-muted-foreground text-[11px] italic">
+              Standalone Session
+            </span>
+          )}
+
+          {appointment.client?.id && (
+            <MoveCaseDialog
+              appointmentId={appointment.id}
+              currentCaseId={appointment.case_id || null}
+              clientCases={clientCases}
+            />
+          )}
+        </div>
+      </div>
+
+      {/* 3. SOAP Clinical Note Editor (Elevated to Prime Centerpiece Position) */}
+      <div className="w-full">
+        <SoapNoteEditor
+          appointmentId={appointment.id}
+          initialNote={initialNote}
+        />
+      </div>
+
+      {/* 4. Client Session Feedback Card (If completed) */}
+      {isCompleted && (
+        <div className="rounded-xl border bg-card p-5 shadow-xs flex flex-col gap-3">
+          <div className="flex items-center justify-between border-b border-border pb-3">
+            <div className="flex items-center gap-2">
+              <Star className="h-4 w-4 text-amber-500 fill-amber-500" />
+              <h3 className="text-sm font-semibold tracking-tight text-foreground">
+                Client Session Feedback
+              </h3>
+            </div>
+            {appointment.feedback && (
+              <span className="text-xs text-muted-foreground">
+                Submitted {formatDate(appointment.feedback.created_at)}
+              </span>
+            )}
+          </div>
+
+          {appointment.feedback ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-2">
+                <div className="flex items-center gap-1">
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Star
+                      key={star}
+                      className={`h-4 w-4 ${
+                        star <= appointment.feedback!.rating
+                          ? "text-amber-400 fill-amber-400"
+                          : "text-muted-foreground/30"
+                      }`}
+                    />
+                  ))}
+                </div>
+                <span className="text-sm font-bold text-foreground">
+                  {appointment.feedback.rating} / 5
+                </span>
+              </div>
+
+              {appointment.feedback.feedback_text ? (
+                <div className="rounded-lg bg-muted/20 border p-3.5 text-xs text-foreground leading-relaxed italic">
+                  &ldquo;{appointment.feedback.feedback_text}&rdquo;
+                </div>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Client left a star rating without written comments.
+                </p>
+              )}
+            </div>
+          ) : (
+            <div className="rounded-lg border border-dashed p-4 text-center">
+              <p className="text-xs text-muted-foreground">
+                The client has not yet submitted feedback for this completed consultation.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Clinical Session Action Confirmation Dialog */}
       <Dialog
         open={pendingStatus !== null}
         onOpenChange={(open) => {

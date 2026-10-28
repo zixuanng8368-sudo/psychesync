@@ -21,6 +21,7 @@ import { ClientDossierCase } from "@/type/clients";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { formatDate } from "@/util/formatter";
 import { NewCaseDialog } from "@/components/cases/new-case-dialog";
+import { EditCaseDetailsDialog } from "@/components/cases/edit-case-details-dialog";
 
 interface CasesAndNotesTabProps {
   clientId: string;
@@ -170,15 +171,33 @@ export default function CasesAndNotesTab({
               </div>
             </div>
 
-            <Button asChild size="sm" className="gap-1.5 text-xs shrink-0">
-              <Link
-                href={`/dashboard/client/${clientId}/case/${selectedCase.id}`}
-              >
-                <span>Open Full Case Workspace</span>
-                <ExternalLink className="h-3.5 w-3.5" />
-              </Link>
-            </Button>
+            <div className="flex items-center gap-2 shrink-0">
+              {selectedCase.case_status === "OPEN" && (
+                <EditCaseDetailsDialog
+                  caseId={selectedCase.id}
+                  initialTitle={selectedCase.case_title}
+                  initialDescription={selectedCase.case_description}
+                />
+              )}
+              <Button asChild size="sm" className="gap-1.5 text-xs shrink-0">
+                <Link
+                  href={`/dashboard/client/${clientId}/case/${selectedCase.id}`}
+                >
+                  <span>Open Full Workspace</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </Link>
+              </Button>
+            </div>
           </div>
+
+          {selectedCase.case_description && (
+            <div className="rounded-lg bg-muted/20 border border-border/50 p-3 text-xs leading-relaxed text-foreground whitespace-pre-wrap">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground block mb-1">
+                Case Description / Intake Notes
+              </span>
+              {selectedCase.case_description}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
             {/* Diagnosis */}
@@ -244,19 +263,20 @@ export default function CasesAndNotesTab({
           <div className="space-y-3">
             {caseNotes.map((note) => {
               const isExpanded = expandedNoteIds.has(note.id);
+              const appointmentDate = note.appointment?.appointment_date
+                ? formatDate(note.appointment.appointment_date)
+                : formatDate(note.created_at);
 
               return (
                 <div
                   key={note.id}
-                  className="rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary/40 space-y-3"
+                  className="rounded-xl border border-border bg-card p-4 shadow-xs transition-colors hover:border-primary/30 space-y-3"
                 >
-                  <div
-                    onClick={() => toggleNote(note.id)}
-                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 cursor-pointer select-none"
-                  >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5">
                       <button
                         type="button"
+                        onClick={() => toggleNote(note.id)}
                         className="text-muted-foreground hover:text-foreground"
                       >
                         {isExpanded ? (
@@ -267,84 +287,102 @@ export default function CasesAndNotesTab({
                       </button>
 
                       <div className="space-y-0.5">
-                        <span className="font-semibold text-sm text-foreground">
-                          {note.note_title || "Consultation SOAP Note"}
-                        </span>
-                        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2">
+                          <span className="font-semibold text-sm text-foreground">
+                            {note.note_title}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-sm px-1.5 py-0.2 text-[10px] font-semibold border ${
+                              note.is_locked
+                                ? "bg-muted text-muted-foreground border-border"
+                                : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                            }`}
+                          >
+                            {note.is_locked ? (
+                              <>
+                                <Lock className="h-2.5 w-2.5" />
+                                <span>Locked</span>
+                              </>
+                            ) : (
+                              <>
+                                <Unlock className="h-2.5 w-2.5" />
+                                <span>Draft</span>
+                              </>
+                            )}
+                          </span>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-[11px] text-muted-foreground">
                           <span className="flex items-center gap-1">
                             <Calendar className="h-3 w-3" />
-                            {formatDate(note.created_at)}
+                            {appointmentDate}
                           </span>
-                          {note.appointment && (
-                            <span className="flex items-center gap-1">
-                              <Clock className="h-3 w-3" />
-                              {note.appointment.start_time.slice(0, 5)} -{" "}
-                              {note.appointment.end_time.slice(0, 5)}
+                          {note.appointment?.service?.service_name && (
+                            <span>
+                              • {note.appointment.service.service_name}
+                            </span>
+                          )}
+                          {selectedCase.practitioner && (
+                            <span>
+                              • Attending: {selectedCase.practitioner.first_name}{" "}
+                              {selectedCase.practitioner.last_name}
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex items-center gap-2 self-end sm:self-center">
-                      <span
-                        className={`inline-flex items-center gap-1 rounded-sm px-2 py-0.5 text-[10px] font-semibold border ${
-                          note.is_locked
-                            ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
-                            : "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                        }`}
+                    <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        asChild
+                        className="h-7 px-2 text-xs gap-1"
                       >
-                        {note.is_locked ? (
-                          <>
-                            <Lock className="h-3 w-3" />
-                            Locked
-                          </>
-                        ) : (
-                          <>
-                            <Unlock className="h-3 w-3" />
-                            Draft
-                          </>
-                        )}
-                      </span>
+                        <Link href={`/dashboard/appointment/${note.appointment_id}`}>
+                          <span>View Note</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </Link>
+                      </Button>
                     </div>
                   </div>
 
-                  {/* Expanded SOAP Content */}
+                  {/* Expanded SOAP details preview */}
                   {isExpanded && (
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-border/50 text-xs">
-                      <div className="rounded-md bg-muted/30 p-2.5 space-y-1">
-                        <span className="font-bold text-[10px] text-primary uppercase">
+                      <div className="rounded-md bg-muted/40 p-2.5 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                           S - Subjective
                         </span>
-                        <p className="text-foreground leading-relaxed">
-                          {note.subjective || "No notes entered."}
+                        <p className="text-foreground leading-relaxed whitespace-pre-wrap">
+                          {note.subjective || "No subjective notes recorded."}
                         </p>
                       </div>
 
-                      <div className="rounded-md bg-muted/30 p-2.5 space-y-1">
-                        <span className="font-bold text-[10px] text-primary uppercase">
+                      <div className="rounded-md bg-muted/40 p-2.5 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                           O - Objective
                         </span>
-                        <p className="text-foreground leading-relaxed">
-                          {note.objective || "No notes entered."}
+                        <p className="text-foreground leading-relaxed whitespace-pre-wrap">
+                          {note.objective || "No objective findings recorded."}
                         </p>
                       </div>
 
-                      <div className="rounded-md bg-muted/30 p-2.5 space-y-1">
-                        <span className="font-bold text-[10px] text-primary uppercase">
+                      <div className="rounded-md bg-muted/40 p-2.5 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                           A - Assessment
                         </span>
-                        <p className="text-foreground leading-relaxed">
-                          {note.assessment || "No notes entered."}
+                        <p className="text-foreground leading-relaxed whitespace-pre-wrap">
+                          {note.assessment || "No assessment documented."}
                         </p>
                       </div>
 
-                      <div className="rounded-md bg-muted/30 p-2.5 space-y-1">
-                        <span className="font-bold text-[10px] text-primary uppercase">
+                      <div className="rounded-md bg-muted/40 p-2.5 space-y-1">
+                        <span className="text-[10px] uppercase font-bold text-muted-foreground block">
                           P - Plan
                         </span>
-                        <p className="text-foreground leading-relaxed">
-                          {note.plan || "No notes entered."}
+                        <p className="text-foreground leading-relaxed whitespace-pre-wrap">
+                          {note.plan || "No treatment plan documented."}
                         </p>
                       </div>
                     </div>

@@ -24,16 +24,24 @@ export interface CreateWalkInClientInput {
   emergencyContactRelationship?: string;
 }
 
+export interface UpdateClientContactInput {
+  firstName: string;
+  middleName?: string | null;
+  lastName: string;
+  phoneNumber?: string | null;
+  email?: string | null;
+}
+
 export interface UpdateClientProfileInput {
-  identificationNumber?: string;
-  gender?: string;
-  dateOfBirth?: string;
-  maritalStatus?: string;
-  race?: string;
-  religion?: string;
-  emergencyContactName?: string;
-  emergencyContactPhone?: string;
-  emergencyContactRelationship?: string;
+  identificationNumber?: string | null;
+  gender?: string | null;
+  dateOfBirth?: string | null;
+  maritalStatus?: string | null;
+  race?: string | null;
+  religion?: string | null;
+  emergencyContactName?: string | null;
+  emergencyContactPhone?: string | null;
+  emergencyContactRelationship?: string | null;
 }
 
 /**
@@ -134,9 +142,67 @@ export async function createWalkInClient(
 }
 
 /**
+ * Updates a client's basic identity and contact details in `user_profile`.
+ * Direct Supabase client operation subject to PostgreSQL RLS policies.
+ */
+export async function updateClientContact(
+  clientId: string,
+  input: UpdateClientContactInput,
+): Promise<MutationResult> {
+  try {
+    const supabase = createClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    if (!input.firstName?.trim() || !input.lastName?.trim()) {
+      return {
+        success: false,
+        error: "First name and last name are required.",
+      };
+    }
+
+    const { error: updateError } = await supabase
+      .from("user_profile")
+      .update({
+        first_name: input.firstName.trim(),
+        middle_name: input.middleName?.trim() || null,
+        last_name: input.lastName.trim(),
+        phone_number: input.phoneNumber?.trim() || null,
+        email: input.email?.trim() || null,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", clientId);
+
+    if (updateError) {
+      console.error("Error updating user_profile:", updateError);
+      return {
+        success: false,
+        error: updateError.message || "Failed to update client contact details.",
+      };
+    }
+
+    return { success: true, error: null };
+  } catch (err: unknown) {
+    console.error("Exception in updateClientContact:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "Failed to update client contact details.",
+    };
+  }
+}
+
+/**
  * Updates a client's demographic and emergency contact attributes in `client_profile`.
  * Direct Supabase client operation subject to PostgreSQL RLS policies.
  * No server actions or API routes used.
+ * Preserves untouched fields during partial updates.
  */
 export async function updateClientProfile(
   clientId: string,
@@ -161,19 +227,38 @@ export async function updateClientProfile(
       .eq("client_id", clientId)
       .maybeSingle();
 
-    const payload = {
-      identification_number: input.identificationNumber?.trim() || null,
-      gender: input.gender?.trim() || null,
-      dateOfBirth: input.dateOfBirth?.trim() || null,
-      marital_status: input.maritalStatus?.trim() || null,
-      race: input.race?.trim() || null,
-      religion: input.religion?.trim() || null,
-      emergency_contact_name: input.emergencyContactName?.trim() || null,
-      emergency_contact_phone: input.emergencyContactPhone?.trim() || null,
-      emergency_contact_relationship:
-        input.emergencyContactRelationship?.trim() || null,
+    const payload: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
+
+    if (input.identificationNumber !== undefined) {
+      payload.identification_number = input.identificationNumber?.trim() || null;
+    }
+    if (input.gender !== undefined) {
+      payload.gender = input.gender?.trim() || null;
+    }
+    if (input.dateOfBirth !== undefined) {
+      payload.dateOfBirth = input.dateOfBirth?.trim() || null;
+    }
+    if (input.maritalStatus !== undefined) {
+      payload.marital_status = input.maritalStatus?.trim() || null;
+    }
+    if (input.race !== undefined) {
+      payload.race = input.race?.trim() || null;
+    }
+    if (input.religion !== undefined) {
+      payload.religion = input.religion?.trim() || null;
+    }
+    if (input.emergencyContactName !== undefined) {
+      payload.emergency_contact_name = input.emergencyContactName?.trim() || null;
+    }
+    if (input.emergencyContactPhone !== undefined) {
+      payload.emergency_contact_phone = input.emergencyContactPhone?.trim() || null;
+    }
+    if (input.emergencyContactRelationship !== undefined) {
+      payload.emergency_contact_relationship =
+        input.emergencyContactRelationship?.trim() || null;
+    }
 
     if (existingProfile?.id) {
       const { error: updateError } = await supabase

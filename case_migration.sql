@@ -72,7 +72,6 @@ set search_path = public
 as $$
 declare
   v_open_case_id uuid;
-  v_client_name text;
 begin
   -- Only execute if appointment does not already have an assigned case_id
   if new.case_id is null and new.client_id is not null and new.practitioner_id is not null then
@@ -89,13 +88,7 @@ begin
       -- Link existing latest open case
       new.case_id := v_open_case_id;
     else
-      -- Fetch client name for a friendly default title
-      select coalesce(trim(concat(first_name, ' ', last_name)), 'Client')
-      into v_client_name
-      from public.user_profile
-      where id = new.client_id;
-
-      -- Automatically create a new initial case
+      -- Automatically create a new standardized case
       insert into public."case" (
         client_id,
         practitioner_id,
@@ -109,8 +102,8 @@ begin
       ) values (
         new.client_id,
         new.practitioner_id,
-        'Initial Counselling Case - ' || v_client_name,
-        'Episode of care automatically established from initial appointment booking.',
+        'General Consultation',
+        '[System Generated] Case automatically created from client initial booking. Attending practitioner may update clinical title and description.',
         'OPEN',
         coalesce(new.appointment_date, current_date),
         null,
@@ -154,17 +147,11 @@ for all
 to authenticated
 using (
   practitioner_id = public.current_profile_id()
-  or exists (
-    select 1 from public.user_profile up 
-    where up.id = public.current_profile_id() and up.role = 'ADMIN'
-  )
+  or public.current_user_role() = 'ADMIN'
 )
 with check (
   practitioner_id = public.current_profile_id()
-  or exists (
-    select 1 from public.user_profile up 
-    where up.id = public.current_profile_id() and up.role = 'ADMIN'
-  )
+  or public.current_user_role() = 'ADMIN'
 );
 
 -- Policies for public.clinical_notes
@@ -175,15 +162,9 @@ for all
 to authenticated
 using (
   practitioner_id = public.current_profile_id()
-  or exists (
-    select 1 from public.user_profile up 
-    where up.id = public.current_profile_id() and up.role = 'ADMIN'
-  )
+  or public.current_user_role() = 'ADMIN'
 )
 with check (
   practitioner_id = public.current_profile_id()
-  or exists (
-    select 1 from public.user_profile up 
-    where up.id = public.current_profile_id() and up.role = 'ADMIN'
-  )
+  or public.current_user_role() = 'ADMIN'
 );

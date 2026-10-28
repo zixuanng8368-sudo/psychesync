@@ -11,9 +11,7 @@ import ClientMetricsCards from "./client-metrics";
 import ClientFilterBar from "./client-filter-bar";
 import { formatFullName } from "@/util/formatter";
 import {
-  AlertCircle,
   ExternalLink,
-  ShieldCheck,
   UserX,
 } from "lucide-react";
 
@@ -97,9 +95,6 @@ export default async function ClientTable({
                 <th scope="col" className="px-6 py-3.5">
                   Cases
                 </th>
-                <th scope="col" className="px-6 py-3.5">
-                  Emergency Contact
-                </th>
                 <th scope="col" className="px-6 py-3.5 text-right">
                   Actions
                 </th>
@@ -113,10 +108,6 @@ export default async function ClientTable({
                   client.middle_name,
                   client.last_name,
                 );
-
-                const hasEmergency =
-                  Boolean(client.emergency_contact_name?.trim()) &&
-                  Boolean(client.emergency_contact_phone?.trim());
 
                 return (
                   <tr
@@ -168,26 +159,7 @@ export default async function ClientTable({
                       )}
                     </td>
 
-                    {/* 5. Emergency Contact */}
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      {hasEmergency ? (
-                        <span className="inline-flex items-center gap-1 rounded-sm bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 text-xs font-medium">
-                          <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
-                          <span>
-                            {client.emergency_contact_name}
-                            {client.emergency_contact_relationship &&
-                              ` (${client.emergency_contact_relationship})`}
-                          </span>
-                        </span>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-sm bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-0.5 text-xs font-medium">
-                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                          <span>Missing</span>
-                        </span>
-                      )}
-                    </td>
-
-                    {/* 6. Actions */}
+                    {/* 5. Actions */}
                     <td className="whitespace-nowrap px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <MessageButton

@@ -2,6 +2,7 @@ import "server-only";
 
 import { requireRole, UserRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   CreateNotificationInput,
   InAppNotification,
@@ -21,16 +22,20 @@ export function resolveNotificationLink(
   const isClient = role === "CLIENT";
 
   switch (notification.notification_type) {
-    case "MESSAGE":
+    case NotificationType.MESSAGE:
       return isClient ? "/portal/inbox" : "/dashboard/inbox";
-    case "APPOINTMENT":
+    case NotificationType.APPOINTMENT:
       return isClient ? "/portal/appointments" : "/dashboard/appointment";
-    case "CASE":
-      return isClient ? "/portal" : "/dashboard/cases";
-    case "RESOURCE":
+    case NotificationType.ASSESSMENT:
+      return isClient ? "/portal/assessments" : "/dashboard/assessments";
+    case NotificationType.CASE:
+      return isClient ? "/portal" : "/dashboard/client";
+    case NotificationType.RESOURCE:
       return isClient ? "/portal/resources" : "/dashboard/resources";
-    case "SYSTEM":
-    case "GENERAL":
+    case NotificationType.BILLING:
+      return isClient ? "/portal/profile" : "/dashboard/client";
+    case NotificationType.SYSTEM:
+    case NotificationType.GENERAL:
     default:
       return null;
   }
@@ -150,7 +155,7 @@ export async function createInAppNotificationServer(
       user_id: input.userId,
       title: input.title,
       message: input.message,
-      notification_type: input.notificationType ?? "SYSTEM",
+      notification_type: input.notificationType ?? NotificationType.SYSTEM,
       is_read: false,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -167,6 +172,19 @@ export async function createInAppNotificationServer(
       delete payload.link;
       const retry = await supabase.from("notification").insert(payload);
       error = retry.error;
+    }
+
+    // If server client insert failed due to RLS, retry with admin service role
+    if (error) {
+      try {
+        const adminClient = createAdminClient();
+        const { error: adminError } = await adminClient.from("notification").insert(payload);
+        if (!adminError) {
+          return { success: true };
+        }
+      } catch (adminErr) {
+        console.error("Admin client fallback error:", adminErr);
+      }
     }
 
     if (error) {

@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { createInAppNotification } from "./notification";
+import { NotificationType } from "@/type/notification";
 
 export type MutationResult = {
   success: boolean;
@@ -76,8 +77,8 @@ export async function updateAppointmentStatus(
         userId: aptData.client_id,
         title: `Appointment ${statusLabel}`,
         message: `Your appointment on ${aptData.appointment_date || "the scheduled date"} has been ${statusLabel.toLowerCase()}.`,
-        notificationType: "APPOINTMENT",
-        link: `/portal/appointments/${appointmentId}`,
+        notificationType: NotificationType.APPOINTMENT,
+        link: `/portal/appointments`,
       });
     }
   } catch (err) {
@@ -217,7 +218,7 @@ export async function cancelClientAppointment(
         userId: appointment.practitioner_id,
         title: "Appointment Cancelled by Client",
         message: `The appointment scheduled for ${appointment.appointment_date} has been cancelled by the client.`,
-        notificationType: "APPOINTMENT",
+        notificationType: NotificationType.APPOINTMENT,
         link: `/dashboard/appointment`,
       });
     }
@@ -410,11 +411,25 @@ export async function createCaseAppointment({
     duration + bufferAfter,
   );
 
+  // Resolve practitioner: use the case's assigned practitioner if exists, else current practitioner profile
+  let targetPractitionerId = profile.id;
+  if (caseId) {
+    const { data: caseRow } = await supabase
+      .from("case")
+      .select("practitioner_id")
+      .eq("id", caseId)
+      .maybeSingle();
+
+    if (caseRow?.practitioner_id) {
+      targetPractitionerId = caseRow.practitioner_id;
+    }
+  }
+
   // 2. Strict interval collision check: candOccupiedStart < bookedOccupiedEnd && candOccupiedEnd > bookedOccupiedStart
   const { data: conflicts, error: conflictError } = await supabase
     .from("appointment")
     .select("id")
-    .eq("practitioner_id", profile.id)
+    .eq("practitioner_id", targetPractitionerId)
     .eq("appointment_date", appointmentDate)
     .not("appointment_status", "in", '("CANCEL","REJECTED")')
     .lt("occupied_start", formattedOccupiedEnd)
@@ -436,7 +451,7 @@ export async function createCaseAppointment({
   const { error: insertError } = await supabase.from("appointment").insert({
     case_id: caseId,
     client_id: clientId,
-    practitioner_id: profile.id,
+    practitioner_id: targetPractitionerId,
     service_id: serviceId,
     service_mode_id: serviceModeId,
     appointment_date: appointmentDate,
@@ -459,7 +474,7 @@ export async function createCaseAppointment({
       userId: clientId,
       title: "New Appointment Scheduled",
       message: `A new session has been scheduled for ${appointmentDate} at ${formattedStartTime.slice(0, 5)}.`,
-      notificationType: "APPOINTMENT",
+      notificationType: NotificationType.APPOINTMENT,
       link: `/portal/appointments`,
     });
   } catch (err) {

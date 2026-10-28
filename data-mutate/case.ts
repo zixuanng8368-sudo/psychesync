@@ -2,6 +2,7 @@
 
 import { createClient } from "@/lib/supabase/client";
 import { createInAppNotification } from "./notification";
+import { NotificationType } from "@/type/notification";
 import {
   CloseCaseInput,
   CreateCaseInput,
@@ -216,7 +217,7 @@ export async function closeCase(input: CloseCaseInput): Promise<MutationResult> 
         userId: existingCase.client_id,
         title: "Clinical Case Concluded",
         message: `Your clinical case has been discharged with status: Closed.`,
-        notificationType: "CASE",
+        notificationType: NotificationType.CASE,
         link: `/portal`,
       });
     }

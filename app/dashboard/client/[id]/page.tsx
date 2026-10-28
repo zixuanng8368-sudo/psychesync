@@ -4,6 +4,11 @@ import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getClientDossierById } from "@/data-access/client";
 import { getCaseClinicalNotes } from "@/data-access/clinical-notes";
+import {
+  getAssessmentAssignments,
+  getAssessmentTemplates,
+  getClientAssessmentTrendData,
+} from "@/data-access/assessment";
 import { requireRole } from "@/lib/auth";
 import { formatFullName } from "@/util/formatter";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
@@ -26,18 +31,28 @@ export default async function ClientDetailPage({
     client;
   const activeCase = cases.find((c) => c.case_status === "OPEN");
 
-  // Fetch clinical notes for all cases in parallel
-  const notesResults = await Promise.all(
-    cases.map(async (c) => {
-      const res = await getCaseClinicalNotes(c.id);
-      return { caseId: c.id, notes: res.data || [] };
-    }),
-  );
+  // Fetch clinical notes, templates, assignments, and trend data in parallel
+  const [notesResults, templatesRes, assignmentsRes, trendDataRes] =
+    await Promise.all([
+      Promise.all(
+        cases.map(async (c) => {
+          const res = await getCaseClinicalNotes(c.id);
+          return { caseId: c.id, notes: res.data || [] };
+        })
+      ),
+      getAssessmentTemplates(),
+      getAssessmentAssignments({ clientId: client.id }),
+      getClientAssessmentTrendData(client.id),
+    ]);
 
   const notesByCaseId: Record<string, ClinicalNoteItem[]> = {};
   for (const item of notesResults) {
     notesByCaseId[item.caseId] = item.notes;
   }
+
+  const templates = templatesRes.data || [];
+  const assessmentAssignments = assignmentsRes.data || [];
+  const trendData = trendDataRes.data || [];
 
   const clientName = formatFullName(
     client.first_name,
@@ -77,6 +92,7 @@ export default async function ClientDetailPage({
         createdAt={client.created_at}
         hasActiveCase={Boolean(activeCase)}
         practitionerProfileId={userProfileId}
+        cases={cases}
       />
 
       {/* 5-Tab Carepatron-Style Dossier View */}
@@ -96,6 +112,9 @@ export default async function ClientDetailPage({
         financialSummary={financialSummary}
         notesByCaseId={notesByCaseId}
         assignedPractitionerName={primaryPractitionerName}
+        templates={templates}
+        assessmentAssignments={assessmentAssignments}
+        trendData={trendData}
       />
     </main>
   );

@@ -2,20 +2,21 @@
 
 import {
   User,
-  Phone,
-  Mail,
   Calendar,
   ShieldCheck,
   ShieldAlert,
   IdCard,
   Heart,
-  Globe,
-  Edit3,
+  Phone,
+  Mail,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ClientProfileRecord } from "@/type/clients";
 import { formatDate } from "@/util/formatter";
-import EditClientProfileDialog from "./edit-client-profile-dialog";
+import EditContactDialog from "./edit-contact-dialog";
+import EditDemographicsDialog from "./edit-demographics-dialog";
+import EditIdentificationDialog from "./edit-identification-dialog";
+import EditEmergencyContactDialog from "./edit-emergency-contact-dialog";
 
 interface PersonalTabProps {
   clientId: string;
@@ -46,30 +47,7 @@ export default function PersonalTab({
 
   return (
     <div className="space-y-6">
-      {/* Top Banner with Edit Button */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-xl border border-border bg-card p-4 shadow-xs">
-        <div>
-          <h3 className="text-base font-semibold text-foreground">
-            Demographics & Record Details
-          </h3>
-          <p className="text-xs text-muted-foreground">
-            Strictly confidential client attributes governed by healthcare privacy protocols.
-          </p>
-        </div>
-
-        <EditClientProfileDialog
-          clientId={clientId}
-          profile={profile}
-          trigger={
-            <Button size="sm" className="gap-1.5 text-xs shrink-0">
-              <Edit3 className="h-3.5 w-3.5" />
-              <span>Edit Details</span>
-            </Button>
-          }
-        />
-      </div>
-
-      {/* 4-Card Carepatron-Style Grid */}
+      {/* 4-Card Focused Carepatron-Style Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Card 1: Name & Contact Details */}
         <div className="rounded-xl border border-border bg-card p-5 shadow-xs space-y-4">
@@ -78,18 +56,13 @@ export default function PersonalTab({
               <User className="h-4 w-4 text-primary" />
               <span>Name & Contact Details</span>
             </h4>
-            <EditClientProfileDialog
+            <EditContactDialog
               clientId={clientId}
-              profile={profile}
-              trigger={
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-                >
-                  <Edit3 className="h-3 w-3" />
-                  <span>Edit</span>
-                </button>
-              }
+              initialFirstName={firstName}
+              initialMiddleName={middleName}
+              initialLastName={lastName}
+              initialPhoneNumber={phoneNumber}
+              initialEmail={email}
             />
           </div>
 
@@ -125,7 +98,8 @@ export default function PersonalTab({
               <span className="text-[11px] uppercase font-medium text-muted-foreground block">
                 Phone Number
               </span>
-              <span className="font-medium text-foreground text-sm font-mono">
+              <span className="font-medium text-foreground text-sm font-mono flex items-center gap-1.5 mt-0.5">
+                <Phone className="h-3 w-3 text-muted-foreground" />
                 {phoneNumber || "-"}
               </span>
             </div>
@@ -134,7 +108,8 @@ export default function PersonalTab({
               <span className="text-[11px] uppercase font-medium text-muted-foreground block">
                 Email Address
               </span>
-              <span className="font-medium text-foreground text-sm">
+              <span className="font-medium text-foreground text-sm flex items-center gap-1.5 mt-0.5">
+                <Mail className="h-3 w-3 text-muted-foreground" />
                 {email || "-"}
               </span>
             </div>
@@ -158,19 +133,7 @@ export default function PersonalTab({
               <Heart className="h-4 w-4 text-rose-500" />
               <span>About Client</span>
             </h4>
-            <EditClientProfileDialog
-              clientId={clientId}
-              profile={profile}
-              trigger={
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-                >
-                  <Edit3 className="h-3 w-3" />
-                  <span>Edit</span>
-                </button>
-              }
-            />
+            <EditDemographicsDialog clientId={clientId} profile={profile} />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
@@ -210,7 +173,7 @@ export default function PersonalTab({
               </span>
             </div>
 
-            <div>
+            <div className="sm:col-span-2">
               <span className="text-[11px] uppercase font-medium text-muted-foreground block">
                 Religion
               </span>
@@ -228,28 +191,19 @@ export default function PersonalTab({
               <IdCard className="h-4 w-4 text-blue-500" />
               <span>Clinical Record & Identification</span>
             </h4>
-            <EditClientProfileDialog
+            <EditIdentificationDialog
               clientId={clientId}
-              profile={profile}
-              trigger={
-                <button
-                  type="button"
-                  className="text-xs font-medium text-primary hover:underline flex items-center gap-1"
-                >
-                  <Edit3 className="h-3 w-3" />
-                  <span>Edit</span>
-                </button>
-              }
+              initialIdentificationNumber={profile?.identification_number}
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div>
+            <div className="sm:col-span-2">
               <span className="text-[11px] uppercase font-medium text-muted-foreground block">
                 Identification / NRIC Number
               </span>
-              <span className="font-semibold text-foreground text-sm font-mono">
-                {profile?.identification_number || "-"}
+              <span className="font-semibold text-foreground text-sm font-mono mt-0.5 block">
+                {profile?.identification_number || "Not recorded"}
               </span>
             </div>
 
@@ -262,11 +216,11 @@ export default function PersonalTab({
               </span>
             </div>
 
-            <div className="sm:col-span-2">
+            <div>
               <span className="text-[11px] uppercase font-medium text-muted-foreground block">
                 Primary Practitioner
               </span>
-              <span className="font-medium text-foreground text-sm">
+              <span className="font-medium text-foreground text-sm block mt-1">
                 {assignedPractitionerName || "Attending Practitioner"}
               </span>
             </div>
@@ -285,15 +239,26 @@ export default function PersonalTab({
               <span>Emergency Next-of-Kin</span>
             </h4>
 
-            <span
-              className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-semibold border ${
-                hasEmergency
-                  ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                  : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
-              }`}
-            >
-              {hasEmergency ? "Verified" : "Missing"}
-            </span>
+            <div className="flex items-center gap-2">
+              <span
+                className={`inline-flex items-center rounded-sm px-2 py-0.5 text-[10px] font-semibold border ${
+                  hasEmergency
+                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                    : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
+                }`}
+              >
+                {hasEmergency ? "Verified" : "Missing"}
+              </span>
+
+              {hasEmergency && (
+                <EditEmergencyContactDialog
+                  clientId={clientId}
+                  initialName={profile?.emergency_contact_name}
+                  initialRelationship={profile?.emergency_contact_relationship}
+                  initialPhone={profile?.emergency_contact_phone}
+                />
+              )}
+            </div>
           </div>
 
           {hasEmergency ? (
@@ -320,7 +285,7 @@ export default function PersonalTab({
                 <span className="text-[11px] uppercase font-medium text-muted-foreground block">
                   Emergency Phone
                 </span>
-                <span className="font-semibold text-foreground text-sm font-mono">
+                <span className="font-semibold text-foreground text-sm font-mono mt-0.5 block">
                   {profile?.emergency_contact_phone}
                 </span>
               </div>
@@ -330,9 +295,11 @@ export default function PersonalTab({
               <p className="text-xs text-amber-700 dark:text-amber-400 bg-amber-500/10 border border-amber-500/20 rounded-md p-3 leading-relaxed">
                 No emergency next-of-kin registered on this client record. Please record next-of-kin details for clinical crisis triage.
               </p>
-              <EditClientProfileDialog
+              <EditEmergencyContactDialog
                 clientId={clientId}
-                profile={profile}
+                initialName={profile?.emergency_contact_name}
+                initialRelationship={profile?.emergency_contact_relationship}
+                initialPhone={profile?.emergency_contact_phone}
                 trigger={
                   <Button size="sm" variant="outline" className="w-full text-xs">
                     Add Emergency Next-of-Kin

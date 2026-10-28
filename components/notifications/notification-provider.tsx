@@ -23,7 +23,11 @@ import { toast } from "sonner";
 interface NotificationContextValue {
   notifications: InAppNotification[];
   unreadCount: number;
+  totalCount: number;
   isLoading: boolean;
+  isLoadingMore: boolean;
+  hasMore: boolean;
+  loadMore: () => Promise<void>;
   markAsRead: (id: number) => Promise<void>;
   markAllAsRead: () => Promise<void>;
   deleteNotification: (id: number) => Promise<void>;
@@ -57,16 +61,20 @@ function resolveFallbackLink(
   }
 
   switch (notificationType) {
-    case "MESSAGE":
+    case NotificationType.MESSAGE:
       return isClient ? "/portal/inbox" : "/dashboard/inbox";
-    case "APPOINTMENT":
+    case NotificationType.APPOINTMENT:
       return isClient ? "/portal/appointments" : "/dashboard/appointment";
-    case "CASE":
-      return isClient ? "/portal" : "/dashboard/cases";
-    case "RESOURCE":
+    case NotificationType.ASSESSMENT:
+      return isClient ? "/portal/assessments" : "/dashboard/assessments";
+    case NotificationType.CASE:
+      return isClient ? "/portal" : "/dashboard/client";
+    case NotificationType.RESOURCE:
       return isClient ? "/portal/resources" : "/dashboard/resources";
-    case "SYSTEM":
-    case "GENERAL":
+    case NotificationType.BILLING:
+      return isClient ? "/portal/profile" : "/dashboard/client";
+    case NotificationType.SYSTEM:
+    case NotificationType.GENERAL:
     default:
       return null;
   }
@@ -78,6 +86,8 @@ interface NotificationProviderProps {
   role?: "CLIENT" | "PRACTITIONER" | "ADMIN";
 }
 
+const PAGE_SIZE = 20;
+
 export function NotificationProvider({
   children,
   userProfileId,
@@ -86,24 +96,50 @@ export function NotificationProvider({
   const router = useRouter();
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
+  const [totalCount, setTotalCount] = useState<number>(0);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isLoadingMore, setIsLoadingMore] = useState<boolean>(false);
+  const [hasMore, setHasMore] = useState<boolean>(false);
 
-  // Fetch initial notifications
+  // Fetch initial notifications with pagination window
   const loadNotifications = useCallback(async () => {
     if (!userProfileId) return;
 
     try {
       const supabase = createClient();
-      const { data, error } = await supabase
-        .from("notification")
-        .select("*")
-        .eq("user_id", userProfileId)
-        .order("created_at", { ascending: false })
-        .limit(50);
+      const [
+        { data, error },
+        { count: unreadCountRes, error: unreadCountErr },
+        { count: totalCountRes, error: totalCountErr },
+      ] = await Promise.all([
+        supabase
+          .from("notification")
+          .select("*")
+          .eq("user_id", userProfileId)
+          .order("created_at", { ascending: false })
+          .range(0, PAGE_SIZE - 1),
+        supabase
+          .from("notification")
+          .select("*", { count: "exact", head: true })
+          .eq("user_id", userProfileId)
+          .eq("is_read", false),
+        supabase
+          .from("notification")
+          .select("*", { count: "exact", head: true })
+          .eq("user_id", userProfileId),
+      ]);
 
       if (error) {
         console.error("Failed to load notifications:", error);
         return;
+      }
+
+      if (unreadCountErr) {
+        console.warn("Failed to fetch exact unread count:", unreadCountErr.message);
+      }
+
+      if (totalCountErr) {
+        console.warn("Failed to fetch exact total count:", totalCountErr.message);
       }
 
       if (data) {
@@ -124,7 +160,15 @@ export function NotificationProvider({
         }));
 
         setNotifications(mapped);
-        setUnreadCount(mapped.filter((n) => !n.is_read).length);
+        setUnreadCount(
+          typeof unreadCountRes === "number"
+            ? unreadCountRes
+            : mapped.filter((n) => !n.is_read).length,
+        );
+
+        const total = typeof totalCountRes === "number" ? totalCountRes : mapped.length;
+        setTotalCount(total);
+        setHasMore(data.length === PAGE_SIZE && total > data.length);
       }
     } catch (err) {
       console.error("Error loading notifications:", err);
@@ -133,24 +177,109 @@ export function NotificationProvider({
     }
   }, [userProfileId, role]);
 
+  // Load more notifications (offset pagination)
+  const loadMore = useCallback(async () => {
+    if (!userProfileId || isLoadingMore || !hasMore) return;
+
+    setIsLoadingMore(true);
+    try {
+      const supabase = createClient();
+      const currentOffset = notifications.length;
+      const { data, error } = await supabase
+        .from("notification")
+        .select("*")
+        .eq("user_id", userProfileId)
+        .order("created_at", { ascending: false })
+        .range(currentOffset, currentOffset + PAGE_SIZE - 1);
+
+      if (error) {
+        console.error("Failed to load more notifications:", error);
+        toast.error("Failed to load more notifications.");
+        return;
+      }
+
+      if (data && data.length > 0) {
+        const mapped: InAppNotification[] = data.map((item) => ({
+          id: Number(item.id),
+          user_id: item.user_id,
+          title: item.title,
+          message: item.message,
+          notification_type: item.notification_type as NotificationType,
+          link:
+            item.link && item.link.trim().length > 0
+              ? item.link
+              : resolveFallbackLink(item.notification_type, role, item.title, item.message),
+          is_read: Boolean(item.is_read),
+          read_at: item.read_at,
+          created_at: item.created_at,
+          updated_at: item.updated_at,
+        }));
+
+        setNotifications((prev) => {
+          const existingIds = new Set(prev.map((n) => n.id));
+          const fresh = mapped.filter((n) => !existingIds.has(n.id));
+          return [...prev, ...fresh];
+        });
+
+        if (data.length < PAGE_SIZE) {
+          setHasMore(false);
+        }
+      } else {
+        setHasMore(false);
+      }
+    } catch (err) {
+      console.error("Error loading more notifications:", err);
+      toast.error("Failed to load more notifications.");
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [userProfileId, isLoadingMore, hasMore, notifications.length, role]);
+
   useEffect(() => {
-    loadNotifications();
+    let ignore = false;
+    const fetchInitial = async () => {
+      await loadNotifications();
+    };
+    if (!ignore) {
+      void fetchInitial();
+    }
+    return () => {
+      ignore = true;
+    };
   }, [loadNotifications]);
 
   // Mark single notification as read
-  const markAsRead = useCallback(async (id: number) => {
-    setNotifications((prev) =>
-      prev.map((n) =>
-        n.id === id ? { ...n, is_read: true, read_at: new Date().toISOString() } : n,
-      ),
-    );
-    setUnreadCount((prev) => Math.max(0, prev - 1));
+  const markAsRead = useCallback(
+    async (id: number) => {
+      const target = notifications.find((n) => n.id === id);
+      if (!target || target.is_read) return;
 
-    await mutateMarkAsRead(id);
-  }, []);
+      setNotifications((prev) =>
+        prev.map((n) =>
+          n.id === id ? { ...n, is_read: true, read_at: new Date().toISOString() } : n,
+        ),
+      );
+      setUnreadCount((prev) => Math.max(0, prev - 1));
+
+      const res = await mutateMarkAsRead(id, userProfileId);
+      if (!res.success) {
+        setNotifications((prev) =>
+          prev.map((n) =>
+            n.id === id ? { ...n, is_read: false, read_at: null } : n,
+          ),
+        );
+        setUnreadCount((prev) => prev + 1);
+        toast.error(res.error || "Failed to update notification.");
+      }
+    },
+    [notifications, userProfileId],
+  );
 
   // Mark all notifications as read
   const markAllAsRead = useCallback(async () => {
+    const previousNotifications = notifications;
+    const previousUnread = unreadCount;
+
     setNotifications((prev) =>
       prev.map((n) => ({
         ...n,
@@ -160,29 +289,67 @@ export function NotificationProvider({
     );
     setUnreadCount(0);
 
-    await mutateMarkAllAsRead();
-  }, []);
+    const res = await mutateMarkAllAsRead(userProfileId);
+    if (!res.success) {
+      setNotifications(previousNotifications);
+      setUnreadCount(previousUnread);
+      toast.error(res.error || "Failed to mark all as read.");
+    }
+  }, [notifications, unreadCount, userProfileId]);
 
-  // Delete single notification
+  // Delete single notification with optimistic update and rollback
   const deleteNotification = useCallback(
     async (id: number) => {
       const target = notifications.find((n) => n.id === id);
+      if (!target) return;
+
+      // Optimistic delete
       setNotifications((prev) => prev.filter((n) => n.id !== id));
-      if (target && !target.is_read) {
+      if (!target.is_read) {
         setUnreadCount((prev) => Math.max(0, prev - 1));
       }
+      setTotalCount((prev) => Math.max(0, prev - 1));
 
-      await mutateDeleteNotification(id);
+      const res = await mutateDeleteNotification(id, userProfileId);
+      if (!res.success) {
+        // Rollback state if server/DB delete failed
+        setNotifications((prev) => {
+          if (prev.some((n) => n.id === id)) return prev;
+          return [...prev, target].sort(
+            (a, b) =>
+              new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+          );
+        });
+        if (!target.is_read) {
+          setUnreadCount((prev) => prev + 1);
+        }
+        setTotalCount((prev) => prev + 1);
+        toast.error(res.error || "Failed to delete notification.");
+      }
     },
-    [notifications],
+    [notifications, userProfileId],
   );
 
-  // Clear all notifications
+  // Clear all notifications with optimistic update and rollback
   const clearAll = useCallback(async () => {
+    const previousNotifications = notifications;
+    const previousUnread = unreadCount;
+    const previousTotal = totalCount;
+
     setNotifications([]);
     setUnreadCount(0);
-    await mutateClearAllNotifications();
-  }, []);
+    setTotalCount(0);
+    setHasMore(false);
+
+    const res = await mutateClearAllNotifications(userProfileId);
+    if (!res.success) {
+      setNotifications(previousNotifications);
+      setUnreadCount(previousUnread);
+      setTotalCount(previousTotal);
+      setHasMore(previousTotal > previousNotifications.length);
+      toast.error(res.error || "Failed to clear notifications.");
+    }
+  }, [notifications, unreadCount, totalCount, userProfileId]);
 
   // Realtime subscription - single channel per provider
   useEffect(() => {
@@ -210,7 +377,7 @@ export function NotificationProvider({
             user_id: String(raw.user_id),
             title: String(raw.title),
             message: String(raw.message),
-            notification_type: (raw.notification_type as NotificationType) || "GENERAL",
+            notification_type: (raw.notification_type as NotificationType) || NotificationType.GENERAL,
             link:
               typeof raw.link === "string" && raw.link.trim().length > 0
                 ? raw.link
@@ -234,6 +401,7 @@ export function NotificationProvider({
           if (!newNotif.is_read) {
             setUnreadCount((prev) => prev + 1);
           }
+          setTotalCount((prev) => prev + 1);
 
           // Transient Sonner toast with View CTA
           toast(newNotif.title, {
@@ -262,8 +430,8 @@ export function NotificationProvider({
         },
         (payload) => {
           const raw = payload.new as Record<string, unknown>;
-          setNotifications((prev) =>
-            prev.map((n) =>
+          setNotifications((prev) => {
+            const next = prev.map((n) =>
               n.id === Number(raw.id)
                 ? {
                     ...n,
@@ -277,12 +445,9 @@ export function NotificationProvider({
                         : n.link,
                   }
                 : n,
-            ),
-          );
-
-          setNotifications((currentList) => {
-            setUnreadCount(currentList.filter((n) => !n.is_read).length);
-            return currentList;
+            );
+            setUnreadCount(next.filter((n) => !n.is_read).length);
+            return next;
           });
         },
       )
@@ -302,6 +467,7 @@ export function NotificationProvider({
             setUnreadCount(next.filter((n) => !n.is_read).length);
             return next;
           });
+          setTotalCount((prev) => Math.max(0, prev - 1));
         },
       )
       .subscribe();
@@ -315,7 +481,11 @@ export function NotificationProvider({
     () => ({
       notifications,
       unreadCount,
+      totalCount,
       isLoading,
+      isLoadingMore,
+      hasMore,
+      loadMore,
       markAsRead,
       markAllAsRead,
       deleteNotification,
@@ -326,7 +496,11 @@ export function NotificationProvider({
     [
       notifications,
       unreadCount,
+      totalCount,
       isLoading,
+      isLoadingMore,
+      hasMore,
+      loadMore,
       markAsRead,
       markAllAsRead,
       deleteNotification,

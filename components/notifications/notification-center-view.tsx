@@ -33,11 +33,14 @@ interface NotificationCenterViewProps {
 
 const NOTIFICATION_TYPES: { label: string; value: NotificationType | "ALL" }[] = [
   { label: "All Types", value: "ALL" },
-  { label: "Messages", value: "MESSAGE" },
-  { label: "Appointments", value: "APPOINTMENT" },
-  { label: "Cases", value: "CASE" },
-  { label: "Resources", value: "RESOURCE" },
-  { label: "System", value: "SYSTEM" },
+  { label: "Messages", value: NotificationType.MESSAGE },
+  { label: "Appointments", value: NotificationType.APPOINTMENT },
+  { label: "Assessments", value: NotificationType.ASSESSMENT },
+  { label: "Cases", value: NotificationType.CASE },
+  { label: "Resources", value: NotificationType.RESOURCE },
+  { label: "Billing", value: NotificationType.BILLING },
+  { label: "System", value: NotificationType.SYSTEM },
+  { label: "General", value: NotificationType.GENERAL },
 ];
 
 export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
@@ -50,24 +53,29 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
   const urlStatus = (searchParams.get("status") as "all" | "unread") || "all";
   const urlType = (searchParams.get("type") as NotificationType | "ALL") || "ALL";
 
-  // Local state for immediate typing responsiveness
+  // Local state for immediate typing responsiveness with render-time sync
   const [searchQuery, setSearchQuery] = useState(urlSearch);
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
+  if (prevUrlSearch !== urlSearch) {
+    setPrevUrlSearch(urlSearch);
+    setSearchQuery(urlSearch);
+  }
+
   const [showClearDialog, setShowClearDialog] = useState(false);
 
   const {
     notifications,
     unreadCount,
+    totalCount,
+    hasMore,
+    isLoadingMore,
+    loadMore,
     markAsRead,
     markAllAsRead,
     deleteNotification,
     clearAll,
     isLoading,
   } = useNotifications();
-
-  // Sync urlSearch into local searchQuery if URL changed externally
-  useEffect(() => {
-    setSearchQuery(urlSearch);
-  }, [urlSearch]);
 
   // Helper to update URL search parameters
   const updateUrl = useCallback(
@@ -209,7 +217,7 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
                   : "text-muted-foreground hover:text-foreground",
               )}
             >
-              All ({notifications.length})
+              All ({totalCount > notifications.length ? totalCount : notifications.length})
             </button>
             <button
               type="button"
@@ -302,6 +310,31 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
           </div>
         )}
       </div>
+
+      {/* Load More Button */}
+      {!isLoading && hasMore && (
+        <div className="flex justify-center pt-1 pb-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => loadMore()}
+            disabled={isLoadingMore}
+            className="text-xs px-6 gap-2"
+          >
+            {isLoadingMore ? (
+              <>
+                <span className="size-3.5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+                <span>Loading older notifications...</span>
+              </>
+            ) : (
+              <span>
+                Load more notifications
+                {totalCount > 0 ? ` (${notifications.length} of ${totalCount})` : ""}
+              </span>
+            )}
+          </Button>
+        </div>
+      )}
     
       {/* Clear All Notifications Confirmation Dialog */}
       <Dialog open={showClearDialog} onOpenChange={setShowClearDialog}>

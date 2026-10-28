@@ -3,7 +3,7 @@
 > **Project Name:** PsycheSync (Final Year Project)  
 > **Tech Stack:** Next.js 16 (App Router), React 19, TypeScript 5, Tailwind CSS v4, Supabase (PostgreSQL, Realtime, Auth with TOTP MFA, Storage), Tiptap v3 Editor, Shadcn UI / Radix UI, Sonner, Third-Party WebRTC (LiveKit / Daily.co).  
 > **Document Status:** Complete Architecture, Schema Audit & Technical Specifications  
-> **Last Updated:** 2026-10-24  
+> **Last Updated:** 2026-10-28  
 
 ---
 
@@ -18,6 +18,7 @@
 4. **Strictly Isolated Realtime Messaging (Confidentiality):** Enable 1-on-1 messaging between clients and practitioners via Supabase Realtime **only** if an active clinical relationship exists (via `appointment` or `case`). Client-to-client communication is strictly prohibited.
 5. **In-Appointment Voice Consultations (Third-Party WebRTC):** Direct, browser-based voice calling embedded into appointment sessions using healthcare-compliant WebRTC (LiveKit / Daily.co) — **strictly avoiding Google Meet**.
 6. **Billing & Invoicing System:** Complete financial tracking leveraging existing `invoice`, `invoice_item`, and appointment billing statuses (`BILLED`, `UNBILLED`).
+7. **Clinical Assessment & Psychometric Measurement Module:** Administer standardized psychometric instruments (PHQ-9, DASS-21, GAD-7) and practitioner custom-built questionnaires with algebraic formula evaluation, dimensional subscales, longitudinal trajectory charts in client dossiers, and clinician-controlled outcome sharing.
 
 ---
 
@@ -153,6 +154,15 @@ erDiagram
     conversation ||--o{ message : "contains"
     
     invoice ||--o{ payment : "paid via (using enums)"
+    
+    user_profile ||--o{ assessment_template : "authors custom instruments"
+    assessment_template ||--o{ assessment_question : "contains"
+    assessment_template ||--o{ assessment_assignment : "instantiated as"
+    user_profile ||--o{ assessment_assignment : "practitioner assigns / client receives"
+    "case" ||--o{ assessment_assignment : "optionally groups"
+    appointment ||--o{ assessment_assignment : "optionally schedules for"
+    assessment_assignment ||--o| assessment_response : "records outcome"
+    assessment_response ||--o{ assessment_response_item : "itemizes responses"
 ```
 
 ---
@@ -1069,20 +1079,33 @@ The in-app notification module delivers real-time notifications to users across 
 4. **Dedicated Notification Center (`NotificationCenterView`):**
    - Available at `/portal/notifications`, `/dashboard/notifications`, and `/admin/notifications`.
    - Features URL `searchParams`-synchronized search (`?search=`), status filtering (`?status=unread`), and category pills (`?type=APPOINTMENT`).
-   - Supports bulk actions: "Mark all as read" and "Clear all".
+   - Supports bulk actions: "Mark all as read" and "Clear all" (with Radix UI modal confirmation).
+   - Supports "Load more notifications" pagination window (`PAGE_SIZE = 20`) with total notification counter and loading spinners.
 
 ---
 
 ### 13.2. Data Model & Database Schema (`public.notification`)
 
 ```sql
+-- PostgreSQL notification type enum
+create type public.notification_type as enum (
+  'GENERAL',
+  'MESSAGE',
+  'APPOINTMENT',
+  'ASSESSMENT',
+  'CASE',
+  'RESOURCE',
+  'BILLING',
+  'SYSTEM'
+);
+
 create table if not exists public.notification (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.user_profile(id) on delete cascade,
   title text not null,
   message text not null,
-  notification_type text not null default 'SYSTEM', -- 'MESSAGE' | 'APPOINTMENT' | 'CASE' | 'RESOURCE' | 'SYSTEM'
-  link text null,                                   -- Relative route (e.g. '/portal/appointments/123')
+  notification_type text not null default 'GENERAL', -- References notification_type enum values
+  link text null,                                   -- Relative route (e.g. '/portal/appointments')
   is_read boolean not null default false,
   read_at timestamp with time zone null,
   created_at timestamp with time zone not null default now(),
@@ -1095,11 +1118,85 @@ create index if not exists idx_notification_user_unread
 
 -- Realtime Publication
 alter publication supabase_realtime add table public.notification;
+
+-- Row Level Security (RLS)
+alter table public.notification enable row level security;
+
+-- Users can view their own notifications
+create policy "Users can view own notifications"
+  on public.notification for select
+  using (user_id = public.current_profile_id());
+
+-- Users can update their own notifications (e.g., mark as read)
+create policy "Users can update own notifications"
+  on public.notification for update
+  using (user_id = public.current_profile_id())
+  with check (user_id = public.current_profile_id());
+
+-- Users can delete their own notifications (individual trash bin & clear all)
+create policy "Users can delete own notifications"
+  on public.notification for delete
+  using (user_id = public.current_profile_id());
+
+-- Database Server Function: Safe cross-user notification delivery (SECURITY DEFINER)
+-- Bypasses direct INSERT RLS without needing Next.js Server Actions or API routes
+create or replace function public.send_in_app_notification(
+  p_user_id uuid,
+  p_title text,
+  p_message text,
+  p_type text default 'GENERAL',
+  p_link text default null
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_notif_id bigint;
+begin
+  if auth.uid() is null then
+    raise exception 'Authentication required';
+  end if;
+
+  insert into public.notification (
+    user_id,
+    title,
+    message,
+    notification_type,
+    link,
+    is_read,
+    created_at,
+    updated_at
+  ) values (
+    p_user_id,
+    p_title,
+    p_message,
+    p_type,
+    p_link,
+    false,
+    now(),
+    now()
+  )
+  returning id into v_notif_id;
+
+  return v_notif_id;
+end;
+$$;
 ```
 
 #### TypeScript Types (`type/notification.ts`):
 ```ts
-export type NotificationType = "MESSAGE" | "APPOINTMENT" | "CASE" | "RESOURCE" | "SYSTEM";
+export enum NotificationType {
+  GENERAL = "GENERAL",
+  MESSAGE = "MESSAGE",
+  APPOINTMENT = "APPOINTMENT",
+  ASSESSMENT = "ASSESSMENT",
+  CASE = "CASE",
+  RESOURCE = "RESOURCE",
+  BILLING = "BILLING",
+  SYSTEM = "SYSTEM",
+}
 
 export interface CreateNotificationInput {
   userId: string;                   // Must be user_profile.id (NOT auth.users.id)
@@ -1114,13 +1211,17 @@ export interface CreateNotificationInput {
 
 ### 13.3. How to Create Notifications (Cross-Module Developer Guide)
 
-Depending on where your module executes (Client Component / Mutation vs. Server Route Handler / Webhook vs. Database Trigger), use the appropriate method below.
+Depending on where your module executes (Client Component / Mutation vs. Server-Only Function vs. Database Trigger), use the appropriate method below.
+
+> [!IMPORTANT]
+> **No Server Actions or API Routes Needed**: To maintain a pure Supabase architecture, client-side mutations do NOT require Next.js Server Actions (`"use server"`) or custom API endpoints (`/api/...`). Notifications are dispatched through the PostgreSQL `SECURITY DEFINER` server function `public.send_in_app_notification(...)` via `supabase.rpc(...)`.
 
 #### Method 1: Client-Side Mutations (`data-mutate/*.ts` or Client Components)
-Use `createInAppNotification` from `@/data-mutate/notification`.
+Use `createInAppNotification` from `@/data-mutate/notification`. Under the hood, this calls the database server function `public.send_in_app_notification` via `supabase.rpc()`:
 
 ```ts
 import { createInAppNotification } from "@/data-mutate/notification";
+import { NotificationType } from "@/type/notification";
 
 // Example: Triggered when client submits session feedback
 export async function submitAppointmentFeedback(input: FeedbackInput) {
@@ -1128,13 +1229,13 @@ export async function submitAppointmentFeedback(input: FeedbackInput) {
   const { data, error } = await supabase.from("appointment_feedback").insert(...);
   if (error) return { success: false, error: error.message };
 
-  // 2. Dispatch in-app notification (wrap in try/catch to ensure non-blocking dispatch)
+  // 2. Dispatch in-app notification via DB Server Function (wrap in try/catch to ensure non-blocking dispatch)
   try {
     await createInAppNotification({
       userId: input.practitionerId,       // Target user's profile ID
       title: "New Session Feedback",
       message: `A client left a ${input.rating}-star review for consultation on ${input.sessionDate}.`,
-      notificationType: "APPOINTMENT",
+      notificationType: NotificationType.APPOINTMENT,
       link: `/dashboard/appointment/${input.appointmentId}`,
     });
   } catch (notifErr) {
@@ -1145,11 +1246,12 @@ export async function submitAppointmentFeedback(input: FeedbackInput) {
 }
 ```
 
-#### Method 2: Server-Side Handlers (`app/api/.../route.ts`, Server Actions, Webhooks)
-Use `createInAppNotificationServer` from `@/data-access/notification`.
+#### Method 2: Server-Only Handlers (`data-access/notification.ts`, Background Workers)
+Use `createInAppNotificationServer` from `@/data-access/notification`. Under the hood, this uses `createAdminClient()` (service role) to insert directly on the server without client RLS restrictions:
 
 ```ts
 import { createInAppNotificationServer } from "@/data-access/notification";
+import { NotificationType } from "@/type/notification";
 
 // Example: ToyyibPay Payment Webhook Handler (app/api/billing/payment-callback/route.ts)
 export async function POST(req: Request) {
@@ -1161,7 +1263,7 @@ export async function POST(req: Request) {
     userId: invoice.client_id,
     title: "Payment Received",
     message: `Payment of RM ${(invoice.total_amount).toFixed(2)} for Invoice #${invoice.invoice_number} was successfully processed.`,
-    notificationType: "SYSTEM",
+    notificationType: NotificationType.BILLING,
     link: `/portal/invoices/${invoice.id}`,
   });
 
@@ -1225,24 +1327,24 @@ The following matrix documents all in-app notification triggers across the Psych
 | Module | Event Trigger | Code Location / Mechanism | Recipient | Type | Notification Title & Destination Link | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
 | **Inbox Messaging** | Direct message received | DB Trigger: `trg_notify_message_recipient` on `public.message` | Recipient (Client / Clinician) | `MESSAGE` | `"New message from [Sender]"`<br>`/portal/inbox` or `/dashboard/inbox` | **COMPLETED** |
-| **Appointments** | Status updated (`COMPLETED`, `NO_SHOW`, `CANCEL`) | `data-mutate/appointment.ts`<br>`updateAppointmentStatus()` | Client | `APPOINTMENT` | `"Appointment [Status]"`<br>`/portal/appointments/[id]` | **COMPLETED** |
+| **Appointments** | Status updated (`COMPLETED`, `NO_SHOW`, `CANCEL`) | `data-mutate/appointment.ts`<br>`updateAppointmentStatus()` | Client | `APPOINTMENT` | `"Appointment [Status]"`<br>`/portal/appointments` | **COMPLETED** |
 | **Appointments** | Session cancelled by client | `data-mutate/appointment.ts`<br>`cancelClientAppointment()` | Practitioner | `APPOINTMENT` | `"Appointment Cancelled by Client"`<br>`/dashboard/appointment` | **COMPLETED** |
 | **Appointments** | Follow-up booked from Case Workspace | `data-mutate/appointment.ts`<br>`createCaseAppointment()` | Client | `APPOINTMENT` | `"New Appointment Scheduled"`<br>`/portal/appointments` | **COMPLETED** |
 | **Case Management** | Episode of care closed / discharged | `data-mutate/case.ts`<br>`closeCase()` | Client | `CASE` | `"Clinical Case Concluded"`<br>`/portal` | **COMPLETED** |
+| **Clinical Assessments** | Clinician assigns assessment to client | `data-mutate/assessment.ts`<br>`assignAssessment()` | Client | `ASSESSMENT` | `"New Clinical Assessment Assigned"`<br>`/portal/assessments` | **COMPLETED** |
 | **Appointments** | Client self-service booking from portal | `app/portal/appointments/new/...`<br>`booking-form.tsx` | Practitioner | `APPOINTMENT` | `"New Appointment Booked"`<br>`/dashboard/appointment` | **WORKING IN PROGRESS** |
 | **Appointments** | Client reschedules consultation | `app/portal/appointments/[id]/edit/...`<br>`edit-form.tsx` | Practitioner | `APPOINTMENT` | `"Appointment Rescheduled"`<br>`/dashboard/appointment` | **WORKING IN PROGRESS** |
 | **Appointments** | Client submits 1-5 star session feedback | `data-mutate/appointment.ts`<br>`submitAppointmentFeedback()` | Practitioner | `APPOINTMENT` | `"New Client Feedback"`<br>`/dashboard/appointment/[id]` | **WORKING IN PROGRESS** |
 | **Case Management** | Initial episode of care opened for client | `data-mutate/case.ts`<br>`createCase()` | Client | `CASE` | `"Clinical Case Opened"`<br>`/portal` | **HAVEN'T STARTED** |
 | **Case Management** | Treatment goals or modality updated | `data-mutate/case.ts`<br>`updateCase()` | Client | `CASE` | `"Treatment Plan Updated"`<br>`/portal` | **HAVEN'T STARTED** |
-| **Billing & Payments**| Practitioner / Admin issues new bill | `data-mutate/billing.ts`<br>`createInvoice()` | Client | `SYSTEM` | `"New Invoice Issued"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
-| **Billing & Payments**| ToyyibPay online payment processed | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Client | `SYSTEM` | `"Payment Receipt"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
-| **Billing & Payments**| ToyyibPay payment processed (Notification to Clinician) | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Practitioner | `SYSTEM` | `"Client Paid Invoice"`<br>`/dashboard/billing` | **HAVEN'T STARTED** |
-| **Billing & Payments**| ToyyibPay payment failed or expired | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Client | `SYSTEM` | `"Payment Failed"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
+| **Billing & Payments**| Practitioner / Admin issues new bill | `data-mutate/billing.ts`<br>`createInvoice()` | Client | `BILLING` | `"New Invoice Issued"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
+| **Billing & Payments**| ToyyibPay online payment processed | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Client | `BILLING` | `"Payment Receipt"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
+| **Billing & Payments**| ToyyibPay payment processed (Notification to Clinician) | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Practitioner | `BILLING` | `"Client Paid Invoice"`<br>`/dashboard/billing` | **HAVEN'T STARTED** |
+| **Billing & Payments**| ToyyibPay payment failed or expired | `app/api/billing/payment-callback`<br>ToyyibPay Webhook Handler | Client | `BILLING` | `"Payment Failed"`<br>`/portal/invoices/[id]` | **HAVEN'T STARTED** |
 | **Resource Library** | Practitioner assigns / shares resource | `data-mutate/resource.ts`<br>`assignResource()` | Client | `RESOURCE` | `"New Clinical Resource"`<br>`/portal/resources/[id]` | **HAVEN'T STARTED** |
 | **Resource Library** | New psychoeducational content published | `data-mutate/resource.ts`<br>`publishResource()` | All Active Clients | `RESOURCE` | `"New Resource in Library"`<br>`/portal/resources/[id]` | **HAVEN'T STARTED** |
 | **Telehealth** | Clinician starts WebRTC voice/video room | `data-mutate/telehealth.ts`<br>`startCallSession()` | Client | `APPOINTMENT` | `"Practitioner Joined Call"`<br>`/portal/appointments/[id]/call` | **HAVEN'T STARTED** |
 | **Admin Management** | Practitioner assigned new clinical service | `app/api/admin/practitioner`<br>Service Assignment Handler | Practitioner | `SYSTEM` | `"Service Assignment Updated"`<br>`/dashboard/settings` | **HAVEN'T STARTED** |
-
 
 ---
 
@@ -1253,11 +1355,20 @@ The following matrix documents all in-app notification triggers across the Psych
 2. **Non-Blocking Execution (Graceful Failure):**
    - Notification dispatch should **never** cause the primary business transaction to fail. Always wrap `createInAppNotification` / `createInAppNotificationServer` calls in a `try/catch` block.
 3. **Deep Link Routes Must Be Relative:**
-   - Set `link` as an internal relative path starting with `/` (e.g., `/portal/appointments/123`, `/dashboard/inbox?id=abc`). The `NotificationItem` and Sonner toast button use Next.js `router.push(notification.link)` for client-side transitions.
+   - Set `link` as an internal relative path starting with `/` (e.g., `/portal/appointments`, `/dashboard/inbox?id=abc`). The `NotificationItem` and Sonner toast button use Next.js `router.push(notification.link)` for client-side transitions.
 4. **Role Link Auto-Resolution Fallback:**
-   - If `link` is omitted or `null`, `resolveNotificationLink()` in `data-access/notification.ts` will automatically route the user to their appropriate role hub based on `notification_type` (`/portal/inbox` for clients, `/dashboard/inbox` for practitioners).
+   - If `link` is omitted or `null`, `resolveFallbackLink()` will automatically route the user to their appropriate role hub based on `notification_type` (`/portal/inbox` for clients, `/dashboard/inbox` for practitioners; `/portal/appointments` for clients, `/dashboard/appointment` for practitioners; `/portal` for clients, `/dashboard/client` for practitioners).
 5. **Realtime Payload Size:**
    - Keep `message` under 250 characters. Detailed summaries belong on the target resource page linked via `link`.
+6. **Cross-User Dispatch via Database Server Function (No API Routes / Server Actions):**
+   - Under Supabase RLS, clients cannot directly insert into `public.notification` where `user_id != auth.uid()`.
+   - Dispatching notifications from the browser must call `createInAppNotification()` from `data-mutate/notification.ts`, which invokes the PostgreSQL `SECURITY DEFINER` function `public.send_in_app_notification(...)` via `supabase.rpc(...)`.
+   - **Do NOT create Next.js Server Actions (`"use server"`) or Next.js API routes (`/api/...`)** for this functionality.
+7. **Pagination & "Load More" Architecture:**
+   - Initial fetch retrieves the first page (`PAGE_SIZE = 20`) via `.range(0, 19)`.
+   - Parallel queries retrieve the exact unread count and exact total count via `{ count: "exact", head: true }`.
+   - When `hasMore` is true, clicking "Load more notifications" in `NotificationCenterView` invokes `loadMore()` in `NotificationProvider`, querying the next window `.range(currentOffset, currentOffset + PAGE_SIZE - 1)` without refetching already-loaded items.
+   - Realtime listeners adjust `totalCount` and `unreadCount` dynamically on `INSERT`, `UPDATE`, and `DELETE`.
 
 
 | File / Component | Responsibility |
@@ -1545,3 +1656,139 @@ To optimize daily practitioner workflow and scheduling clarity, the Appointment 
 ### 15.4. Telehealth & Client Dossier Cross-Module Ergonomics
 - **Quick-Launch Telehealth:** Integrated direct "Join Call" buttons into `overview-tab.tsx` and `appointments-tab.tsx` within the practitioner 5-tab client dossier (`app/dashboard/client/[id]`) for active upcoming online consultations.
 - **Bidirectional In-App Notifications:** Automated realtime alerts triggered when either practitioner or client enters the telehealth consultation room, equipped with unread notification deduplication to prevent spamming.
+
+---
+
+## 16. Clinical Assessment & Psychometric Measurement Module Design (Validated Measures, Custom Algebraic Formulas, Longitudinal Trajectory & Ethical Client Access)
+
+### 16.1. Module Overview & Clinical Purpose
+The **Clinical Assessment & Psychometric Measurement Module** delivers an enterprise-grade measurement-based care (MBC) system for PsycheSync. It empowers mental health practitioners to administer standardized, validated clinical questionnaires (e.g., PHQ-9 for Depression, DASS-21 for Depression/Anxiety/Stress, GAD-7 for Anxiety) or author their own custom psychological instruments with dynamic point aggregation, weighted subscale categories, and custom algebraic formulas.
+
+Key clinical capabilities include:
+1. **Multi-Tier Assessment Catalog:** Differentiates between Standard Clinical Instruments (PHQ-9, DASS-21, GAD-7), Clinic Templates (administrator-managed), and "Your Assessments" (authored exclusively by the logged-in clinician).
+2. **Interactive Assessment Builder:** WYSIWYG form designer supporting 5 question types (Likert Scale, Single Choice, Multiple Choice, Open Text, Boolean), dynamic subscale categorizer, hybrid formula editor, and real-time live test simulator.
+3. **Card-Driven Direct Assignment:** Clinicians assign an instrument directly to an accessible client from its catalog card in one click, with optional linkage to active cases or appointments.
+4. **Strict Ethical Client Access Scoping:** Practitioners can only view and assign assessments to clients with whom they have an active or past `case` or `appointment`. Unauthorized assignments are rejected at the UI, Server Function, and PostgreSQL RLS layers.
+5. **Calm, Distraction-Free Client Portal Experience:** Clients encounter assigned questionnaires through portal home banners, navigation tabs, and in-app alerts. Single-page tranquil layout with sticky progress tracking and supportive completion messaging.
+6. **Clinician-Controlled Transparency Gate:** Submissions are scored instantly by an automated engine, but raw scores and diagnostic interpretations remain confidential to the clinician until explicitly released via the "Share with Client" toggle.
+7. **Longitudinal Trajectory in Client Dossier:** Dedicated "Assessments" tab inside `app/dashboard/client/[id]` displaying multi-session Recharts trend lines, dimensional subscale radar/bar profiles, and item audit trails.
+
+---
+
+### 16.2. Detailed Schema Specifications for the 5 Assessment Tables
+
+The assessment module introduces 5 PostgreSQL tables in the `public` schema:
+
+#### 1. Table: `public.assessment_template`
+Stores psychometric instrument definitions, scoring configurations, formulas, and clinical cutoff intervals.
+- `id`: `uuid` PRIMARY KEY DEFAULT `gen_random_uuid()`
+- `practitioner_id`: `uuid` NULL REFERENCES `public.user_profile(id)` ON DELETE SET NULL (`NULL` for system-wide standard instruments like PHQ-9 & DASS-21).
+- `title`: `text` NOT NULL (e.g., "Patient Health Questionnaire-9").
+- `description`: `text` NULL (Clinical background and diagnostic indications).
+- `instructions`: `text` NULL (Standardized instructions displayed to the patient).
+- `category`: `text` NOT NULL DEFAULT 'GENERAL' (`'DEPRESSION'`, `'ANXIETY'`, `'STRESS'`, `'INTAKE'`, `'GENERAL'`, `'CUSTOM'`).
+- `is_system`: `boolean` NOT NULL DEFAULT false (`true` for validated standard instruments editable by Admins).
+- `estimated_minutes`: `integer` NOT NULL DEFAULT 5.
+- `calculation_type`: `text` NOT NULL DEFAULT 'TOTAL_SUM' (`'TOTAL_SUM'`, `'SUBSCALE_ONLY'`, `'CUSTOM_FORMULA'`, `'AVERAGE_SCORE'`).
+- `formula`: `text` NULL (e.g. `"(cat1 + cat2 + cat3) / 2"` for custom algebraic math).
+- `categories`: `jsonb` NOT NULL DEFAULT '[]'::jsonb (Array of `{ id, name, aggregation, multiplier, ranges: [...] }`).
+- `global_ranges`: `jsonb` NOT NULL DEFAULT '[]'::jsonb (Array of `{ min, max, label, severity, description }`).
+- `status`: `text` NOT NULL DEFAULT 'ACTIVE' (`'ACTIVE'`, `'DRAFT'`, `'ARCHIVED'`).
+- `created_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+- `updated_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+
+#### 2. Table: `public.assessment_question`
+Stores individual questionnaire items, choice options, point weights, and risk alert triggers.
+- `id`: `uuid` PRIMARY KEY DEFAULT `gen_random_uuid()`
+- `template_id`: `uuid` NOT NULL REFERENCES `public.assessment_template(id)` ON DELETE CASCADE.
+- `question_order`: `integer` NOT NULL.
+- `prompt`: `text` NOT NULL (Question text).
+- `description`: `text` NULL (Clarifying subtitle or guidance).
+- `question_type`: `text` NOT NULL DEFAULT 'LIKERT' (`'LIKERT'`, `'SINGLE_CHOICE'`, `'MULTIPLE_CHOICE'`, `'TEXT'`, `'BOOLEAN'`).
+- `subscale_id`: `text` NULL (Subscale category key, e.g., `'cat1'`, `'depression'`, `'anxiety'`, `'stress'`).
+- `is_required`: `boolean` NOT NULL DEFAULT true.
+- `options`: `jsonb` NOT NULL DEFAULT '[]'::jsonb (Array of `{ label: string, score: number, flag_critical?: boolean }`).
+- `critical_alert_threshold`: `numeric` NULL (Score threshold that flags critical risk notice for clinician evaluation, e.g. PHQ-9 Q9 >= 1).
+- `created_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+- `updated_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+
+#### 3. Table: `public.assessment_assignment`
+Tracks the lifecycle of an instrument assigned by a clinician to a client.
+- `id`: `uuid` PRIMARY KEY DEFAULT `gen_random_uuid()`
+- `template_id`: `uuid` NOT NULL REFERENCES `public.assessment_template(id)` ON DELETE RESTRICT.
+- `practitioner_id`: `uuid` NOT NULL REFERENCES `public.user_profile(id)` ON DELETE CASCADE.
+- `client_id`: `uuid` NOT NULL REFERENCES `public.user_profile(id)` ON DELETE CASCADE.
+- `case_id`: `uuid` NULL REFERENCES `public."case"(id)` ON DELETE SET NULL.
+- `appointment_id`: `uuid` NULL REFERENCES `public.appointment(id)` ON DELETE SET NULL.
+- `status`: `text` NOT NULL DEFAULT 'ASSIGNED' (`'ASSIGNED'`, `'IN_PROGRESS'`, `'SUBMITTED'`, `'REVIEWED'`, `'EXPIRED'`).
+- `due_date`: `timestamp with time zone` NULL.
+- `practitioner_notes`: `text` NULL.
+- `assigned_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+- `started_at`: `timestamp with time zone` NULL.
+- `completed_at`: `timestamp with time zone` NULL.
+- `created_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+- `updated_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+
+#### 4. Table: `public.assessment_response`
+Records calculated outcomes, dimensional subscale scores, clinician feedback, and patient sharing settings.
+- `id`: `uuid` PRIMARY KEY DEFAULT `gen_random_uuid()`
+- `assignment_id`: `uuid` NOT NULL UNIQUE REFERENCES `public.assessment_assignment(id)` ON DELETE CASCADE.
+- `total_score`: `numeric` NOT NULL DEFAULT 0.
+- `category_scores`: `jsonb` NOT NULL DEFAULT '{}'::jsonb (Key-value map of subscale IDs to calculated scores).
+- `severity_level`: `text` NOT NULL DEFAULT 'NORMAL' (`'NORMAL'`, `'MINIMAL'`, `'MILD'`, `'MODERATE'`, `'SEVERE'`, `'EXTREMELY_SEVERE'`).
+- `interpretation_summary`: `text` NULL.
+- `has_critical_flag`: `boolean` NOT NULL DEFAULT false.
+- `critical_flags_detail`: `jsonb` NOT NULL DEFAULT '[]'::jsonb.
+- `share_with_client`: `boolean` NOT NULL DEFAULT false.
+- `practitioner_feedback`: `text` NULL.
+- `reviewed_at`: `timestamp with time zone` NULL.
+- `reviewed_by`: `uuid` NULL REFERENCES `public.user_profile(id)` ON DELETE SET NULL.
+- `submitted_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+- `created_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+- `updated_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+
+#### 5. Table: `public.assessment_response_item`
+Stores granular per-question client responses for auditability and item-level clinical analysis.
+- `id`: `uuid` PRIMARY KEY DEFAULT `gen_random_uuid()`
+- `response_id`: `uuid` NOT NULL REFERENCES `public.assessment_response(id)` ON DELETE CASCADE.
+- `question_id`: `uuid` NOT NULL REFERENCES `public.assessment_question(id)` ON DELETE RESTRICT.
+- `selected_option_index`: `integer` NULL.
+- `selected_option_label`: `text` NULL.
+- `score_awarded`: `numeric` NOT NULL DEFAULT 0.
+- `text_response`: `text` NULL.
+- `subscale_id`: `text` NULL.
+- `created_at`: `timestamp with time zone` NOT NULL DEFAULT `now()`.
+
+---
+
+### 16.3. Complete Database Tables Reference Table (All 25 Tables in PsycheSync)
+
+The following master table reflects every table registered in the Supabase PostgreSQL database:
+
+| # | Table Name | Primary Key | Key Foreign Keys | Primary Role & Domain |
+|---|---|---|---|---|
+| 1 | **`user_profile`** | `id` (UUID) | `user_id` -> `auth.users` | Platform identities, authentication roles (`CLIENT`, `PRACTITIONER`, `ADMIN`), contact data. |
+| 2 | **`client_profile`** | `id` (UUID) | `client_id` -> `user_profile` | Client demographics, emergency contacts, identity numbers. |
+| 3 | **`practitioner_profile`** | `id` (UUID) | `practitioner_id` -> `user_profile` | Clinician credentials, licenses, specializations, professional bios. |
+| 4 | **`service`** | `id` (UUID) | None | Counselling services, durations, pricing, buffer intervals. |
+| 5 | **`service_mode`** | `id` (UUID) | `service_id` -> `service` | Service delivery modes (`PHYSICAL`, `ONLINE`, `BOTH`). |
+| 6 | **`practitioner_service`** | `id` (UUID) | `practitioner_id`, `service_id` | Clinician-service assignment junction table. |
+| 7 | **`availability`** | `id` (UUID) | `practitioner_id` -> `user_profile` | Recurring clinician working hours by day of the week. |
+| 8 | **`"case"`** | `id` (UUID) | `client_id`, `practitioner_id` | Formal counselling episodes, treatment plans, DSM-5 diagnoses, status. |
+| 9 | **`appointment`** | `id` (UUID) | `client_id`, `practitioner_id`, `service_id`, `case_id` | Consultations, occupied slot times, session and billing statuses. |
+| 10 | **`clinical_notes`** | `id` (UUID) | `appointment_id`, `practitioner_id` | Confidential SOAP clinical progress notes and locking timestamps. |
+| 11 | **`appointment_feedback`** | `id` (UUID) | `appointment_id`, `client_id`, `practitioner_id` | Post-consultation client ratings and feedback. |
+| 12 | **`assessment_template`** | `id` (UUID) | `practitioner_id` -> `user_profile` | Standard and custom assessment definitions, scoring formulas, cutoff ranges. |
+| 13 | **`assessment_question`** | `id` (UUID) | `template_id` -> `assessment_template` | Assessment items, response options, scores, critical risk thresholds. |
+| 14 | **`assessment_assignment`** | `id` (UUID) | `template_id`, `practitioner_id`, `client_id`, `case_id` | Clinical instrument assignment tracking, deadlines, instructions. |
+| 15 | **`assessment_response`** | `id` (UUID) | `assignment_id` -> `assessment_assignment` | Calculated total scores, subscale breakdowns, severity levels, risk flags, sharing toggle. |
+| 16 | **`assessment_response_item`**| `id` (UUID) | `response_id`, `question_id` | Itemized patient answers, scores awarded, and subscale keys. |
+| 17 | **`invoice`** | `id` (UUID) | None | Invoices, serial numbers, subtotals, discounts, grand totals, statuses. |
+| 18 | **`invoice_item`** | `id` (UUID) | `invoice_id`, `appointment_id` | Invoice line items, quantities, unit prices, line totals. |
+| 19 | **`payment`** | `id` (UUID) | `invoice_id` -> `invoice` | Transaction records, payment methods, ToyyibPay references, statuses. |
+| 20 | **`notification`** | `id` (BIGINT) | `user_id` -> `user_profile` | System alerts, notification types, messages, deep links, read status. |
+| 21 | **`feedback`** | `id` (UUID) | None | System-wide general user suggestions and bug reports. |
+| 22 | **`resource`** | `id` (UUID) | `practitioner_id` -> `user_profile` | Psychoeducational library articles, worksheets, Tiptap JSONB content. |
+| 23 | **`resource_comment`** | `id` (UUID) | `resource_id`, `user_id`, `parent_comment_id` | Threaded discussion comments on educational resources. |
+| 24 | **`conversation`** | `id` (UUID) | `client_id`, `practitioner_id` | 1-on-1 isolated realtime messaging threads between clinician and client. |
+| 25 | **`message`** | `id` (UUID) | `conversation_id`, `sender_id` | Realtime messages, text content, delivery and read timestamps. |

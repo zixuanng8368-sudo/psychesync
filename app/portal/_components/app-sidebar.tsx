@@ -5,6 +5,7 @@ import {
   Bell,
   BookOpen,
   Bot,
+  ClipboardList,
   Command,
   Settings2,
   SquareTerminal,
@@ -37,6 +38,11 @@ const data = {
       title: "Appointment",
       url: "/portal/appointments",
       icon: SquareTerminal,
+    },
+    {
+      title: "Assessments",
+      url: "/portal/assessments",
+      icon: ClipboardList,
     },
     {
       title: "Inbox",

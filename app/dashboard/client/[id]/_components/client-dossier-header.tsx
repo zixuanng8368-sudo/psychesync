@@ -2,7 +2,9 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { MessageButton } from "@/components/inbox/message-button";
 import { NewCaseDialog } from "@/components/cases/new-case-dialog";
 import { formatDate } from "@/util/formatter";
-import { Calendar, Mail, Phone, ShieldCheck, User } from "lucide-react";
+import { Calendar, Mail, Phone } from "lucide-react";
+import { ClientDossierCase } from "@/type/clients";
+import CreateClientAppointmentDialog from "./create-client-appointment-dialog";
 
 interface ClientDossierHeaderProps {
   clientId: string;
@@ -13,6 +15,7 @@ interface ClientDossierHeaderProps {
   createdAt: string;
   hasActiveCase: boolean;
   practitionerProfileId: string;
+  cases?: ClientDossierCase[];
 }
 
 export default function ClientDossierHeader({
@@ -24,6 +27,7 @@ export default function ClientDossierHeader({
   createdAt,
   hasActiveCase,
   practitionerProfileId,
+  cases = [],
 }: Readonly<ClientDossierHeaderProps>) {
   return (
     <div className="rounded-xl border border-border bg-card p-6 shadow-xs">
@@ -73,7 +77,14 @@ export default function ClientDossierHeader({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 self-start md:self-center">
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
+          <CreateClientAppointmentDialog
+            clientId={clientId}
+            clientName={clientName}
+            cases={cases}
+            practitionerProfileId={practitionerProfileId}
+          />
+          <NewCaseDialog clientId={clientId} clientName={clientName} />
           <MessageButton
             practitionerId={practitionerProfileId}
             clientId={clientId}
@@ -81,7 +92,6 @@ export default function ClientDossierHeader({
             variant="outline"
             size="sm"
           />
-          <NewCaseDialog clientId={clientId} clientName={clientName} />
         </div>
       </div>
     </div>

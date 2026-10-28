@@ -1,12 +1,15 @@
 import { z } from "zod";
 
-export type NotificationType =
-  | "GENERAL"
-  | "MESSAGE"
-  | "APPOINTMENT"
-  | "CASE"
-  | "RESOURCE"
-  | "SYSTEM";
+export enum NotificationType {
+  GENERAL = "GENERAL",
+  MESSAGE = "MESSAGE",
+  APPOINTMENT = "APPOINTMENT",
+  ASSESSMENT = "ASSESSMENT",
+  CASE = "CASE",
+  RESOURCE = "RESOURCE",
+  BILLING = "BILLING",
+  SYSTEM = "SYSTEM",
+}
 
 export type InAppNotification = {
   id: number;
@@ -28,8 +31,8 @@ export const createNotificationSchema = z.object({
   title: z.string().trim().min(1, "Title is required.").max(120),
   message: z.string().trim().min(1, "Message is required.").max(500),
   notificationType: z
-    .enum(["GENERAL", "MESSAGE", "APPOINTMENT", "CASE", "RESOURCE", "SYSTEM"])
-    .default("GENERAL"),
+    .nativeEnum(NotificationType)
+    .default(NotificationType.GENERAL),
   link: z.string().trim().nullable().optional(),
 });
 

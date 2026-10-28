@@ -6,6 +6,7 @@ import {
   BookOpen,
   Bot,
   Calendar,
+  ClipboardList,
   Command,
   Settings2,
   Users,
@@ -38,6 +39,11 @@ const data = {
       title: "Client",
       url: "/dashboard/client",
       icon: Users,
+    },
+    {
+      title: "Assessments",
+      url: "/dashboard/assessments",
+      icon: ClipboardList,
     },
     {
       title: "Inbox",

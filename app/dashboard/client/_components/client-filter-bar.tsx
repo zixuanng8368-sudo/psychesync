@@ -17,11 +17,6 @@ const GENDER_OPTIONS = [
   { label: "Female", value: "FEMALE" },
 ] as const;
 
-const EMERGENCY_OPTIONS = [
-  { label: "Has Contact", value: "COMPLETE" },
-  { label: "Missing Contact", value: "MISSING" },
-] as const;
-
 export default function ClientFilterBar() {
   const searchParams = useSearchParams();
   const pathname = usePathname();
@@ -30,8 +25,7 @@ export default function ClientFilterBar() {
   const hasActiveFilters =
     Boolean(searchParams.get("search")) ||
     Boolean(searchParams.get("caseStatus")) ||
-    Boolean(searchParams.get("gender")) ||
-    Boolean(searchParams.get("emergencyStatus"));
+    Boolean(searchParams.get("gender"));
 
   function handleReset() {
     replace(pathname, { scroll: false });
@@ -55,11 +49,6 @@ export default function ClientFilterBar() {
           name="gender"
           options={GENDER_OPTIONS}
           placeholder="All Genders"
-        />
-        <Filter
-          name="emergencyStatus"
-          options={EMERGENCY_OPTIONS}
-          placeholder="Emergency Contact"
         />
 
         {hasActiveFilters && (
