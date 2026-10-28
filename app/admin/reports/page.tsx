@@ -1,10 +1,10 @@
+import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getClinicFinancialMetrics } from "@/data-access/billing";
 import {
   DollarSign,
   CreditCard,
   Clock,
-  CheckCircle2,
   Receipt,
   Building2,
   Banknote,
@@ -13,21 +13,14 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ReportsMetricsSkeleton } from "@/components/invoices/invoices-skeleton";
 
 export default async function AdminReportsPage() {
   await requireRole(["ADMIN"]);
-  const metrics = await getClinicFinancialMetrics();
-
-  const settlementRate =
-    metrics.totalInvoicesIssued > 0
-      ? Math.round(
-          (metrics.totalPaidInvoices / metrics.totalInvoicesIssued) * 100
-        )
-      : 100;
 
   return (
     <main className="w-full flex flex-col p-6 space-y-6">
-      {/* Page Header */}
+      {/* Page Header - Immediately visible without waiting for DB */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -46,6 +39,26 @@ export default async function AdminReportsPage() {
         </Button>
       </div>
 
+      {/* Streaming Suspense Boundary */}
+      <Suspense fallback={<ReportsMetricsSkeleton />}>
+        <AdminReportsContent />
+      </Suspense>
+    </main>
+  );
+}
+
+async function AdminReportsContent() {
+  const metrics = await getClinicFinancialMetrics();
+
+  const settlementRate =
+    metrics.totalInvoicesIssued > 0
+      ? Math.round(
+          (metrics.totalPaidInvoices / metrics.totalInvoicesIssued) * 100
+        )
+      : 100;
+
+  return (
+    <div className="space-y-6">
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {/* Total Collected */}
@@ -172,6 +185,6 @@ export default async function AdminReportsPage() {
           </p>
         </div>
       </div>
-    </main>
+    </div>
   );
 }

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getClientInvoices } from "@/data-access/billing";
 import { ClientInvoicesList } from "./_components/client-invoices-list";
-import { Skeleton } from "@/components/ui/skeleton";
+import { ClientInvoicesSkeleton } from "@/components/invoices/invoices-skeleton";
 
 interface ClientInvoicesPageProps {
   searchParams: Promise<{
@@ -14,8 +14,38 @@ export default async function ClientInvoicesPage({
   searchParams,
 }: Readonly<ClientInvoicesPageProps>) {
   const { userProfileId } = await requireRole(["CLIENT"]);
-  const { status } = await searchParams;
 
+  return (
+    <main className="w-full flex flex-col p-6 space-y-6">
+      {/* Page Header - Immediately visible without waiting for DB */}
+      <div>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">
+          My Invoices & Billing
+        </h1>
+        <p className="text-xs text-muted-foreground mt-1">
+            Review your consultation invoices, make online payments, and download receipts.
+        </p>
+      </div>
+
+      {/* Streaming Suspense Boundary */}
+      <Suspense fallback={<ClientInvoicesSkeleton />}>
+        <ClientInvoicesContent
+          userProfileId={userProfileId}
+          searchParams={searchParams}
+        />
+      </Suspense>
+    </main>
+  );
+}
+
+async function ClientInvoicesContent({
+  userProfileId,
+  searchParams,
+}: {
+  userProfileId: string;
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const { status } = await searchParams;
   const invoices = await getClientInvoices(userProfileId);
 
   // Calculate financial overview
@@ -32,42 +62,15 @@ export default async function ClientInvoicesPage({
   ).length;
 
   return (
-    <main className="w-full flex flex-col p-6 space-y-6">
-      {/* Page Header */}
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">
-          My Invoices & Billing
-        </h1>
-        <p className="text-xs text-muted-foreground mt-1">
-          Review your consultation invoices, make online payments, and download receipts.
-        </p>
-      </div>
-
-      <Suspense fallback={<InvoicesSkeleton />}>
-        <ClientInvoicesList
-          invoices={invoices}
-          currentFilter={status || "ALL"}
-          summary={{
-            totalBilled,
-            totalPaid,
-            totalOutstanding,
-            pendingCount,
-          }}
-        />
-      </Suspense>
-    </main>
-  );
-}
-
-function InvoicesSkeleton() {
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Skeleton className="h-28 rounded-xl" />
-        <Skeleton className="h-28 rounded-xl" />
-        <Skeleton className="h-28 rounded-xl" />
-      </div>
-      <Skeleton className="h-80 rounded-xl" />
-    </div>
+    <ClientInvoicesList
+      invoices={invoices}
+      currentFilter={status || "ALL"}
+      summary={{
+        totalBilled,
+        totalPaid,
+        totalOutstanding,
+        pendingCount,
+      }}
+    />
   );
 }

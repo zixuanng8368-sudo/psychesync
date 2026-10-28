@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getAllClinicInvoices, getClinicFinancialMetrics } from "@/data-access/billing";
 import { InvoicesLedgerView } from "@/app/dashboard/invoices/_components/invoices-ledger-view";
-import { Skeleton } from "@/components/ui/skeleton";
+import { InvoicesLedgerSkeleton } from "@/components/invoices/invoices-skeleton";
 
 interface AdminInvoicesPageProps {
   searchParams: Promise<{
@@ -15,19 +15,10 @@ export default async function AdminInvoicesPage({
   searchParams,
 }: Readonly<AdminInvoicesPageProps>) {
   await requireRole(["ADMIN"]);
-  const { search, status } = await searchParams;
-
-  const [invoices, metrics] = await Promise.all([
-    getAllClinicInvoices({
-      search,
-      status: status || "ALL",
-    }),
-    getClinicFinancialMetrics(),
-  ]);
 
   return (
     <main className="w-full flex flex-col p-6 space-y-6">
-      {/* Page Header */}
+      {/* Page Header - Immediately visible without waiting for DB */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">
@@ -39,28 +30,36 @@ export default async function AdminInvoicesPage({
         </div>
       </div>
 
-      <Suspense fallback={<InvoicesSkeleton />}>
-        <InvoicesLedgerView
-          invoices={invoices}
-          metrics={metrics}
-          currentSearch={search || ""}
-          currentStatus={status || "ALL"}
-          role="ADMIN"
-        />
+      {/* Streaming Suspense Boundary */}
+      <Suspense fallback={<InvoicesLedgerSkeleton />}>
+        <AdminInvoicesContent searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-function InvoicesSkeleton() {
+async function AdminInvoicesContent({
+  searchParams,
+}: {
+  searchParams: Promise<{ search?: string; status?: string }>;
+}) {
+  const { search, status } = await searchParams;
+
+  const [invoices, metrics] = await Promise.all([
+    getAllClinicInvoices({
+      search,
+      status: status || "ALL",
+    }),
+    getClinicFinancialMetrics(),
+  ]);
+
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Skeleton className="h-28 rounded-xl" />
-        <Skeleton className="h-28 rounded-xl" />
-        <Skeleton className="h-28 rounded-xl" />
-      </div>
-      <Skeleton className="h-96 rounded-xl" />
-    </div>
+    <InvoicesLedgerView
+      invoices={invoices}
+      metrics={metrics}
+      currentSearch={search || ""}
+      currentStatus={status || "ALL"}
+      role="ADMIN"
+    />
   );
 }
