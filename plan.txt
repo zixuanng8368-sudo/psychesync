@@ -2087,3 +2087,21 @@ sequenceDiagram
     ToyyibPay-->>Client: Redirects to /portal/invoices/[id]/payment-return
     Client->>Frontend: Displays confirmation & receipt download
 ```
+
+### 17.3. Unified Embedded PDF Viewer & Document Synchronization
+
+#### 1. Official PDF Generation Engine (`lib/pdf-generator.ts`)
+- **Visual Design Standard:** Formatted to clinical healthcare standards with a signature teal brand bar (`#0f766e`), clear typographical clinic header, metadata block with formatted serial number (`INV-YYYY-XXXXX`), structured client dossier, itemized consultation table, tax exemption notice (SST zero-rated for mental health services in Malaysia), and prominent Total Due block.
+- **Logo Icon Removal:** Rendered with clean typographic branding without logo icon images.
+- **Terms Removal:** Omitted "Due upon receipt" / boilerplate payment terms.
+
+#### 2. Embedded PDF Viewer Architecture (`app/portal/invoices/[id]/_components/invoice-detail-view.tsx`)
+- **Single Source of Truth:** Rather than maintaining a separate HTML replica that diverges from the downloaded PDF, the invoice detail page renders the exact official PDF document inside an embedded viewer (`<iframe>`).
+- **Interactive Action Bar:**
+  - **Pay Now:** One-click launch to ToyyibPay hosted checkout with client credentials prefilled and fee absorbed.
+  - **Print:** Focuses and prints the embedded PDF iframe directly or falls back to browser print.
+  - **Download PDF:** Directly triggers file download via `/api/invoices/[id]/download-pdf?download=1`.
+  - **Full View:** Opens the inline PDF in a new tab for inspection or accessibility.
+- **Dual-Mode API Endpoint (`app/api/invoices/[id]/download-pdf/route.ts`):**
+  - Serves `Content-Disposition: inline` by default for seamless iframe rendering.
+  - Serves `Content-Disposition: attachment` when `?download=1` query parameter is present.

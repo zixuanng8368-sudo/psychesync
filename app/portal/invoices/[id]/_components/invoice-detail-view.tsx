@@ -1,21 +1,18 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import {
   CreditCard,
   CheckCircle2,
   Clock,
   Download,
   Printer,
-  ShieldCheck,
-  Building2,
-  Receipt,
   Loader2,
-  Info,
+  ExternalLink,
+  FileText,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatInvoiceNumber, InvoiceRecord } from "@/type/billing";
-import { formatDate } from "@/util/formatter";
 import { toast } from "sonner";
 
 interface InvoiceDetailViewProps {
@@ -28,6 +25,8 @@ export function InvoiceDetailView({
   userRole,
 }: Readonly<InvoiceDetailViewProps>) {
   const [paying, setPaying] = useState(false);
+  const [pdfLoading, setPdfLoading] = useState(true);
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   const formattedNum = formatInvoiceNumber(
     invoice.invoice_number,
@@ -38,11 +37,7 @@ export function InvoiceDetailView({
   const isUnpaid =
     invoice.invoice_status === "ISSUED" || invoice.invoice_status === "DRAFT";
 
-  const clientName = invoice.client
-    ? [invoice.client.first_name, invoice.client.middle_name, invoice.client.last_name]
-        .filter(Boolean)
-        .join(" ")
-    : "Walk-In Client";
+  const pdfUrl = `/api/invoices/${invoice.id}/download-pdf`;
 
   const handlePayOnline = async () => {
     setPaying(true);
@@ -70,12 +65,21 @@ export function InvoiceDetailView({
   };
 
   const handlePrint = () => {
-    window.print();
+    if (iframeRef.current?.contentWindow) {
+      try {
+        iframeRef.current.contentWindow.focus();
+        iframeRef.current.contentWindow.print();
+        return;
+      } catch {
+        // Cross-origin or sandbox fallback
+      }
+    }
+    window.open(pdfUrl, "_blank");
   };
 
   return (
-    <div className="space-y-6 max-w-4xl">
-      {/* Top Action Bar (hidden when printing) */}
+    <div className="space-y-6 max-w-5xl">
+      {/* Top Action & Navigation Bar */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-3">
           <span className="text-xl font-extrabold text-foreground">
@@ -88,12 +92,30 @@ export function InvoiceDetailView({
                 : "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
             }`}
           >
-            {isPaid ? <CheckCircle2 className="h-3.5 w-3.5" /> : <Clock className="h-3.5 w-3.5" />}
+            {isPaid ? (
+              <CheckCircle2 className="h-3.5 w-3.5" />
+            ) : (
+              <Clock className="h-3.5 w-3.5" />
+            )}
             {invoice.invoice_status}
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Open in New Window */}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            asChild
+            className="gap-1.5 text-xs h-9 hidden md:inline-flex"
+          >
+            <a href={pdfUrl} target="_blank" rel="noopener noreferrer">
+              <ExternalLink className="h-4 w-4" />
+              <span>Full View</span>
+            </a>
+          </Button>
+
           {/* Print Button */}
           <Button
             type="button"
@@ -107,20 +129,25 @@ export function InvoiceDetailView({
           </Button>
 
           {/* Download Official PDF */}
-          <Button variant="outline" size="sm" asChild className="gap-1.5 text-xs h-9">
-            <a href={`/api/invoices/${invoice.id}/download-pdf`} download>
+          <Button
+            variant="outline"
+            size="sm"
+            asChild
+            className="gap-1.5 text-xs h-9"
+          >
+            <a href={`${pdfUrl}?download=1`} download>
               <Download className="h-4 w-4" />
               <span>Download PDF</span>
             </a>
           </Button>
 
-          {/* Pay Online Button (if unpaid) */}
+          {/* Pay Online Button (Unpaid) */}
           {isUnpaid && (
             <Button
               size="sm"
               disabled={paying}
               onClick={handlePayOnline}
-              className="gap-2 text-xs h-9 font-semibold"
+              className="gap-2 text-xs h-9 font-semibold bg-primary hover:bg-primary/90 text-primary-foreground"
             >
               {paying ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -133,183 +160,42 @@ export function InvoiceDetailView({
         </div>
       </div>
 
-      {/* Main Printable Medical Invoice Canvas */}
-      <div className="rounded-2xl border border-border bg-card shadow-sm text-foreground overflow-hidden print:border-none print:shadow-none">
-        {/* Top Accent Stripe matching Official PDF */}
-        <div className="h-1.5 w-full bg-primary" />
-        <div className="p-8 md:p-12 space-y-8 print:p-0">
-        {/* 1. Clinic Branding & Invoice Header */}
-        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 border-b border-border pb-8">
-          <div className="space-y-1.5">
-            <div>
-              <span className="text-2xl font-black tracking-tight text-primary">
-                PSYCHESYNC
-              </span>
-            </div>
+      {/* Embedded Official PDF Document View */}
+      <div className="relative w-full rounded-2xl border border-border bg-card shadow-sm overflow-hidden flex flex-col items-center">
+        {pdfLoading && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-card/80 backdrop-blur-xs z-10 space-y-3">
+            <Loader2 className="h-8 w-8 animate-spin text-primary" />
             <p className="text-xs text-muted-foreground font-medium">
-              Mental Healthcare & Psychological Clinic
+              Loading official clinical invoice...
             </p>
-            <p className="text-xs text-muted-foreground">
-              Level 4, Healthcare Tower, Cyberjaya, Malaysia
-            </p>
-            <p className="text-xs text-muted-foreground">
-              contact@psychesync.clinic • +60 (3) 8900 1234
-            </p>
-          </div>
-
-          <div className="text-left sm:text-right space-y-1">
-            <h2 className="text-2xl font-black tracking-tight text-foreground">
-              INVOICE
-            </h2>
-            <div className="text-sm font-bold text-primary">
-              {formattedNum}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              Issue Date: {formatDate(invoice.invoice_date)}
-            </div>
-          </div>
-        </div>
-
-        {/* 2. Client & Payment Methods */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="space-y-1.5">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Billed To
-            </span>
-            <div className="text-base font-bold text-foreground">
-              {clientName}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {invoice.client?.email || "No email on record"}
-            </div>
-            <div className="text-xs text-muted-foreground">
-              {invoice.client?.phone_number || "No contact number on record"}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-border/80 bg-muted/20 p-4 space-y-2 text-xs">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground block">
-              Accepted Payment Methods
-            </span>
-            <p className="text-[11px] text-muted-foreground leading-relaxed">
-              Payable online via Malaysian FPX Online Banking and Credit/Debit Cards, or in-person at the clinic front desk.
-            </p>
-          </div>
-        </div>
-
-        {/* 3. Itemized Table */}
-        <div className="overflow-x-auto border rounded-xl border-border">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-muted/50 border-b border-border text-muted-foreground uppercase text-[10px] font-semibold">
-              <tr>
-                <th className="px-5 py-3">Description</th>
-                <th className="px-5 py-3 text-center">Qty</th>
-                <th className="px-5 py-3 text-right">Rate</th>
-                <th className="px-5 py-3 text-right">Total</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {invoice.items.map((item) => (
-                <tr key={item.id} className="hover:bg-muted/20 transition-colors">
-                  <td className="px-5 py-3.5 font-medium text-foreground">
-                    <div>{item.description}</div>
-                    {item.appointment && (
-                      <div className="text-[11px] text-muted-foreground mt-0.5">
-                        Consultation date: {formatDate(item.appointment.appointment_date)} • {item.appointment.start_time.slice(0, 5)} - {item.appointment.end_time.slice(0, 5)}
-                      </div>
-                    )}
-                  </td>
-                  <td className="px-5 py-3.5 text-center text-muted-foreground">
-                    {item.quantity}
-                  </td>
-                  <td className="px-5 py-3.5 text-right text-muted-foreground">
-                    MYR {item.unit_price.toFixed(2)}
-                  </td>
-                  <td className="px-5 py-3.5 text-right font-bold text-foreground">
-                    MYR {item.line_total.toFixed(2)}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {/* 4. Financial Calculations */}
-        <div className="flex flex-col sm:flex-row justify-between items-start gap-6 pt-2">
-          {/* Notes / SST Exemption Info */}
-          <div className="max-w-xs space-y-2 text-xs text-muted-foreground">
-            <div className="flex items-center gap-1.5 font-semibold text-foreground">
-              <ShieldCheck className="h-4 w-4 text-primary" />
-              <span>Tax Exemption Notice</span>
-            </div>
-            <p className="text-[11px] leading-relaxed">
-              Clinical psychological consultations, diagnostic assessments, and psychotherapeutic treatments are zero-rated / exempt from SST under Malaysian healthcare guidelines.
-            </p>
-          </div>
-
-          {/* Totals Table */}
-          <div className="w-full sm:w-72 space-y-2 text-xs">
-            <div className="flex justify-between text-muted-foreground">
-              <span>Subtotal:</span>
-              <span>MYR {invoice.subtotal.toFixed(2)}</span>
-            </div>
-
-            {invoice.discount_amount > 0 && (
-              <div className="flex justify-between text-destructive font-medium">
-                <span>Discount:</span>
-                <span>- MYR {invoice.discount_amount.toFixed(2)}</span>
-              </div>
-            )}
-
-            <div className="flex justify-between text-muted-foreground">
-              <span>Tax / SST (0%):</span>
-              <span>MYR 0.00</span>
-            </div>
-
-            <div className="bg-primary text-primary-foreground rounded-lg p-3 flex justify-between items-center text-sm font-bold shadow-xs">
-              <span className="uppercase tracking-wider text-xs">Total Due:</span>
-              <span className="text-base font-extrabold">
-                MYR {invoice.total_amount.toFixed(2)}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* 5. Payment Receipts Banner (if paid) */}
-        {isPaid && invoice.payments.length > 0 && (
-          <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-5 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-bold text-xs">
-              <CheckCircle2 className="h-4 w-4" />
-              <span>Official Payment Confirmation</span>
-            </div>
-            {invoice.payments.map((p) => (
-              <div
-                key={p.id}
-                className="text-xs text-muted-foreground flex flex-col sm:flex-row sm:items-center justify-between gap-1 pt-1 border-t border-emerald-500/10"
-              >
-                <div>
-                  <span className="font-semibold text-foreground">
-                    MYR {p.amount_paid.toFixed(2)}
-                  </span>{" "}
-                  settled via {p.payment_method.replace(/_/g, " ")}
-                </div>
-                <div className="text-[11px]">
-                  Ref: {p.transaction_reference} • {formatDate(p.created_at)}
-                </div>
-              </div>
-            ))}
           </div>
         )}
 
-        {/* 6. Footer Legal Text */}
-        <div className="border-t border-border pt-6 text-center text-[11px] text-muted-foreground space-y-1">
-          <p>
-            Official Electronic Invoice issued by PsycheSync Clinic.
-          </p>
-          <p>
-            For any billing questions, please reach out to billing@psychesync.clinic.
-          </p>
-        </div>
+        <iframe
+          ref={iframeRef}
+          src={`${pdfUrl}#toolbar=0&navpanes=0`}
+          title={`Invoice ${formattedNum}`}
+          className="w-full h-[900px] border-none bg-white"
+          onLoad={() => setPdfLoading(false)}
+        />
+
+        {/* Fallback bar for mobile or devices without embedded PDF support */}
+        <div className="w-full bg-muted/40 border-t border-border px-4 py-3 flex flex-col sm:flex-row items-center justify-between text-xs text-muted-foreground gap-2">
+          <div className="flex items-center gap-2">
+            <FileText className="h-4 w-4 text-primary" />
+            <span>
+              Official verified electronic document generated by PsycheSync.
+            </span>
+          </div>
+          <a
+            href={pdfUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary hover:underline flex items-center gap-1"
+          >
+            <span>Having display issues? Open in full window</span>
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
         </div>
       </div>
     </div>

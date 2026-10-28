@@ -4,7 +4,7 @@ import { generateInvoicePdf } from "@/lib/pdf-generator";
 import { formatInvoiceNumber } from "@/type/billing";
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
@@ -18,12 +18,19 @@ export async function GET(
     const pdfBuffer = await generateInvoicePdf(invoice);
     const fileName = `${formatInvoiceNumber(invoice.invoice_number, invoice.invoice_date)}.pdf`;
 
+    const isDownload =
+      req.nextUrl.searchParams.get("download") === "1" ||
+      req.nextUrl.searchParams.get("download") === "true";
+
+    const dispositionType = isDownload ? "attachment" : "inline";
+
     return new NextResponse(pdfBuffer as unknown as BodyInit, {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${fileName}"`,
+        "Content-Disposition": `${dispositionType}; filename="${fileName}"`,
         "Content-Length": pdfBuffer.length.toString(),
+        "Cache-Control": "private, max-age=60",
       },
     });
   } catch (err: unknown) {
