@@ -3,6 +3,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { createInAppNotification } from "./notification";
 import { NotificationType } from "@/type/notification";
+import { formatFullName } from "@/util/formatter";
 
 export type MutationResult = {
   success: boolean;
@@ -31,7 +32,7 @@ export async function updateAppointmentStatus(
   // Get current practitioner profile
   const { data: profile, error: profileError } = await supabase
     .from("user_profile")
-    .select("id, role")
+    .select("id, role, first_name, middle_name, last_name")
     .eq("user_id", user.id)
     .single();
 
@@ -153,7 +154,7 @@ export async function cancelClientAppointment(
 
   const { data: profile, error: profileError } = await supabase
     .from("user_profile")
-    .select("id, role")
+    .select("id, role, first_name, middle_name, last_name")
     .eq("user_id", user.id)
     .single();
 
@@ -258,7 +259,7 @@ export async function submitAppointmentFeedback({
 
   const { data: profile, error: profileError } = await supabase
     .from("user_profile")
-    .select("id, role")
+    .select("id, role, first_name, middle_name, last_name")
     .eq("user_id", user.id)
     .single();
 
@@ -321,6 +322,33 @@ export async function submitAppointmentFeedback({
   if (insertError) {
     console.error("Failed to submit feedback:", insertError);
     return { success: false, error: insertError.message };
+  }
+
+  // Notify practitioner of client feedback
+  try {
+    if (appt.practitioner_id) {
+      const clientName =
+        formatFullName(
+          profile.first_name,
+          profile.middle_name,
+          profile.last_name,
+        ) || "Client";
+
+      const stars = "★".repeat(rating);
+      const feedbackSnippet = feedbackText?.trim()
+        ? ` "${feedbackText.trim().slice(0, 80)}${feedbackText.trim().length > 80 ? "..." : ""}"`
+        : "";
+
+      await createInAppNotification({
+        userId: appt.practitioner_id,
+        title: "New Session Feedback Received",
+        message: `${clientName} provided a ${rating}-star rating (${stars}) for their consultation session.${feedbackSnippet}`,
+        notificationType: NotificationType.APPOINTMENT,
+        link: `/dashboard/appointment/${appointmentId}`,
+      });
+    }
+  } catch (notifErr) {
+    console.warn("Failed to dispatch feedback notification to practitioner:", notifErr);
   }
 
   return { success: true, error: null };

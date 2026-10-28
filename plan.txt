@@ -1174,6 +1174,12 @@ The client portal provides intuitive, URL `searchParams`-synchronized navigation
   - **INSERT Policy:** Client author only (client_id = public.current_profile_id()) for their own completed sessions (ppointment_status = 'COMPLETED').
   - **UPDATE Policy:** Client author only (client_id = public.current_profile_id()).
   - **DELETE Policy:** Client author or Clinic Admin.
+- **In-App Notification Integration:**
+  - Upon feedback submission, an automated in-app notification is dispatched to the attending clinician (`practitioner_id`) via `createInAppNotification` (`send_in_app_notification` RPC).
+  - **Type:** `APPOINTMENT`
+  - **Title:** `"New Session Feedback Received"`
+  - **Message:** Includes client name, star rating (`★`), and qualitative feedback preview snippet.
+  - **Deep Link:** Direct route to the Appointment Workspace (`/dashboard/appointment/[id]`).
 
 #### 4. Direct In-App Practitioner Messaging
 Every confirmed appointment card embeds a `MessageButton` that automatically navigates to `/portal/inbox?id=[conversationId]`, establishing or resuming the isolated 1-on-1 thread between the client and practitioner.

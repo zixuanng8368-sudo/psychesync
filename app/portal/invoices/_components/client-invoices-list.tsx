@@ -260,7 +260,7 @@ export function ClientInvoicesList({
                         ) : (
                           <CreditCard className="h-3.5 w-3.5" />
                         )}
-                        Pay with ToyyibPay
+                        Pay Now
                       </Button>
                     )}
 

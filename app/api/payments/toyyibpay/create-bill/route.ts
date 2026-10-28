@@ -33,7 +33,32 @@ export async function POST(req: NextRequest) {
       ? [invoice.client.first_name, invoice.client.middle_name, invoice.client.last_name]
           .filter(Boolean)
           .join(" ")
-      : "Client";
+      : "Valued Client";
+
+    let rawPhone = invoice.client?.phone_number?.trim();
+    if (!rawPhone && invoice.client_id) {
+      try {
+        const { createClient } = await import("@/lib/supabase/server");
+        const supabase = await createClient();
+        const { data: cProfile } = await supabase
+          .from("client_profile")
+          .select("emergency_contact_phone")
+          .eq("client_id", invoice.client_id)
+          .maybeSingle();
+        if (cProfile?.emergency_contact_phone) {
+          rawPhone = cProfile.emergency_contact_phone.trim();
+        }
+      } catch (err) {
+        console.warn("Could not query client_profile phone fallback:", err);
+      }
+    }
+
+    const cleanPhone = rawPhone
+      ? rawPhone.replace(/[^0-9+]/g, "")
+      : "0123456789";
+
+    const clientEmail =
+      invoice.client?.email?.trim() || "billing@psychesync.clinic";
 
     const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
 
@@ -42,8 +67,8 @@ export async function POST(req: NextRequest) {
       invoiceNumber: invoice.invoice_number,
       amount: invoice.total_amount,
       clientName,
-      clientEmail: invoice.client?.email,
-      clientPhone: invoice.client?.phone_number,
+      clientEmail,
+      clientPhone: cleanPhone,
       host,
     });
 

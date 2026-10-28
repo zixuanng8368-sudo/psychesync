@@ -73,7 +73,7 @@ export async function createToyyibPayBill(
   body.append("billName", `Invoice #${params.invoiceNumber}`);
   body.append("billDescription", `PsycheSync Consultation Bill #${params.invoiceNumber}`);
   body.append("billPriceSetting", "1"); // fixed amount
-  body.append("billPayorInfo", "0"); // name required, email/phone optional
+  body.append("billPayorInfo", "1"); // 1 = Required & pre-filled from API payload
   body.append("billAmount", amountInCents.toString());
   body.append("billReturnUrl", returnUrl);
   body.append("billCallbackUrl", callbackUrl);
@@ -84,7 +84,7 @@ export async function createToyyibPayBill(
   body.append("billSplitPayment", "0");
   body.append("billPaymentChannel", "0"); // 0 = Both FPX and Credit/Debit Card
   body.append("billContentEmail", "Thank you for settling your healthcare invoice with PsycheSync.");
-  body.append("billChargeToCustomer", "0"); // Clinic absorbs payment processing fees
+  body.append("billChargeToCustomer", "1"); // 1 = Merchant/Company absorbs processing fees
 
   try {
     const res = await fetch(`${baseUrl}index.php/api/createBill`, {

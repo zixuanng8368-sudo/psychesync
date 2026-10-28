@@ -127,22 +127,22 @@ export function InvoiceDetailView({
               ) : (
                 <CreditCard className="h-4 w-4" />
               )}
-              <span>Pay Online via ToyyibPay</span>
+              <span>Pay Now</span>
             </Button>
           )}
         </div>
       </div>
 
       {/* Main Printable Medical Invoice Canvas */}
-      <div className="rounded-2xl border border-border bg-card p-8 md:p-12 shadow-sm space-y-8 text-foreground print:border-none print:shadow-none print:p-0">
+      <div className="rounded-2xl border border-border bg-card shadow-sm text-foreground overflow-hidden print:border-none print:shadow-none">
+        {/* Top Accent Stripe matching Official PDF */}
+        <div className="h-1.5 w-full bg-primary" />
+        <div className="p-8 md:p-12 space-y-8 print:p-0">
         {/* 1. Clinic Branding & Invoice Header */}
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-6 border-b border-border pb-8">
           <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <div className="p-2 rounded-xl bg-primary text-primary-foreground font-black text-sm">
-                Ψ
-              </div>
-              <span className="text-xl font-bold tracking-tight text-foreground">
+            <div>
+              <span className="text-2xl font-black tracking-tight text-primary">
                 PSYCHESYNC
               </span>
             </div>
@@ -266,9 +266,9 @@ export function InvoiceDetailView({
               <span>MYR 0.00</span>
             </div>
 
-            <div className="border-t border-border pt-2 flex justify-between text-base font-extrabold text-foreground">
-              <span>Total Due:</span>
-              <span className="text-primary">
+            <div className="bg-primary text-primary-foreground rounded-lg p-3 flex justify-between items-center text-sm font-bold shadow-xs">
+              <span className="uppercase tracking-wider text-xs">Total Due:</span>
+              <span className="text-base font-extrabold">
                 MYR {invoice.total_amount.toFixed(2)}
               </span>
             </div>
@@ -309,6 +309,7 @@ export function InvoiceDetailView({
           <p>
             For any billing questions, please reach out to billing@psychesync.clinic.
           </p>
+        </div>
         </div>
       </div>
     </div>

@@ -96,21 +96,21 @@ export async function generateInvoicePdf(invoice: InvoiceRecord): Promise<Buffer
         .text(invoice.client?.email || "No email registered", 40, 168)
         .text(invoice.client?.phone_number || "No contact number", 40, 180);
 
-      // Payment Terms Box
+      // Payment Method Box
       doc.roundedRect(360, 140, 195, 48, 4).fillAndStroke("#f9fafb", borderColor);
       doc
         .fontSize(8)
         .font("Helvetica-Bold")
         .fillColor(mutedColor)
-        .text("PAYMENT DUE:", 372, 148)
-        .fontSize(10)
+        .text("PAYMENT METHOD:", 372, 148)
+        .fontSize(9)
         .font("Helvetica-Bold")
         .fillColor(textColor)
-        .text("Due upon receipt", 372, 160)
+        .text(invoice.invoice_status === "PAID" ? "Settled in Full" : "Online Banking FPX / Card", 372, 160)
         .fontSize(8)
         .font("Helvetica")
         .fillColor(mutedColor)
-        .text("Single settlement policy", 372, 174);
+        .text("PsycheSync Healthcare Services", 372, 174);
 
       // 3. Line Items Table
       const tableTop = 205;
