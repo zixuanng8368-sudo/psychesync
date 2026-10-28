@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getInvoiceById } from "@/data-access/billing";
+import { createAdminClient } from "@/lib/supabase/admin";
 import {
   settleToyyibPayPayment,
   recordFailedPaymentAttempt,
@@ -15,8 +15,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "invoiceId is required." }, { status: 400 });
     }
 
-    const invoice = await getInvoiceById(invoiceId);
-    if (!invoice) {
+    const admin = createAdminClient();
+    const { data: invoice, error: invError } = await admin
+      .from("invoice")
+      .select("id, client_id, invoice_number, invoice_date, total_amount, invoice_status")
+      .eq("id", invoiceId)
+      .single();
+
+    if (invError || !invoice) {
       return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
     }
 

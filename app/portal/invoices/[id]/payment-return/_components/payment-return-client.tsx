@@ -20,6 +20,8 @@ interface PaymentReturnClientProps {
   billCode?: string;
   transactionId?: string;
   msg?: string;
+  initialIsPaid?: boolean;
+  initialFormattedNumber?: string | null;
 }
 
 export function PaymentReturnClient({
@@ -28,13 +30,23 @@ export function PaymentReturnClient({
   billCode,
   transactionId,
   msg,
+  initialIsPaid = false,
+  initialFormattedNumber = null,
 }: Readonly<PaymentReturnClientProps>) {
-  const [loading, setLoading] = useState(true);
-  const [isSuccess, setIsSuccess] = useState(false);
-  const [formattedNumber, setFormattedNumber] = useState<string | null>(null);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [loading, setLoading] = useState(!initialIsPaid && Boolean(statusId));
+  const [isSuccess, setIsSuccess] = useState(initialIsPaid);
+  const [formattedNumber, setFormattedNumber] = useState<string | null>(
+    initialFormattedNumber
+  );
+  const [errorMessage, setErrorMessage] = useState<string | null>(msg || null);
 
   useEffect(() => {
+    // If already confirmed by server SSR, no need to refetch
+    if (initialIsPaid) {
+      setLoading(false);
+      return;
+    }
+
     let isMounted = true;
 
     async function verify() {
@@ -88,7 +100,7 @@ export function PaymentReturnClient({
     return () => {
       isMounted = false;
     };
-  }, [invoiceId, billCode, statusId, transactionId, msg]);
+  }, [invoiceId, billCode, statusId, transactionId, msg, initialIsPaid]);
 
   const displayInvoice = formattedNumber || "Invoice";
 
