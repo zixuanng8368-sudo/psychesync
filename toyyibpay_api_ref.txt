@@ -1,0 +1,380 @@
+APIs (All Users)
+Create Category
+Category is a collection of bills. As an example, you may create a 'Rental' Category for bill related to rental. User Secret Key is required in order to create a Category. Please login to toyyibPay to get User Secret Key.
+
+In the example below, we will show you how to create a Category. You need to pass the following parameters to generate category code.
+
+catname - Category Name
+catdescription - Category Description
+userSecretKey - User Secret Key
+Our API system will return Category Code in JSON format.
+
+Sample code
+
+<?php
+  $some_data = array(
+    'catname' => 'toyyibPay General 2', //CATEGORY NAME
+    'catdescription' => 'toyyibPay General Category, For toyyibPay Transactions 2', //PROVIDE YOUR CATEGORY DESCRIPTION
+    'userSecretKey' => 'w5x7srq7-rx5r-3t89-2ou2-k7361x2jewhn' //PROVIDE USER SECRET KEY HERE
+  );  
+
+  $curl = curl_init();
+
+  curl_setopt($curl, CURLOPT_POST, 1);
+  curl_setopt($curl, CURLOPT_URL, 'https://toyyibpay.com/index.php/api/createCategory');  //PROVIDE API LINK HERE
+  curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+  curl_setopt($curl, CURLOPT_POSTFIELDS, $some_data);
+
+  $result = curl_exec($curl);
+
+  $info = curl_getinfo($curl);  
+  curl_close($curl);
+
+  $obj = json_decode($result);
+  echo $result;
+                                            
+Sample result
+
+[{"CategoryCode":"j0tzqhka"}]
+                                            
+Create Bill
+Bill serves as an invoice to your customer.
+
+In the example below, we will show you how to create a Bill. You need to pass the following parameters to generate bill code.
+
+userSecretKey - User Secret Key
+categoryCode - Category Code. Get your Category Code from Create Category API
+billName - Your bill name. Bill Name will be displayed as bill title
+* Max 30 alphanumeric characters, space and '_' only
+billDescription- Your bill description.
+* Max 100 alphanumeric characters, space and '_' only
+billPriceSetting - For fixed amount bill, set it to 1 and insert bill amount. For dynamic bill (user can insert the amount to pay), set it to 0.
+billPayorInfo - If you want to create open bill without require payer information, set it to 0. If you need payer information, set it to 1
+billAmount - Key in the bill amount. The amount is in cent. e.g. 100 = RM1. If you set billPriceSetting to 0 (dynamic bill), please put 0
+billReturnUrl - Key in return Url if you need the bill to be redirected to your own page upon payment completion.
+billCallbackUrl - Key in callback url if you need the bill to be redirected to your callback page upon sucessful of payment transaction.
+billExternalReferenceNo - Provide your own system reference no if you think it is required. You may use this reference no to check the payment status for the bill.
+billTo - If you intend to provide the bill to specific person, you may fill the person nam in this field. If not, please leave it blank.
+billEmail - Provide your customer email here
+billPhone - Provide your customer phone number here.
+billSplitPayment - [OPTIONAL] Set 1 if the you need the payment to be splitted to other toyyibPay users. This function is not available for billPriceSetting = 0 (dynamic bill).
+billSplitPaymentArgs - [OPTIONAL] Provide JSON for split payment. e.g. [{"id":"johndoe","amount":"200"}]
+
+*Please note that Split Payment is available for Online Banking (FPX) only.
+
+billPaymentChannel - Set 0 for FPX, 1 Credit Card and 2 for both FPX & Credit Card.
+billContentEmail - [OPTIONAL] Provide additional messages by sending an extra email to your customer. Limited to 1000 characters only.
+billChargeToCustomer - [OPTIONAL] Below are the values available :
+1. Leave blank to set charges for both FPX and Credit Card on bill owner.
+2. Set "0" to charge FPX to customer.
+* charge to customer is not available for card payment channel
+
+billChargeToPrepaid - [OPTIONAL] Deducts the transaction charge from the prepaid account. Applicable only for FPX when charges are set to the bill owner.
+billExpiryDate - [OPTIONAL] Date and time to set the bill as inactive (expired). Payer will not be able to make payment after the expiry date. Here is the datetime sample value: "17-12-2020 17:00:00".
+billExpiryDays - [OPTIONAL] Number of day(s) to allow payment attempt to be made. The bill will be set to inactive after the number of day(s). The default expiry time will be at 23:59:59 on the final day. This parameter is ranged between minimum 1 day to maximum 100 days. The billExpiryDate parameter will be prioritised if both billExpiryDays and billExpiryDate parameters are set.
+enableFPXB2B - [OPTIONAL] Set "1" to enable FPX (Corporate Banking) payment channel.
+chargeFPXB2B - [OPTIONAL] Charge for FPX (Corporate Banking) payment channel :
+1. Set "0" for charge to customer.
+2. Set "1" for charge on bill owner.
+* Default value is "1" which is charge on bill owner, if parameter "enableFPXB2B" is set to "1".
+
+enableDuitNowQR - [OPTIONAL] Set "1" to enable DuitNow QR payment channel. Your account must have DuitNow QR activated.
+chargeDuitNowQR - [OPTIONAL] Required when enableDuitNowQR is set to "1". Below are the values available :
+1. Set "0" for charge on bill owner.
+2. Set "1" for charge to customer.
+
+Our API system will return Bill Code in JSON format. In this example, the API return gcbhict9 as bill code. Hence, your payment url will be:- https://toyyibpay.com/gcbhict9
+
+Sample code
+
+<?php
+  $some_data = array(
+    'userSecretKey'=>'w5x7srq7-rx5r-3t89-2ou2-k7361x2jewhn',
+    'categoryCode'=>'gcbhict9',
+    'billName'=>'Car Rental WXX123',
+    'billDescription'=>'Car Rental WXX123 On Sunday',
+    'billPriceSetting'=>0,
+    'billPayorInfo'=>1,
+    'billAmount'=>100,
+    'billReturnUrl'=>'http://bizapp.my',
+    'billCallbackUrl'=>'http://bizapp.my/paystatus',
+    'billExternalReferenceNo' => 'AFR341DFI',
+    'billTo'=>'John Doe',
+    'billEmail'=>'jd@gmail.com',
+    'billPhone'=>'0194342411',
+    'billSplitPayment'=>0,
+    'billSplitPaymentArgs'=>'',
+    'billPaymentChannel'=>'0',
+    'billContentEmail'=>'Thank you for purchasing our product!',
+    'billChargeToCustomer'=>1,
+    'billExpiryDate'=>'17-12-2020 17:00:00',
+    'billExpiryDays'=>3,
+    'enableDuitNowQR'=>1,
+    'chargeDuitNowQR'=>0
+  );
+
+  $curl = curl_init();
+  curl_setopt($curl, CURLOPT_POST, 1);
+  curl_setopt($curl, CURLOPT_URL, 'https://toyyibpay.com/index.php/api/createBill');  
+  curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+  curl_setopt($curl, CURLOPT_POSTFIELDS, $some_data);
+
+  $result = curl_exec($curl);
+  $info = curl_getinfo($curl);  
+  curl_close($curl);
+  $obj = json_decode($result);
+  echo $result;
+                                            
+Sample result
+
+[{"BillCode":"gcbhict9"}]
+                                            
+Failure Responses
+Important: Create Bill returns HTTP 200 for both success and failure. Always inspect the response body to determine the outcome - do not rely on the HTTP status code. Failure responses are returned with Content-Type: text/html.
+
+1. Parameter validation errors - returned when a parameter is missing, malformed or out of range. Returned as a JSON object:
+
+
+{"status":"error","msg":"billName exceed limit. Max 30 length"}
+                                            
+The msg value names the parameter at fault. Examples:
+
+userSecretKey parameter is empty
+categoryCode parameter is empty
+billName parameter is empty / billName exceed limit. Max 30 length
+billDescription parameter is empty
+billPriceSetting parameter is empty
+billAmount parameter is empty / billAmount should more than 1.00
+billPayorInfo parameter is empty / billPayorInfo parameter is invalid
+billTo parameter is empty
+billEmail parameter is empty / billEmail is invalid format
+billPhone parameter is empty / billPhone has alphabet / billPhone format is invalid
+billChargeToCustomer parameter is invalid
+enableEwallet parameter is invalid
+enableFPXB2B parameter is invalid
+enableDuitNowQR parameter is invalid
+chargeDuitNowQR parameter is required when enableDuitNowQR is enabled
+chargeDuitNowQR parameter is invalid. Use 0 (Bill Owner) or 1 (Customer)
+billChargeToPrepaid parameter is invalid
+Please enable FPX payment channel on parameter billPaymentChannel to enable Charge To Prepaid feature.
+Please set FPX charge to merchant on parameter billChargeToCustomer to enable Charge To Prepaid feature.
+DuitNow QR is not activated for your account. Please contact admin to register your POS ID.
+Split amount is not valid
+2. Account, category and bill errors - returned as a plain text code, not JSON:
+
+[KEY-DID-NOT-EXIST] - The userSecretKey was not found, or the account is not active. Surrounding spaces and line breaks are ignored, so check the key value itself - and that you are not sending a sandbox key to the live endpoint.
+[CATEGORY-NOT-MATCH] - The categoryCode does not exist, or does not belong to the account that owns the userSecretKey. Check you are not mixing sandbox and live credentials.
+[CATEGORY-IS-INACTIVE] - The category exists and belongs to your account, but is set to inactive.
+[BILL-INFO-NOT-EXIST] - billPayorInfo is set to 1, but billTo, billEmail and billPhone are all empty.
+[INVALID-EMAIL-FORMAT] - billEmail is not a valid email address.
+[ID-SPLIT-PAYMENT-NOT-VALID] - {username} - The named split payment recipient is not a valid toyyibPay user.
+[FALSE] - The bill could not be created. Please retry, and contact support if it persists.
+3. Card split payment errors - returned as a plain text sentence:
+
+Invalid format for Card Payment Channel
+Split payment username not found for Card Payment Channel - {username}
+Split payment amount exceeded for Card Payment Channel.
+
+Callback Parameter
+Please note that Callback URL cannot be received in localhost. Callback URL will be supplied with the following datas in POST format:-
+
+refno : Payment reference no
+
+status : Payment status. 1= success, 2=pending, 3=fail
+
+reason : Reason for the status received
+
+billcode : Your billcode / permanent link
+
+order_id : Your external payment reference no, if specified
+
+amount : Payment amount received
+
+transaction_time : Datetime of the transaction status received.
+
+hash : MD5 hash for callback verification. You must validate this before processing the payment.
+
+
+Hash Validation
+
+Generate the expected hash using the formula below and compare it against the received hash value:
+
+MD5( userSecretKey + status + order_id + refno + "ok" )
+Example (PHP):
+
+<?php
+$expected_hash = md5( $userSecretKey . $status . $order_id . $refno . "ok" );
+
+if ( $received_hash === $expected_hash ) {
+    // Valid - safe to process payment
+} else {
+    // Invalid - reject request
+}
+?>
+
+ DuitNow QR: DuitNow QR payments send a similar callback with the following parameters: refno, status, reason, billcode, order_id, amount, status_id, msg, transaction_id (toyyibPay invoice number), dnqr_transaction_id (DuitNow QR transaction ID), and hash. Note: DuitNow QR callbacks do not include transaction_time or fpx_transaction_id. You can identify DuitNow QR payments via billpaymentChannel = "DuitNow QR" in the Get Bill Transactions API.
+Return URL Parameter
+Return URL will be supplied with the following datas in GET format:-
+
+status_id : Payment status. 1= success, 2=pending, 3=fail
+
+billcode: Your billcode / permanent link
+
+order_id : Your external payment reference no, if specified
+
+Get Bill Transactions
+You may check bill payment status by submitting the following parameters:
+
+billCode - Bill Code
+userSecretKey - User Secret Key of the account that owns the bill. Required to receive the payer's details (see note below).
+billpaymentStatus - Bill Payment Status (Optional)
+Bill payment status code description as follows:-
+
+1 - Successful transaction
+2 - Pending transaction
+3 - Unsuccessful transaction
+4 - Pending
+Important: a bill code is public, so some fields are only returned when the request includes the userSecretKey of the account that owns the bill. Without it, the following fields are returned empty: the payer's details (billTo, billEmail, billPhone), the split payment details (billSplitPayment, billSplitPaymentArgs), the settlement details (billpaymentSettlement, billpaymentSettlementDate, SettlementReferenceNo) and the charge details (transactionCharge, chargeOn). The payment status, amount and other details are returned as usual. If the key does not match the owner of the bill, no transactions are returned.
+
+Some of the returned fields are described below:
+
+billpaymentChannel - The payment channel used: FPX B2C, FPX B2B1, Credit Card, E-Wallet or DuitNow QR
+transactionCharge - The toyyibPay fee for the transaction, in RM. The fee is shown whether it is borne by you or by the payer.
+chargeOn - Where the fee was deducted from: Amount (deducted from the transaction amount) or Prepaid (deducted from your prepaid balance)
+Note: this API returns the 5,000 most recent transactions of the bill, newest first. If your bill has more than 5,000 transactions and you need the full history, please contact toyyibPay support.
+
+Sample code
+
+<?php
+  $some_data = array(
+    'billCode' => 'td8bfqv7',
+    'userSecretKey' => 'w5x7srq7-rx5r-3t89-2ou2-k7361x2jewhn',
+    'billpaymentStatus' => '1'
+  );
+
+  $curl = curl_init();
+
+  curl_setopt($curl, CURLOPT_POST, 1);
+  curl_setopt($curl, CURLOPT_URL, 'https://toyyibpay.com/index.php/api/getBillTransactions');
+  curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+  curl_setopt($curl, CURLOPT_POSTFIELDS, $some_data);
+
+  $result = curl_exec($curl);
+  $info = curl_getinfo($curl);  
+  curl_close($curl);
+
+  echo $result;
+?>
+                                            
+Sample result
+[
+    {
+        "billName": "Payment_for_order_51",
+        "billDescription": "Payment_for_order_51",
+        "billTo": "Ali Bin Abu",
+        "billEmail": "alibinabu@gmail.com",
+        "billPhone": "0123456789",
+        "billStatus": "1",
+        "billpaymentStatus": "1",
+        "billpaymentChannel": "FPX B2C",
+        "billpaymentAmount": "10.00",
+        "billpaymentInvoiceNo": "TP5793119399122400030321",
+        "billSplitPayment": "1",
+        "billSplitPaymentArgs": "[{\"id\":\"toyyibPaySupport\",\"amount\":\"100\"}]",
+        "billpaymentSettlement": "Settlement Done",
+        "billpaymentSettlementDate": "2021-03-03 17:15:33",
+        "SettlementReferenceNo": "TP030321956",
+        "billPaymentDate": "02-03-2021 16:24:25",
+        "billExternalReferenceNo": "WP0001",
+        "transactionCharge": "1.00",
+        "chargeOn": "Amount"
+    }
+]
+                                            
+Get Category
+In the example below, we will show you how to get category information. You need to pass the following parameters :
+
+userSecretKey - User Secret Key
+categoryCode - Category Code
+Our API system will return information in JSON format.
+
+Sample code
+
+<?php
+  $some_data = array(
+    'userSecretKey' => 'w5x7srq7-rx5r-3t89-2ou2-k7361x2jewhn' //PROVIDE USER SECRET KEY HERE
+    'categoryCode' => 'Ajdiufd345f' //PROVIDE CATEGORY CODE HERE
+  );  
+
+  $curl = curl_init();
+
+  curl_setopt($curl, CURLOPT_POST, 1);
+  curl_setopt($curl, CURLOPT_URL, 'https://toyyibpay.com/index.php/api/getCategoryDetails'); 
+  curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+  curl_setopt($curl, CURLOPT_POSTFIELDS, $some_data);
+
+  $result = curl_exec($curl);
+
+  $info = curl_getinfo($curl);  
+  curl_close($curl);
+
+  $obj = json_decode($result);
+  echo $result;
+                                            
+Sample result
+
+[
+    {
+        "categoryName": "Makanan",
+        "categoryDescription": "Kuih Cara",
+        "categoryStatus": "1"
+    }
+]
+                                            
+Inactive Bill
+Use this API if you want to set your bill to inactive.
+
+secretKey - Your toyyibPay account Secret Key
+billCode - Bill Code of the bill.
+There 3 responses for this function :
+
+If bill is active and no pending transaction occuring.
+If bill is active and has pending transaction process.
+If bill is inactive
+Sample code
+
+<?php
+  $some_data = array(
+    'secretKey' => 'w5x7srq7-rx5r-3t89-2ou2-k7361x2jewhn', //PROVIDE USER SECRET KEY HERE
+    'billCode' => 'a7usb2' //PROVIDE BILL CODE HERE
+  );  
+
+  $curl = curl_init();
+
+  curl_setopt($curl, CURLOPT_POST, 1);
+  curl_setopt($curl, CURLOPT_URL, 'https://toyyibpay.com/index.php/api/inactiveBill'); 
+  curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
+  curl_setopt($curl, CURLOPT_POSTFIELDS, $some_data);
+
+  $result = curl_exec($curl);
+
+  $info = curl_getinfo($curl);  
+  curl_close($curl);
+
+  $obj = json_decode($result);
+  echo $result;
+                                            
+Sample result
+
+
+ {"status":"success","result":"Bill status changed to inactive"}
+
+ or
+
+ {"status":"failed","result":"Bill has pending transaction process"}
+
+ or
+
+ {"status":"failed","result":"Bill is inactive"}
+
+                                            

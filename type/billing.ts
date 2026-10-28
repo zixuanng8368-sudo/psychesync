@@ -17,6 +17,7 @@ export interface InvoiceItem {
   updated_at: string;
   appointment?: {
     id: string;
+    practitioner_id?: string | null;
     appointment_date: string;
     start_time: string;
     end_time: string;

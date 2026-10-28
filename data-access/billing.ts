@@ -23,6 +23,7 @@ interface RawInvoiceItem {
   updated_at: string;
   appointment?: {
     id: string;
+    practitioner_id?: string | null;
     appointment_date: string;
     start_time: string;
     end_time: string;
@@ -81,6 +82,7 @@ function mapRawInvoice(raw: RawInvoice): InvoiceRecord {
     appointment: item.appointment
       ? {
           id: item.appointment.id,
+          practitioner_id: item.appointment.practitioner_id ?? null,
           appointment_date: item.appointment.appointment_date,
           start_time: item.appointment.start_time,
           end_time: item.appointment.end_time,
@@ -634,14 +636,29 @@ export const getAllClinicInvoices = cache(
 
     let invoices = (data as unknown as RawInvoice[]).map(mapRawInvoice);
 
-    // If practitionerId filter applies (for practitioner-only view), restrict to invoices with their appointments
+    // If practitionerId filter applies (for practitioner-only view), restrict to invoices with their appointments or clients
     if (filters?.practitionerId) {
-      invoices = invoices.filter((inv) =>
-        inv.items.some(
-          (item) =>
-            // @ts-expect-error nested raw practitioner ID check
-            item.appointment?.practitioner_id === filters.practitionerId
-        )
+      const [caseClientsRes, apptClientsRes] = await Promise.all([
+        supabase
+          .from("case")
+          .select("client_id")
+          .eq("practitioner_id", filters.practitionerId),
+        supabase
+          .from("appointment")
+          .select("client_id")
+          .eq("practitioner_id", filters.practitionerId),
+      ]);
+
+      const clientIds = new Set<string>();
+      caseClientsRes.data?.forEach((c) => c.client_id && clientIds.add(c.client_id));
+      apptClientsRes.data?.forEach((a) => a.client_id && clientIds.add(a.client_id));
+
+      invoices = invoices.filter(
+        (inv) =>
+          inv.items.some(
+            (item) => item.appointment?.practitioner_id === filters.practitionerId
+          ) ||
+          (inv.client_id && clientIds.has(inv.client_id))
       );
     }
 
@@ -669,36 +686,70 @@ export const getAllClinicInvoices = cache(
  * Calculates high-level financial metrics for admin dashboards and reports
  */
 export const getClinicFinancialMetrics = cache(
-  async (): Promise<ClinicFinancialMetrics> => {
+  async (practitionerId?: string): Promise<ClinicFinancialMetrics> => {
     await requireRole(["PRACTITIONER", "ADMIN"]);
     const supabase = await createClient();
+
+    let unbilledQuery = supabase
+      .from("appointment")
+      .select("id", { count: "exact", head: true })
+      .eq("billing_status", "UNBILLED");
+
+    if (practitionerId) {
+      unbilledQuery = unbilledQuery.eq("practitioner_id", practitionerId);
+    }
 
     const [{ data: invoices }, { data: payments }, { count: unbilledCount }] =
       await Promise.all([
         supabase
           .from("invoice")
-          .select("total_amount, invoice_status"),
+          .select("id, total_amount, invoice_status, client_id, items:invoice_item(appointment:appointment(practitioner_id))"),
         supabase
           .from("payment")
-          .select("amount_paid, payment_method, payment_status")
+          .select("amount_paid, payment_method, payment_status, invoice:invoice(client_id, items:invoice_item(appointment:appointment(practitioner_id)))")
           .eq("payment_status", "COMPLETED"),
-        supabase
-          .from("appointment")
-          .select("id", { count: "exact", head: true })
-          .eq("billing_status", "UNBILLED"),
+        unbilledQuery,
       ]);
 
-    const totalInvoicesIssued = (invoices || []).length;
-    const totalPaidInvoices = (invoices || []).filter(
+    let filteredInvoices = invoices || [];
+    let filteredPayments = payments || [];
+
+    if (practitionerId) {
+      const [caseClientsRes, apptClientsRes] = await Promise.all([
+        supabase.from("case").select("client_id").eq("practitioner_id", practitionerId),
+        supabase.from("appointment").select("client_id").eq("practitioner_id", practitionerId),
+      ]);
+
+      const clientIds = new Set<string>();
+      caseClientsRes.data?.forEach((c) => c.client_id && clientIds.add(c.client_id));
+      apptClientsRes.data?.forEach((a) => a.client_id && clientIds.add(a.client_id));
+
+      filteredInvoices = filteredInvoices.filter((inv) => {
+        const hasPractitionerAppt = Array.isArray(inv.items) && inv.items.some((it: any) => it.appointment?.practitioner_id === practitionerId);
+        const isPractitionerClient = inv.client_id && clientIds.has(inv.client_id);
+        return hasPractitionerAppt || isPractitionerClient;
+      });
+
+      filteredPayments = filteredPayments.filter((p: any) => {
+        const inv = p.invoice;
+        if (!inv) return false;
+        const hasPractitionerAppt = Array.isArray(inv.items) && inv.items.some((it: any) => it.appointment?.practitioner_id === practitionerId);
+        const isPractitionerClient = inv.client_id && clientIds.has(inv.client_id);
+        return hasPractitionerAppt || isPractitionerClient;
+      });
+    }
+
+    const totalInvoicesIssued = filteredInvoices.length;
+    const totalPaidInvoices = filteredInvoices.filter(
       (i) => i.invoice_status === "PAID"
     ).length;
 
-    const totalRevenueCollected = (payments || []).reduce(
+    const totalRevenueCollected = filteredPayments.reduce(
       (acc, p) => acc + (Number(p.amount_paid) || 0),
       0
     );
 
-    const totalPendingReceivables = (invoices || [])
+    const totalPendingReceivables = filteredInvoices
       .filter((i) => i.invoice_status === "ISSUED")
       .reduce((acc, i) => acc + (Number(i.total_amount) || 0), 0);
 
@@ -708,7 +759,7 @@ export const getClinicFinancialMetrics = cache(
       cash: 0,
     };
 
-    for (const p of payments || []) {
+    for (const p of filteredPayments) {
       const amt = Number(p.amount_paid) || 0;
       if (p.payment_method === "ONLINE_BANKING") {
         paymentMethodBreakdown.onlineBanking += amt;

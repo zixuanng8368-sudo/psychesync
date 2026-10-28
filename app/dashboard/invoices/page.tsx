@@ -57,7 +57,7 @@ async function PractitionerInvoicesContent({
       // Restrict practitioner to their assigned clients/appointments
       practitionerId: userProfileId,
     }),
-    getClinicFinancialMetrics(),
+    getClinicFinancialMetrics(userProfileId),
   ]);
 
   return (
