@@ -272,7 +272,7 @@ export default function BillingTab({
                       key={inv.id}
                       className="hover:bg-muted/30 transition-colors"
                     >
-                      <td className="px-4 py-3 font-mono font-medium text-foreground">
+                      <td className="px-4 py-3 font-medium text-foreground">
                         {formattedNum}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">

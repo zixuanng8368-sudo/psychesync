@@ -98,7 +98,7 @@ export function ClientInvoicesList({
             <span>Outstanding Balance</span>
           </span>
           <div>
-            <div className="text-3xl font-extrabold text-foreground font-mono tracking-tight">
+            <div className="text-3xl font-extrabold text-foreground tracking-tight">
               MYR {summary.totalOutstanding.toFixed(2)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
@@ -115,7 +115,7 @@ export function ClientInvoicesList({
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>Total Paid to Date</span>
           </span>
-          <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
+          <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
             MYR {summary.totalPaid.toFixed(2)}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -129,7 +129,7 @@ export function ClientInvoicesList({
             <Receipt className="h-4 w-4 text-muted-foreground" />
             <span>Total Invoices</span>
           </span>
-          <div className="text-3xl font-extrabold text-foreground font-mono">
+          <div className="text-3xl font-extrabold text-foreground">
             {invoices.length}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -207,7 +207,7 @@ export function ClientInvoicesList({
                 {/* Left: Invoice Info & Line items */}
                 <div className="space-y-1.5 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-foreground text-sm">
+                    <span className="font-bold text-foreground text-sm">
                       {formattedNum}
                     </span>
                     <span
@@ -241,7 +241,7 @@ export function ClientInvoicesList({
                 <div className="flex flex-col sm:flex-row sm:items-center gap-4 md:border-l md:border-border md:pl-6">
                   <div className="text-left sm:text-right">
                     <div className="text-xs text-muted-foreground">Total Due</div>
-                    <div className="text-xl font-extrabold text-foreground font-mono">
+                    <div className="text-xl font-extrabold text-foreground">
                       MYR {inv.total_amount.toFixed(2)}
                     </div>
                   </div>

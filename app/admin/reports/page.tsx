@@ -68,7 +68,7 @@ async function AdminReportsContent() {
             <span>Total Collected</span>
           </span>
           <div>
-            <div className="text-3xl font-extrabold text-foreground font-mono tracking-tight">
+            <div className="text-3xl font-extrabold text-foreground tracking-tight">
               MYR {metrics.totalRevenueCollected.toFixed(2)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
@@ -84,7 +84,7 @@ async function AdminReportsContent() {
             <span>Pending Receivables</span>
           </span>
           <div>
-            <div className="text-3xl font-extrabold text-foreground font-mono tracking-tight">
+            <div className="text-3xl font-extrabold text-foreground tracking-tight">
               MYR {metrics.totalPendingReceivables.toFixed(2)}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
@@ -100,7 +100,7 @@ async function AdminReportsContent() {
             <span>Settlement Rate</span>
           </span>
           <div>
-            <div className="text-3xl font-extrabold text-foreground font-mono tracking-tight">
+            <div className="text-3xl font-extrabold text-foreground tracking-tight">
               {settlementRate}%
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
@@ -116,7 +116,7 @@ async function AdminReportsContent() {
             <span>Unbilled Sessions</span>
           </span>
           <div>
-            <div className="text-3xl font-extrabold text-foreground font-mono tracking-tight">
+            <div className="text-3xl font-extrabold text-foreground tracking-tight">
               {metrics.totalUnbilledAppointments}
             </div>
             <p className="text-[11px] text-muted-foreground mt-1">
@@ -139,7 +139,7 @@ async function AdminReportsContent() {
               ToyyibPay
             </span>
           </div>
-          <div className="text-2xl font-bold text-foreground font-mono">
+          <div className="text-2xl font-bold text-foreground">
             MYR {metrics.paymentMethodBreakdown.onlineBanking.toFixed(2)}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -158,7 +158,7 @@ async function AdminReportsContent() {
               Online / Terminal
             </span>
           </div>
-          <div className="text-2xl font-bold text-foreground font-mono">
+          <div className="text-2xl font-bold text-foreground">
             MYR {metrics.paymentMethodBreakdown.card.toFixed(2)}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -177,7 +177,7 @@ async function AdminReportsContent() {
               Front Desk
             </span>
           </div>
-          <div className="text-2xl font-bold text-foreground font-mono">
+          <div className="text-2xl font-bold text-foreground">
             MYR {metrics.paymentMethodBreakdown.cash.toFixed(2)}
           </div>
           <p className="text-[11px] text-muted-foreground">

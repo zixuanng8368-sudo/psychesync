@@ -80,17 +80,17 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-lg p-6">
         <DialogHeader>
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-600">
+          <div className="flex items-center gap-2.5">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 text-emerald-600">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-bold">
+              <DialogTitle className="text-lg font-bold">
                 Record In-Clinic Payment
               </DialogTitle>
-              <DialogDescription className="text-xs">
+              <DialogDescription className="text-xs text-muted-foreground mt-0.5">
                 Log offline cash or terminal settlement for {formattedInvoiceNum}.
               </DialogDescription>
             </div>
@@ -103,7 +103,7 @@ export function RecordPaymentDialog({
             <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wider">
               Total Settleable
             </span>
-            <span className="text-2xl font-black text-foreground font-mono">
+            <span className="text-2xl font-extrabold text-foreground">
               MYR {invoice.total_amount.toFixed(2)}
             </span>
           </div>
@@ -177,12 +177,13 @@ export function RecordPaymentDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-border">
           <Button
             type="button"
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isPending}
+            className="text-xs h-9"
           >
             Cancel
           </Button>
@@ -190,10 +191,10 @@ export function RecordPaymentDialog({
             type="button"
             onClick={handleSubmit}
             disabled={isPending || !reference.trim()}
-            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+            className="gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-9"
           >
-            {isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Confirm Settlement
+            {isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>Confirm Settlement</span>
           </Button>
         </DialogFooter>
       </DialogContent>

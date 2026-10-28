@@ -78,7 +78,7 @@ export function InvoiceDetailView({
       {/* Top Action Bar (hidden when printing) */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 print:hidden">
         <div className="flex items-center gap-3">
-          <span className="font-mono text-xl font-extrabold text-foreground">
+          <span className="text-xl font-extrabold text-foreground">
             {formattedNum}
           </span>
           <span
@@ -161,7 +161,7 @@ export function InvoiceDetailView({
             <h2 className="text-2xl font-black tracking-tight text-foreground">
               INVOICE
             </h2>
-            <div className="font-mono text-sm font-bold text-primary">
+            <div className="text-sm font-bold text-primary">
               {formattedNum}
             </div>
             <div className="text-xs text-muted-foreground">
@@ -228,10 +228,10 @@ export function InvoiceDetailView({
                   <td className="px-5 py-3.5 text-center text-muted-foreground">
                     {item.quantity}
                   </td>
-                  <td className="px-5 py-3.5 text-right font-mono text-muted-foreground">
+                  <td className="px-5 py-3.5 text-right text-muted-foreground">
                     MYR {item.unit_price.toFixed(2)}
                   </td>
-                  <td className="px-5 py-3.5 text-right font-mono font-bold text-foreground">
+                  <td className="px-5 py-3.5 text-right font-bold text-foreground">
                     MYR {item.line_total.toFixed(2)}
                   </td>
                 </tr>
@@ -257,24 +257,24 @@ export function InvoiceDetailView({
           <div className="w-full sm:w-72 space-y-2 text-xs">
             <div className="flex justify-between text-muted-foreground">
               <span>Subtotal:</span>
-              <span className="font-mono">MYR {invoice.subtotal.toFixed(2)}</span>
+              <span className="">MYR {invoice.subtotal.toFixed(2)}</span>
             </div>
 
             {invoice.discount_amount > 0 && (
               <div className="flex justify-between text-destructive font-medium">
                 <span>Discount:</span>
-                <span className="font-mono">- MYR {invoice.discount_amount.toFixed(2)}</span>
+                <span className="">- MYR {invoice.discount_amount.toFixed(2)}</span>
               </div>
             )}
 
             <div className="flex justify-between text-muted-foreground">
               <span>Tax / SST (0%):</span>
-              <span className="font-mono">MYR 0.00</span>
+              <span className="">MYR 0.00</span>
             </div>
 
             <div className="border-t border-border pt-2 flex justify-between text-base font-extrabold text-foreground">
               <span>Total Due:</span>
-              <span className="font-mono text-primary">
+              <span className="text-primary">
                 MYR {invoice.total_amount.toFixed(2)}
               </span>
             </div>
@@ -299,7 +299,7 @@ export function InvoiceDetailView({
                   </span>{" "}
                   settled via {p.payment_method.replace(/_/g, " ")}
                 </div>
-                <div className="font-mono text-[11px]">
+                <div className="text-[11px]">
                   Ref: {p.transaction_reference} • {formatDate(p.created_at)}
                 </div>
               </div>

@@ -106,7 +106,7 @@ export function InvoicesLedgerView({
             <Clock className="h-4 w-4 text-primary" />
             <span>Outstanding Balance</span>
           </span>
-          <div className="text-3xl font-extrabold text-foreground font-mono">
+          <div className="text-3xl font-extrabold text-foreground">
             MYR {metrics.totalPendingReceivables.toFixed(2)}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -120,7 +120,7 @@ export function InvoicesLedgerView({
             <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
             <span>Total Collected</span>
           </span>
-          <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400 font-mono">
+          <div className="text-3xl font-extrabold text-emerald-600 dark:text-emerald-400">
             MYR {metrics.totalRevenueCollected.toFixed(2)}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -134,7 +134,7 @@ export function InvoicesLedgerView({
             <Receipt className="h-4 w-4 text-muted-foreground" />
             <span>Unbilled Sessions</span>
           </span>
-          <div className="text-3xl font-extrabold text-foreground font-mono">
+          <div className="text-3xl font-extrabold text-foreground">
             {metrics.totalUnbilledAppointments}
           </div>
           <p className="text-[11px] text-muted-foreground">
@@ -238,7 +238,7 @@ export function InvoicesLedgerView({
                       key={inv.id}
                       className="hover:bg-muted/30 transition-colors"
                     >
-                      <td className="px-4 py-3 font-mono font-medium text-foreground">
+                      <td className="px-4 py-3 font-medium text-foreground">
                         {formattedNum}
                       </td>
                       <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
@@ -297,7 +297,7 @@ export function InvoicesLedgerView({
                           {inv.invoice_status}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-bold text-foreground font-mono whitespace-nowrap">
+                      <td className="px-4 py-3 text-right font-bold text-foreground whitespace-nowrap">
                         MYR {inv.total_amount.toFixed(2)}
                       </td>
                       <td className="px-4 py-3 text-right whitespace-nowrap">
