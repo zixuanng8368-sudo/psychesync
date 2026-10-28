@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getInvoiceById } from "@/data-access/billing";
 import { createToyyibPayBill } from "@/lib/toyyibpay";
+import { formatInvoiceNumber } from "@/type/billing";
 
 export async function POST(req: NextRequest) {
   try {
@@ -62,9 +63,15 @@ export async function POST(req: NextRequest) {
 
     const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
 
+    const formattedInvoiceNo = formatInvoiceNumber(
+      invoice.invoice_number,
+      invoice.invoice_date
+    );
+
     const billResult = await createToyyibPayBill({
       invoiceId: invoice.id,
       invoiceNumber: invoice.invoice_number,
+      formattedInvoiceNumber: formattedInvoiceNo,
       amount: invoice.total_amount,
       clientName,
       clientEmail,
@@ -83,6 +90,7 @@ export async function POST(req: NextRequest) {
       success: true,
       checkoutUrl: billResult.checkoutUrl,
       billCode: billResult.billCode,
+      formattedInvoiceNumber: formattedInvoiceNo,
     });
   } catch (err: unknown) {
     console.error("API error in ToyyibPay create-bill:", err);

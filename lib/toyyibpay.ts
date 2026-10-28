@@ -3,6 +3,7 @@ import crypto from "crypto";
 export interface CreateToyyibPayBillParams {
   invoiceId: string;
   invoiceNumber: number;
+  formattedInvoiceNumber?: string;
   amount: number; // in MYR, e.g., 100.00
   clientName: string;
   clientEmail?: string | null;
@@ -67,11 +68,16 @@ export async function createToyyibPayBill(
   const returnUrl = `${origin}/portal/invoices/${params.invoiceId}/payment-return`;
   const callbackUrl = `${origin}/api/payments/toyyibpay/callback`;
 
+  const displayInvoiceNo =
+    params.formattedInvoiceNumber || `INV-${params.invoiceNumber}`;
+
   const body = new URLSearchParams();
   body.append("userSecretKey", userSecretKey);
   body.append("categoryCode", categoryCode);
-  body.append("billName", `Invoice #${params.invoiceNumber}`);
-  body.append("billDescription", `PsycheSync Consultation Bill #${params.invoiceNumber}`);
+  // billName is displayed as bill title on ToyyibPay (Max 30 chars)
+  body.append("billName", displayInvoiceNo);
+  // billDescription is displayed below title (Max 100 chars)
+  body.append("billDescription", `PsycheSync Consultation Bill ${displayInvoiceNo}`);
   body.append("billPriceSetting", "1"); // fixed amount
   body.append("billPayorInfo", "1"); // 1 = Required & pre-filled from API payload
   body.append("billAmount", amountInCents.toString());
@@ -79,7 +85,7 @@ export async function createToyyibPayBill(
   body.append("billCallbackUrl", callbackUrl);
   body.append("billExternalReferenceNo", params.invoiceId);
   body.append("billTo", params.clientName.trim() || "Valued Client");
-  body.append("billEmail", params.clientEmail?.trim() || "billing@psychesync.com");
+  body.append("billEmail", params.clientEmail?.trim() || "billing@psychesync.clinic");
   body.append("billPhone", params.clientPhone?.trim() || "0123456789");
   body.append("billSplitPayment", "0");
   body.append("billPaymentChannel", "0"); // 0 = Both FPX and Credit/Debit Card
@@ -101,46 +107,49 @@ export async function createToyyibPayBill(
       data = JSON.parse(text);
     } catch {
       console.error("Non-JSON response from ToyyibPay createBill:", text);
-      return { success: false, error: "Invalid response from ToyyibPay gateway." };
+      return { success: false, error: "Invalid gateway response." };
     }
 
-    if (Array.isArray(data) && data[0]?.BillCode) {
+    if (Array.isArray(data) && data.length > 0 && data[0].BillCode) {
       const billCode = data[0].BillCode;
-      const checkoutUrl = `${baseUrl}${billCode}`;
       return {
         success: true,
         billCode,
-        checkoutUrl,
+        checkoutUrl: `${baseUrl}${billCode}`,
       };
     }
 
-    console.error("ToyyibPay createBill error payload:", data);
+    if (data.status === "error" || data.msg) {
+      return {
+        success: false,
+        error: data.msg || "Failed to generate checkout bill.",
+      };
+    }
+
     return {
       success: false,
-      error:
-        (typeof data === "string" ? data : data?.msg) ||
-        "Could not generate payment bill.",
+      error: "Unexpected response structure from gateway.",
     };
   } catch (err: unknown) {
-    console.error("Exception in createToyyibPayBill:", err);
+    console.error("Exception creating ToyyibPay bill:", err);
     return {
       success: false,
-      error: err instanceof Error ? err.message : "Network error contacting gateway.",
+      error: err instanceof Error ? err.message : "Failed to connect to gateway.",
     };
   }
 }
 
 /**
- * Checks transaction history for a bill code via ToyyibPay getBillTransactions
+ * Queries transactions for a bill from ToyyibPay
  */
 export async function getToyyibPayTransactions(
   billCode: string
 ): Promise<ToyyibPayTransaction[] | null> {
-  const { baseUrl } = getToyyibPayConfig();
+  const { userSecretKey, baseUrl } = getToyyibPayConfig();
 
   const body = new URLSearchParams();
   body.append("billCode", billCode);
-  body.append("billpaymentStatus", "1"); // check for paid status
+  body.append("userSecretKey", userSecretKey);
 
   try {
     const res = await fetch(`${baseUrl}index.php/api/getBillTransactions`, {
@@ -152,15 +161,10 @@ export async function getToyyibPayTransactions(
     });
 
     const text = await res.text();
-    if (!text || text.includes("No data found")) {
-      return null;
-    }
-
     const data = JSON.parse(text);
     if (Array.isArray(data)) {
       return data as ToyyibPayTransaction[];
     }
-
     return null;
   } catch (err) {
     console.error("Error fetching ToyyibPay transactions:", err);
@@ -169,21 +173,16 @@ export async function getToyyibPayTransactions(
 }
 
 /**
- * Validates MD5 hash for ToyyibPay webhook callbacks
- * Hash formula: MD5(userSecretKey + status + order_id + refno + "ok")
+ * Validates MD5 checksum if provided by ToyyibPay callback
  */
-export function verifyToyyibPaySignature(params: {
-  status: string;
-  orderId: string;
-  refno: string;
-  hash: string;
-}): boolean {
+export function verifyToyyibPayChecksum(
+  billCode: string,
+  statusId: string,
+  amount: string,
+  providedChecksum: string
+): boolean {
   const { userSecretKey } = getToyyibPayConfig();
-  const rawString = `${userSecretKey}${params.status}${params.orderId}${params.refno}ok`;
-  const computedHash = crypto
-    .createHash("md5")
-    .update(rawString)
-    .digest("hex");
-
-  return computedHash.toLowerCase() === params.hash.toLowerCase();
+  const rawString = `${userSecretKey}${billCode}${statusId}${amount}`;
+  const computedHash = crypto.createHash("md5").update(rawString).digest("hex");
+  return computedHash.toLowerCase() === providedChecksum.toLowerCase();
 }

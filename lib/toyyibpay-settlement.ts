@@ -4,10 +4,50 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { createInAppNotificationServer } from "@/data-access/notification";
 import { NotificationType } from "@/type/notification";
 import { BillingMutationResult } from "@/data-mutate/billing";
+import { formatInvoiceNumber } from "@/type/billing";
+
+/**
+ * Helper to dispatch notification under server environment
+ */
+async function sendServerNotification(
+  userId: string,
+  title: string,
+  message: string,
+  link: string
+) {
+  try {
+    const notifRes = await createInAppNotificationServer({
+      userId,
+      title,
+      message,
+      notificationType: NotificationType.BILLING,
+      link,
+    });
+    if (notifRes.success) return;
+  } catch {
+    // Fallback if no user cookie session is available (e.g. background webhook)
+  }
+
+  try {
+    const admin = createAdminClient();
+    await admin.from("notification").insert({
+      user_id: userId,
+      title,
+      message,
+      notification_type: "BILLING",
+      link,
+      is_read: false,
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    });
+  } catch (err) {
+    console.warn("Could not dispatch server payment notification:", err);
+  }
+}
 
 /**
  * Authoritatively settles an invoice via ToyyibPay online gateway (Webhook or Return URL).
- * Uses admin client to bypass RLS for server-side IPN callbacks.
+ * Dispatches notifications to BOTH client and practitioner on success.
  */
 export async function settleToyyibPayPayment(params: {
   invoiceId: string;
@@ -18,10 +58,10 @@ export async function settleToyyibPayPayment(params: {
   try {
     const admin = createAdminClient();
 
-    // 1. Fetch invoice
+    // 1. Fetch invoice with date and status
     const { data: invoice, error: invError } = await admin
       .from("invoice")
-      .select("id, client_id, invoice_number, total_amount, invoice_status")
+      .select("id, client_id, invoice_number, invoice_date, total_amount, invoice_status")
       .eq("id", params.invoiceId)
       .single();
 
@@ -73,68 +113,52 @@ export async function settleToyyibPayPayment(params: {
         .in("id", apptIds);
     }
 
-    // Resolve client id and practitioner id
+    // 5. Resolve target client id and practitioner id
     const targetClientId =
       invoice.client_id ||
       (lineItems?.[0] as unknown as { appointment?: { client_id?: string } })
         ?.appointment?.client_id;
 
-    const targetPractitionerId = (
+    let targetPractitionerId = (
       lineItems?.[0] as unknown as { appointment?: { practitioner_id?: string } }
     )?.appointment?.practitioner_id;
 
-    // Helper to send server notification with fallback for external webhooks without user cookies
-    const sendNotification = async (
-      userId: string,
-      title: string,
-      message: string,
-      link: string
-    ) => {
-      try {
-        const notifRes = await createInAppNotificationServer({
-          userId,
-          title,
-          message,
-          notificationType: NotificationType.BILLING,
-          link,
-        });
-        if (notifRes.success) return;
-      } catch {
-        // Fallback for background webhook IPN calls
-      }
+    // Fallback: If no direct appointment line item, find assigned practitioner from active case
+    if (!targetPractitionerId && targetClientId) {
+      const { data: clientCase } = await admin
+        .from("case")
+        .select("practitioner_id")
+        .eq("client_id", targetClientId)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
 
-      try {
-        await admin.from("notification").insert({
-          user_id: userId,
-          title,
-          message,
-          notification_type: "BILLING",
-          link,
-          is_read: false,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        });
-      } catch (adminNotifErr) {
-        console.warn("Could not dispatch webhook payment notification:", adminNotifErr);
+      if (clientCase?.practitioner_id) {
+        targetPractitionerId = clientCase.practitioner_id;
       }
-    };
+    }
 
-    // 5. Send notification to client
+    const formattedInvoiceNum = formatInvoiceNumber(
+      invoice.invoice_number,
+      invoice.invoice_date
+    );
+
+    // 6. Send SUCCESS notification to CLIENT
     if (targetClientId) {
-      await sendNotification(
+      await sendServerNotification(
         targetClientId,
         "Online Payment Successful",
-        `Your payment of MYR ${params.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been confirmed.`,
+        `Your payment of MYR ${params.amountPaid.toFixed(2)} for ${formattedInvoiceNum} has been confirmed. Thank you!`,
         `/portal/invoices/${invoice.id}`
       );
     }
 
-    // 6. Send notification to practitioner
+    // 7. Send SUCCESS notification to PRACTITIONER
     if (targetPractitionerId) {
-      await sendNotification(
+      await sendServerNotification(
         targetPractitionerId,
-        `Invoice #${invoice.invoice_number} Paid Online`,
-        `Client has settled invoice #${invoice.invoice_number} for MYR ${params.amountPaid.toFixed(2)} via ToyyibPay online payment.`,
+        `${formattedInvoiceNum} Paid Online`,
+        `Client has settled invoice ${formattedInvoiceNum} for MYR ${params.amountPaid.toFixed(2)} via ToyyibPay online payment.`,
         `/dashboard/invoices`
       );
     }
@@ -153,7 +177,7 @@ export async function settleToyyibPayPayment(params: {
 }
 
 /**
- * Records a failed/aborted payment attempt from gateway callback
+ * Records a failed/aborted payment attempt and dispatches notification to CLIENT.
  */
 export async function recordFailedPaymentAttempt(params: {
   invoiceId: string;
@@ -163,13 +187,70 @@ export async function recordFailedPaymentAttempt(params: {
   try {
     const admin = createAdminClient();
 
+    // 1. Fetch invoice to ensure valid target
+    const { data: invoice } = await admin
+      .from("invoice")
+      .select("id, client_id, invoice_number, invoice_date, total_amount, invoice_status")
+      .eq("id", params.invoiceId)
+      .single();
+
+    if (!invoice) {
+      return { success: false, error: "Invoice not found." };
+    }
+
+    // If the invoice is already paid, do not log a failure or notify
+    if (invoice.invoice_status === "PAID") {
+      return { success: true };
+    }
+
+    // 2. Insert failed payment record
     await admin.from("payment").insert({
-      invoice_id: params.invoiceId,
-      amount_paid: params.amountAttempted,
+      invoice_id: invoice.id,
+      amount_paid: params.amountAttempted || invoice.total_amount,
       payment_method: "ONLINE_BANKING",
       transaction_reference: params.transactionRef,
       payment_status: "FAILED",
     });
+
+    // 3. Resolve target client id
+    let targetClientId = invoice.client_id;
+    if (!targetClientId) {
+      const { data: items } = await admin
+        .from("invoice_item")
+        .select("appointment:appointment(client_id)")
+        .eq("invoice_id", invoice.id)
+        .limit(1);
+      targetClientId = (
+        items?.[0] as unknown as { appointment?: { client_id?: string } }
+      )?.appointment?.client_id || null;
+    }
+
+    // 4. Send FAILURE notification to CLIENT (with deduplication window of 60s)
+    if (targetClientId) {
+      const formattedInvoiceNum = formatInvoiceNumber(
+        invoice.invoice_number,
+        invoice.invoice_date
+      );
+
+      const oneMinuteAgo = new Date(Date.now() - 60000).toISOString();
+      const { data: recentNotifs } = await admin
+        .from("notification")
+        .select("id")
+        .eq("user_id", targetClientId)
+        .eq("notification_type", "BILLING")
+        .like("title", "%Payment Failed%")
+        .gte("created_at", oneMinuteAgo)
+        .limit(1);
+
+      if (!recentNotifs || recentNotifs.length === 0) {
+        await sendServerNotification(
+          targetClientId,
+          "Online Payment Failed",
+          `Your payment attempt of MYR ${(params.amountAttempted || invoice.total_amount).toFixed(2)} for ${formattedInvoiceNum} was unsuccessful or cancelled. Please try again.`,
+          `/portal/invoices/${invoice.id}`
+        );
+      }
+    }
 
     return { success: true };
   } catch (err: unknown) {

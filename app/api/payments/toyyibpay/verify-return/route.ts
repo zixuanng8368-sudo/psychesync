@@ -5,6 +5,7 @@ import {
   recordFailedPaymentAttempt,
 } from "@/lib/toyyibpay-settlement";
 import { getToyyibPayTransactions } from "@/lib/toyyibpay";
+import { formatInvoiceNumber } from "@/type/billing";
 
 export async function POST(req: NextRequest) {
   try {
@@ -19,16 +20,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
     }
 
+    const formattedInvoiceNo = formatInvoiceNumber(
+      invoice.invoice_number,
+      invoice.invoice_date
+    );
+
     // If invoice is already confirmed as paid, return immediately
     if (invoice.invoice_status === "PAID") {
       return NextResponse.json({
         success: true,
         isPaid: true,
         invoiceNumber: invoice.invoice_number,
+        formattedInvoiceNumber: formattedInvoiceNo,
       });
     }
 
-    // Check status parameter returned from gateway redirect
+    // Check status parameter returned from gateway redirect (1 = Success)
     if (statusId === "1" || statusId === 1) {
       // Cross-verify with getBillTransactions API if billCode is present
       let verifiedAmount = invoice.total_amount;
@@ -56,9 +63,10 @@ export async function POST(req: NextRequest) {
         success: true,
         isPaid: true,
         invoiceNumber: invoice.invoice_number,
+        formattedInvoiceNumber: formattedInvoiceNo,
       });
     } else {
-      // Payment unconfirmed or cancelled by client
+      // Payment unconfirmed, failed, or cancelled by client
       await recordFailedPaymentAttempt({
         invoiceId,
         transactionRef: transactionId || billCode || "TP-RETURN-FAILED",
@@ -69,6 +77,7 @@ export async function POST(req: NextRequest) {
         success: false,
         isPaid: false,
         invoiceNumber: invoice.invoice_number,
+        formattedInvoiceNumber: formattedInvoiceNo,
         message: "Payment was not completed or cancelled.",
       });
     }

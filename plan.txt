@@ -2049,8 +2049,8 @@ The following master table reflects every table registered in the Supabase Postg
 When a client clicks **Pay Now**, PsycheSync prepares the bill on ToyyibPay using the following parameter mapping:
 - `userSecretKey`: Merchant private key.
 - `categoryCode`: Pre-created clinic billing category.
-- `billName`: Formatted invoice identifier (e.g., `Invoice #INV-2026-00009`).
-- `billDescription`: Consultation and clinical service description.
+- `billName`: Formatted clinical invoice identifier (e.g., `INV-2026-00009`), displayed directly as the title on ToyyibPay hosted checkout.
+- `billDescription`: Clinical service description (e.g., `PsycheSync Consultation Bill INV-2026-00009`).
 - `billPriceSetting`: `"1"` (Fixed pricing mode).
 - `billPayorInfo`: `"1"` (Enforces pre-filling of customer name, email, and phone so the client is not required to enter them manually).
 - `billAmount`: Amount in Malaysian cents (e.g., `10000` for RM 100.00).
@@ -2084,6 +2084,7 @@ sequenceDiagram
     ToyyibPay->>Webhook: POST IPN Callback (status=1, refno, amount)
     Webhook->>DB: Settle invoice (ISSUED -> PAID, appts -> BILLED)
     Webhook->>DB: Dispatch in-app notifications to Client & Clinician
+    Note over Webhook,DB: If payment fails, dispatches failure notification to Client with retry link
     ToyyibPay-->>Client: Redirects to /portal/invoices/[id]/payment-return
     Client->>Frontend: Displays confirmation & receipt download
 ```

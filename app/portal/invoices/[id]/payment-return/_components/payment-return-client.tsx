@@ -31,7 +31,7 @@ export function PaymentReturnClient({
 }: Readonly<PaymentReturnClientProps>) {
   const [loading, setLoading] = useState(true);
   const [isSuccess, setIsSuccess] = useState(false);
-  const [invoiceNumber, setInvoiceNumber] = useState<number | null>(null);
+  const [formattedNumber, setFormattedNumber] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -53,13 +53,19 @@ export function PaymentReturnClient({
         const json = await res.json();
         if (!isMounted) return;
 
+        if (json.formattedInvoiceNumber) {
+          setFormattedNumber(json.formattedInvoiceNumber);
+        } else if (json.invoiceNumber) {
+          setFormattedNumber(formatInvoiceNumber(json.invoiceNumber));
+        }
+
         if (json.success && json.isPaid) {
           setIsSuccess(true);
-          setInvoiceNumber(json.invoiceNumber || null);
         } else {
           setIsSuccess(false);
           setErrorMessage(
-            json.error ||
+            json.message ||
+              json.error ||
               msg ||
               "Your payment could not be confirmed or was cancelled by the user."
           );
@@ -84,6 +90,8 @@ export function PaymentReturnClient({
     };
   }, [invoiceId, billCode, statusId, transactionId, msg]);
 
+  const displayInvoice = formattedNumber || "Invoice";
+
   if (loading) {
     return (
       <div className="w-full max-w-md rounded-2xl border bg-card p-10 text-center shadow-sm space-y-4">
@@ -101,10 +109,6 @@ export function PaymentReturnClient({
   }
 
   if (isSuccess) {
-    const formattedNum = invoiceNumber
-      ? formatInvoiceNumber(invoiceNumber)
-      : "Invoice";
-
     return (
       <div className="w-full max-w-lg rounded-2xl border border-emerald-500/20 bg-card p-8 md:p-10 text-center shadow-md space-y-6 animate-in fade-in zoom-in-95 duration-200">
         <div className="h-16 w-16 rounded-full bg-emerald-500/10 text-emerald-600 flex items-center justify-center mx-auto">
@@ -120,7 +124,7 @@ export function PaymentReturnClient({
           </h1>
           <p className="text-xs text-muted-foreground leading-relaxed max-w-sm mx-auto">
             Your transaction has been confirmed and credited toward{" "}
-            <span className="font-semibold text-foreground">{formattedNum}</span>.
+            <span className="font-semibold text-foreground">{displayInvoice}</span>.
           </p>
         </div>
 
@@ -128,7 +132,7 @@ export function PaymentReturnClient({
         <div className="rounded-xl border bg-muted/30 p-4 text-xs space-y-2 text-left">
           <div className="flex justify-between">
             <span className="text-muted-foreground">Invoice Reference:</span>
-            <span className="font-mono font-bold text-foreground">{formattedNum}</span>
+            <span className="font-mono font-bold text-foreground">{displayInvoice}</span>
           </div>
           {billCode && (
             <div className="flex justify-between">
@@ -151,7 +155,7 @@ export function PaymentReturnClient({
         {/* Action Buttons */}
         <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
           <Button asChild className="w-full sm:w-auto gap-2 text-xs">
-            <a href={`/api/invoices/${invoiceId}/download-pdf`} download>
+            <a href={`/api/invoices/${invoiceId}/download-pdf?download=1`} download>
               <Download className="h-4 w-4" />
               Download Official Receipt
             </a>
@@ -196,6 +200,24 @@ export function PaymentReturnClient({
           {errorMessage ||
             "Your transaction was cancelled or declined. No amount has been deducted from your account."}
         </p>
+      </div>
+
+      {/* Reference Box */}
+      <div className="rounded-xl border bg-muted/30 p-4 text-xs space-y-2 text-left">
+        <div className="flex justify-between">
+          <span className="text-muted-foreground">Invoice Reference:</span>
+          <span className="font-mono font-bold text-foreground">{displayInvoice}</span>
+        </div>
+        {billCode && (
+          <div className="flex justify-between">
+            <span className="text-muted-foreground">ToyyibPay Bill Code:</span>
+            <span className="font-mono text-foreground">{billCode}</span>
+          </div>
+        )}
+        <div className="flex justify-between border-t border-border pt-1.5">
+          <span className="text-muted-foreground">Status:</span>
+          <span className="font-semibold text-destructive">UNSETTLED</span>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
