@@ -2,7 +2,6 @@ import "server-only";
 
 import { requireRole, UserRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
 import {
   CreateNotificationInput,
   InAppNotification,
@@ -33,7 +32,7 @@ export function resolveNotificationLink(
     case NotificationType.RESOURCE:
       return isClient ? "/portal/resources" : "/dashboard/resources";
     case NotificationType.BILLING:
-      return isClient ? "/portal/profile" : "/dashboard/client";
+      return isClient ? "/portal/invoices" : "/dashboard/invoices";
     case NotificationType.SYSTEM:
     case NotificationType.GENERAL:
     default:
@@ -151,6 +150,20 @@ export async function createInAppNotificationServer(
   try {
     const supabase = await createClient();
 
+    // 1. Attempt database server function (RPC)
+    const { error: rpcError } = await supabase.rpc("send_in_app_notification", {
+      p_user_id: input.userId,
+      p_title: input.title,
+      p_message: input.message,
+      p_notification_type: input.notificationType ?? NotificationType.SYSTEM,
+      p_link: input.link || null,
+    });
+
+    if (!rpcError) {
+      return { success: true };
+    }
+
+    // 2. Direct table insertion fallback under RLS
     const payload: Record<string, unknown> = {
       user_id: input.userId,
       title: input.title,
@@ -174,21 +187,8 @@ export async function createInAppNotificationServer(
       error = retry.error;
     }
 
-    // If server client insert failed due to RLS, retry with admin service role
     if (error) {
-      try {
-        const adminClient = createAdminClient();
-        const { error: adminError } = await adminClient.from("notification").insert(payload);
-        if (!adminError) {
-          return { success: true };
-        }
-      } catch (adminErr) {
-        console.error("Admin client fallback error:", adminErr);
-      }
-    }
-
-    if (error) {
-      console.error("Failed to create in-app notification on server:", error);
+      console.error("Failed to create in-app notification on server:", error.message);
       return { success: false, error: error.message };
     }
 
@@ -201,4 +201,3 @@ export async function createInAppNotificationServer(
     };
   }
 }
-

@@ -21,11 +21,11 @@ import {
   Clock,
   Loader2,
   Lock,
-  Sparkles,
   Info,
 } from "lucide-react";
 import { toast } from "sonner";
 import { UnbilledAppointmentItem, CustomLineItemInput } from "@/type/billing";
+import { createInvoice } from "@/data-mutate/billing";
 import { formatDate } from "@/util/formatter";
 
 interface ClinicServiceOption {
@@ -82,7 +82,6 @@ export function CreateInvoiceDialog({
         if (isMounted && json.success) {
           if (Array.isArray(json.data)) {
             setUnbilledAppts(json.data);
-            // Default: select all available unbilled sessions
             setSelectedApptIds(json.data.map((a: UnbilledAppointmentItem) => a.id));
           }
           if (Array.isArray(json.services)) {
@@ -108,31 +107,12 @@ export function CreateInvoiceDialog({
     );
   };
 
-  // Add an official clinic service
-  const addServiceItem = (serviceId?: string) => {
-    const selected = availableServices.find((s) => s.id === serviceId) || availableServices[0];
-    if (selected) {
-      setCustomItems((prev) => [
-        ...prev,
-        {
-          serviceId: selected.id,
-          description: selected.service_name,
-          quantity: 1,
-          unit_price: Number(selected.price) || 0,
-          isService: true,
-        },
-      ]);
-    } else {
-      addCustomItem();
-    }
-  };
-
-  // Add a general custom line item / material
-  const addCustomItem = () => {
+  // Add a line item row
+  const addLineItem = () => {
     setCustomItems((prev) => [
       ...prev,
       {
-        serviceId: null,
+        serviceId: "custom",
         description: "",
         quantity: 1,
         unit_price: 0,
@@ -141,14 +121,16 @@ export function CreateInvoiceDialog({
     ]);
   };
 
-  // Switch an item between a service or custom item
+  // Switch an item between an official clinic service or custom item
   const handleItemServiceChange = (index: number, value: string) => {
     setCustomItems((prev) => {
       const copy = [...prev];
       if (value === "custom") {
         copy[index] = {
           ...copy[index],
-          serviceId: null,
+          serviceId: "custom",
+          description: "",
+          unit_price: 0,
           isService: false,
         };
       } else {
@@ -221,29 +203,25 @@ export function CreateInvoiceDialog({
 
     startTransition(async () => {
       try {
-        const res = await fetch("/api/invoices", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            clientId,
-            appointmentIds: selectedApptIds,
-            customItems: customItems.map((c) => ({
-              description: c.description.trim(),
-              quantity: Number(c.quantity) || 1,
-              unit_price: Number(c.unit_price) || 0,
-            })),
-            discountPercentage: Number(discountPercent) || 0,
-            invoiceDate,
-          }),
+        // Direct client mutation without server route handler or admin privilege
+        const result = await createInvoice({
+          clientId,
+          appointmentIds: selectedApptIds,
+          customItems: customItems.map((c) => ({
+            description: c.description.trim(),
+            quantity: Number(c.quantity) || 1,
+            unit_price: Number(c.unit_price) || 0,
+          })),
+          discountPercentage: Number(discountPercent) || 0,
+          invoiceDate,
         });
 
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          toast.error(json.error || "Failed to create invoice.");
+        if (!result.success || !result.data) {
+          toast.error(result.error || "Failed to create invoice.");
           return;
         }
 
-        toast.success(`Invoice #${json.data.invoiceNumber} created and issued.`);
+        toast.success(`Invoice #${result.data.invoiceNumber} created and issued.`);
         onOpenChange(false);
         router.refresh();
         if (onSuccess) onSuccess();
@@ -377,39 +355,25 @@ export function CreateInvoiceDialog({
                   <span>Additional Services & Custom Line Items</span>
                 </label>
                 <p className="text-[11px] text-muted-foreground mt-0.5">
-                  Add another clinical service or billable materials/fees.
+                  Select a clinical service from the catalog or enter a custom billable item.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                {availableServices.length > 0 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => addServiceItem()}
-                    className="h-8 text-xs gap-1.5 border-primary/30 text-primary hover:bg-primary/5"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    <span>Add Service</span>
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addCustomItem}
-                  className="h-8 text-xs gap-1.5"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  <span>Custom Item</span>
-                </Button>
-              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={addLineItem}
+                className="h-8 text-xs gap-1.5 self-start sm:self-auto"
+              >
+                <Plus className="h-3.5 w-3.5 text-primary" />
+                <span>Add Line Item</span>
+              </Button>
             </div>
 
             {customItems.length === 0 ? (
               <div className="p-4 text-center text-xs text-muted-foreground border border-dashed rounded-xl bg-muted/10">
-                No additional services or items added. Click &quot;Add Service&quot; or &quot;Custom Item&quot; to include more consultations or fees.
+                No additional items added. Click &quot;Add Line Item&quot; to include more consultations or fees.
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -453,10 +417,13 @@ export function CreateInvoiceDialog({
                           <Input
                             placeholder="Description"
                             value={item.description}
+                            readOnly={item.isService}
                             onChange={(e) =>
                               updateCustomItem(idx, "description", e.target.value)
                             }
-                            className="h-8 text-xs"
+                            className={`h-8 text-xs ${
+                              item.isService ? "bg-muted/30 cursor-not-allowed" : ""
+                            }`}
                           />
                         </div>
 
@@ -530,7 +497,7 @@ export function CreateInvoiceDialog({
                         <span>
                           {item.isService ? (
                             <span className="flex items-center gap-1 text-primary">
-                              <Info className="h-3 w-3" /> Catalog service price locked
+                              <Info className="h-3 w-3" /> Catalog service rate applied
                             </span>
                           ) : (
                             "Ad-hoc custom line item"
@@ -551,7 +518,7 @@ export function CreateInvoiceDialog({
           <div className="rounded-xl border border-border p-5 bg-muted/20 space-y-4 text-xs">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <label htmlFor="discount" className="font-semibold flex items-center gap-1.5 text-foreground text-sm">
-
+                <Percent className="h-4 w-4 text-primary" />
                 <span>Percentage Discount (%)</span>
               </label>
               <div className="w-full sm:w-28">
@@ -596,7 +563,7 @@ export function CreateInvoiceDialog({
           </div>
         </div>
 
-        <DialogFooter className="space-x-3 sm:space-x-0 pt-2 border-t border-border">
+        <DialogFooter className="gap-2 sm:gap-0 pt-2 border-t border-border">
           <Button
             type="button"
             variant="outline"

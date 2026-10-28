@@ -10,10 +10,9 @@ import { buttonVariants } from "@/components/ui/button";
 export default async function AppointmentPage() {
   await requireRole(["CLIENT"]);
 
-  const { data: appointments, error } = await getClientAppointments();
-
   return (
     <main className="w-full flex flex-col p-6">
+      {/* Immediate Static Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Your Appointments</h1>
@@ -31,15 +30,24 @@ export default async function AppointmentPage() {
         </Link>
       </div>
 
-      {error ? (
-        <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
-          Failed to load appointments: {error.message}
-        </div>
-      ) : (
-        <Suspense fallback={<AppointmentsSkeleton />}>
-          <AppointmentList appointments={appointments ?? []} />
-        </Suspense>
-      )}
+      {/* Streaming Boundary */}
+      <Suspense fallback={<AppointmentsSkeleton />}>
+        <AppointmentsContent />
+      </Suspense>
     </main>
   );
+}
+
+async function AppointmentsContent() {
+  const { data: appointments, error } = await getClientAppointments();
+
+  if (error) {
+    return (
+      <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-6 text-sm text-destructive">
+        Failed to load appointments: {error.message}
+      </div>
+    );
+  }
+
+  return <AppointmentList appointments={appointments ?? []} />;
 }

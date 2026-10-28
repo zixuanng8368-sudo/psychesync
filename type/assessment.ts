@@ -27,7 +27,8 @@ export type AssignmentStatus =
   | "IN_PROGRESS"
   | "SUBMITTED"
   | "REVIEWED"
-  | "EXPIRED";
+  | "EXPIRED"
+  | "CANCELLED";
 
 export type SeverityLevel =
   | "normal"

@@ -7,6 +7,7 @@ import {
   Bot,
   ClipboardList,
   Command,
+  Receipt,
   Settings2,
   SquareTerminal,
   User,
@@ -48,6 +49,11 @@ const data = {
       title: "Inbox",
       url: "/portal/inbox",
       icon: Bot,
+    },
+    {
+      title: "Invoices",
+      url: "/portal/invoices",
+      icon: Receipt,
     },
     {
       title: "Notifications",
@@ -101,17 +107,7 @@ export function AppSidebar({
         <NavMain items={data.navMain} />
       </SidebarContent>
       <SidebarFooter>
-        <React.Suspense
-          fallback={
-            <div className="flex items-center gap-2 p-2">
-              <Skeleton className="h-8 w-8 rounded-2xl bg-primary/20" />
-              <div className="flex flex-1 flex-col gap-1">
-                <Skeleton className="h-4 w-24 bg-primary/20" />
-                <Skeleton className="h-3 w-32 bg-primary/20" />
-              </div>
-            </div>
-          }
-        >
+        <React.Suspense fallback={<Skeleton className="h-12 w-full" />}>
           <NavUser user={user} />
         </React.Suspense>
       </SidebarFooter>

@@ -160,7 +160,7 @@ export type CreateInvoiceInput = z.infer<typeof createInvoiceSchema>;
 
 export const recordOfflinePaymentSchema = z.object({
   invoiceId: z.string().uuid("Invalid invoice ID"),
-  paymentMethod: z.enum(["CASH", "ONLINE_BANKING", "CARD"], {
+  paymentMethod: z.enum(["CASH", "ONLINE_BANKING", "CARD", "E_WALLET"], {
     message: "Invalid payment method",
   }),
   amountPaid: z.number().positive("Amount paid must be greater than zero"),

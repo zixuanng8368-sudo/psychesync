@@ -15,7 +15,7 @@ export default async function SettingPage() {
           </p>
         </div>
       </div>
-      <Suspense fallback={<SettingsGridSkeleton count={3} />}>
+      <Suspense fallback={<SettingsGridSkeleton role="CLIENT" />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <PasswordCard />
           <MFACard />

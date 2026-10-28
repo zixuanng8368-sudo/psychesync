@@ -1,8 +1,8 @@
-import "server-only";
+"use client";
 
-import { createClient } from "@/lib/supabase/server";
-import { createAdminClient } from "@/lib/supabase/admin";
-import { requireRole } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/client";
+import { createInAppNotification } from "./notification";
+import { NotificationType } from "@/type/notification";
 import {
   CreateInvoiceInput,
   createInvoiceSchema,
@@ -19,14 +19,41 @@ export type BillingMutationResult<T = unknown> = {
 /**
  * Creates an invoice with multi-appointment linkage and optional custom items.
  * Transitions linked appointments: UNBILLED -> INVOICED.
+ * Dispatches notifications without server route handlers or admin privileges.
  */
 export async function createInvoice(
   rawInput: CreateInvoiceInput
 ): Promise<BillingMutationResult<{ id: string; invoiceNumber: number }>> {
   try {
-    await requireRole(["PRACTITIONER", "ADMIN"]);
     const validated = createInvoiceSchema.parse(rawInput);
-    const supabase = await createClient();
+    const supabase = createClient();
+
+    // 1. Authenticate caller and check staff role
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required to issue invoices." };
+    }
+
+    const { data: profile, error: profileError } = await supabase
+      .from("user_profile")
+      .select("id, role, first_name, last_name")
+      .eq("user_id", user.id)
+      .single();
+
+    if (
+      profileError ||
+      !profile ||
+      (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")
+    ) {
+      return {
+        success: false,
+        error: "Only practitioners and clinic administrators can issue invoices.",
+      };
+    }
 
     let subtotal = 0;
     const itemsToInsert: Array<{
@@ -37,7 +64,7 @@ export async function createInvoice(
       line_total: number;
     }> = [];
 
-    // 1. Process selected appointments
+    // 2. Process selected appointments
     if (validated.appointmentIds.length > 0) {
       const { data: appointments, error: apptError } = await supabase
         .from("appointment")
@@ -62,7 +89,6 @@ export async function createInvoice(
         };
       }
 
-      // Verify appointments belong to the target client and are UNBILLED
       for (const appt of appointments) {
         if (appt.client_id !== validated.clientId) {
           return {
@@ -94,7 +120,7 @@ export async function createInvoice(
       }
     }
 
-    // 2. Process custom ad-hoc line items
+    // 3. Process custom items or additional services
     for (const custom of validated.customItems) {
       const lineTotal = Number((custom.quantity * custom.unit_price).toFixed(2));
       subtotal += lineTotal;
@@ -116,7 +142,7 @@ export async function createInvoice(
     const invoiceDate =
       validated.invoiceDate || new Date().toISOString().slice(0, 10);
 
-    // 3. Insert invoice record (with graceful fallback if client_id column hasn't been migrated yet)
+    // 4. Insert invoice record (with graceful fallback if client_id column hasn't been migrated)
     const invoicePayload: Record<string, unknown> = {
       client_id: validated.clientId,
       invoice_date: invoiceDate,
@@ -153,7 +179,7 @@ export async function createInvoice(
       return { success: false, error: invError?.message || "Failed to issue invoice." };
     }
 
-    // 4. Insert line items
+    // 5. Insert line items
     const lineItemsPayload = itemsToInsert.map((item) => ({
       invoice_id: insertedInvoice.id,
       ...item,
@@ -165,12 +191,11 @@ export async function createInvoice(
 
     if (itemsError) {
       console.error("Failed to insert line items:", itemsError);
-      // Clean up invoice to preserve transaction consistency
       await supabase.from("invoice").delete().eq("id", insertedInvoice.id);
       return { success: false, error: "Failed to save invoice line items." };
     }
 
-    // 5. Update appointments: UNBILLED -> INVOICED
+    // 6. Update appointments: UNBILLED -> INVOICED
     if (validated.appointmentIds.length > 0) {
       await supabase
         .from("appointment")
@@ -178,19 +203,30 @@ export async function createInvoice(
         .in("id", validated.appointmentIds);
     }
 
-    // 6. Dispatch real-time in-app notification to client
+    // 7. Dispatch in-app notification to client directly (without server route handler or admin bypass)
     try {
-      await supabase.from("notification").insert({
-        user_id: validated.clientId,
+      await createInAppNotification({
+        userId: validated.clientId,
         title: "New Clinical Invoice Issued",
         message: `Invoice #${insertedInvoice.invoice_number} has been issued for MYR ${totalAmount.toFixed(2)}.`,
-        notification_type: "BILLING",
+        notificationType: NotificationType.BILLING,
         link: `/portal/invoices/${insertedInvoice.id}`,
-        is_read: false,
-        created_at: new Date().toISOString(),
       });
     } catch (notifErr) {
-      console.warn("Could not dispatch invoice notification:", notifErr);
+      console.warn("Could not dispatch invoice notification to client:", notifErr);
+    }
+
+    // 8. Also dispatch in-app notification confirmation to practitioner
+    try {
+      await createInAppNotification({
+        userId: profile.id,
+        title: `Invoice #${insertedInvoice.invoice_number} Issued`,
+        message: `Invoice #${insertedInvoice.invoice_number} (MYR ${totalAmount.toFixed(2)}) has been issued for your client.`,
+        notificationType: NotificationType.BILLING,
+        link: `/dashboard/invoices`,
+      });
+    } catch (notifErr) {
+      console.warn("Could not dispatch confirmation notification to practitioner:", notifErr);
     }
 
     return {
@@ -217,11 +253,26 @@ export async function recordOfflinePayment(
   rawInput: RecordOfflinePaymentInput
 ): Promise<BillingMutationResult> {
   try {
-    await requireRole(["PRACTITIONER", "ADMIN"]);
     const validated = recordOfflinePaymentSchema.parse(rawInput);
-    const supabase = await createClient();
+    const supabase = createClient();
 
-    // 1. Fetch invoice to verify status and amount
+    // 1. Authenticate user
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const { data: profile } = await supabase
+      .from("user_profile")
+      .select("id, role, first_name, last_name")
+      .eq("user_id", user.id)
+      .single();
+
+    // 2. Fetch invoice to verify status and amount
     const { data: invoice, error: invError } = await supabase
       .from("invoice")
       .select("id, client_id, invoice_number, total_amount, invoice_status")
@@ -240,7 +291,7 @@ export async function recordOfflinePayment(
       return { success: false, error: "Cannot record payment on a VOID invoice." };
     }
 
-    // 2. Insert payment record
+    // 3. Insert payment record
     const { error: payError } = await supabase.from("payment").insert({
       invoice_id: invoice.id,
       amount_paid: validated.amountPaid,
@@ -254,7 +305,7 @@ export async function recordOfflinePayment(
       return { success: false, error: "Failed to record payment in ledger." };
     }
 
-    // 3. Mark invoice as PAID
+    // 4. Mark invoice as PAID
     await supabase
       .from("invoice")
       .update({
@@ -263,10 +314,10 @@ export async function recordOfflinePayment(
       })
       .eq("id", invoice.id);
 
-    // 4. Mark attached appointments as BILLED
+    // 5. Mark attached appointments as BILLED
     const { data: lineItems } = await supabase
       .from("invoice_item")
-      .select("appointment_id")
+      .select("appointment_id, appointment:appointment(practitioner_id, client_id)")
       .eq("invoice_id", invoice.id);
 
     const apptIds = (lineItems || [])
@@ -280,20 +331,57 @@ export async function recordOfflinePayment(
         .in("id", apptIds);
     }
 
-    // 5. Send notification to client
-    if (invoice.client_id) {
+    // Resolve client id
+    const targetClientId =
+      invoice.client_id ||
+      (lineItems?.[0] as unknown as { appointment?: { client_id?: string } })
+        ?.appointment?.client_id;
+
+    // 6. Send notification to client
+    if (targetClientId) {
       try {
-        await supabase.from("notification").insert({
-          user_id: invoice.client_id,
-          title: "Payment Received",
-          message: `Payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been confirmed.`,
-          notification_type: "BILLING",
+        await createInAppNotification({
+          userId: targetClientId,
+          title: "Payment Confirmed",
+          message: `Your payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been recorded.`,
+          notificationType: NotificationType.BILLING,
           link: `/portal/invoices/${invoice.id}`,
-          is_read: false,
-          created_at: new Date().toISOString(),
         });
       } catch (notifErr) {
-        console.warn("Could not dispatch payment confirmation notification:", notifErr);
+        console.warn("Could not dispatch payment confirmation notification to client:", notifErr);
+      }
+    }
+
+    // 7. Send notification to practitioner(s)
+    const assignedPractitionerId = (
+      lineItems?.[0] as unknown as { appointment?: { practitioner_id?: string } }
+    )?.appointment?.practitioner_id;
+
+    if (profile?.id) {
+      try {
+        await createInAppNotification({
+          userId: profile.id,
+          title: `Invoice #${invoice.invoice_number} Settled`,
+          message: `Payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been settled in full.`,
+          notificationType: NotificationType.BILLING,
+          link: `/dashboard/invoices`,
+        });
+      } catch (notifErr) {
+        console.warn("Could not dispatch payment notification to practitioner:", notifErr);
+      }
+    }
+
+    if (assignedPractitionerId && assignedPractitionerId !== profile?.id) {
+      try {
+        await createInAppNotification({
+          userId: assignedPractitionerId,
+          title: `Invoice #${invoice.invoice_number} Settled`,
+          message: `Payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been settled in full.`,
+          notificationType: NotificationType.BILLING,
+          link: `/dashboard/invoices`,
+        });
+      } catch (notifErr) {
+        console.warn("Could not dispatch payment notification to assigned practitioner:", notifErr);
       }
     }
 
@@ -314,12 +402,37 @@ export async function recordOfflinePayment(
  */
 export async function voidInvoice(invoiceId: string): Promise<BillingMutationResult> {
   try {
-    await requireRole(["PRACTITIONER", "ADMIN"]);
-    const supabase = await createClient();
+    const supabase = createClient();
+
+    // 1. Authenticate user
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return { success: false, error: "Authentication required." };
+    }
+
+    const { data: profile } = await supabase
+      .from("user_profile")
+      .select("id, role")
+      .eq("user_id", user.id)
+      .single();
+
+    if (
+      !profile ||
+      (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")
+    ) {
+      return {
+        success: false,
+        error: "Only practitioners and clinic administrators can void invoices.",
+      };
+    }
 
     const { data: invoice, error: invError } = await supabase
       .from("invoice")
-      .select("id, invoice_status")
+      .select("id, invoice_number, client_id, invoice_status")
       .eq("id", invoiceId)
       .single();
 
@@ -335,7 +448,7 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
       return { success: true };
     }
 
-    // 1. Update invoice status to VOID
+    // 2. Update invoice status to VOID
     await supabase
       .from("invoice")
       .update({
@@ -344,10 +457,10 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
       })
       .eq("id", invoiceId);
 
-    // 2. Release linked appointments back to UNBILLED
+    // 3. Release linked appointments back to UNBILLED
     const { data: lineItems } = await supabase
       .from("invoice_item")
-      .select("appointment_id")
+      .select("appointment_id, appointment:appointment(client_id, practitioner_id)")
       .eq("invoice_id", invoiceId);
 
     const apptIds = (lineItems || [])
@@ -361,6 +474,59 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
         .in("id", apptIds);
     }
 
+    const targetClientId =
+      invoice.client_id ||
+      (lineItems?.[0] as unknown as { appointment?: { client_id?: string } })
+        ?.appointment?.client_id;
+
+    // 4. Notify client of voided invoice
+    if (targetClientId) {
+      try {
+        await createInAppNotification({
+          userId: targetClientId,
+          title: "Invoice Voided",
+          message: `Invoice #${invoice.invoice_number} has been voided by the clinic.`,
+          notificationType: NotificationType.BILLING,
+          link: `/portal/invoices`,
+        });
+      } catch (notifErr) {
+        console.warn("Could not dispatch void notification to client:", notifErr);
+      }
+    }
+
+    // 5. Notify practitioner(s)
+    const assignedPractitionerId = (
+      lineItems?.[0] as unknown as { appointment?: { practitioner_id?: string } }
+    )?.appointment?.practitioner_id;
+
+    if (profile?.id) {
+      try {
+        await createInAppNotification({
+          userId: profile.id,
+          title: `Invoice #${invoice.invoice_number} Voided`,
+          message: `Invoice #${invoice.invoice_number} has been marked as VOID. Linked appointments reverted to UNBILLED.`,
+          notificationType: NotificationType.BILLING,
+          link: `/dashboard/invoices`,
+        });
+      } catch (notifErr) {
+        console.warn("Could not dispatch void notification to practitioner:", notifErr);
+      }
+    }
+
+    if (assignedPractitionerId && assignedPractitionerId !== profile?.id) {
+      try {
+        await createInAppNotification({
+          userId: assignedPractitionerId,
+          title: `Invoice #${invoice.invoice_number} Voided`,
+          message: `Invoice #${invoice.invoice_number} has been marked as VOID by clinic staff.`,
+          notificationType: NotificationType.BILLING,
+          link: `/dashboard/invoices`,
+        });
+      } catch (notifErr) {
+        console.warn("Could not dispatch void notification to assigned practitioner:", notifErr);
+      }
+    }
+
     return { success: true };
   } catch (err: unknown) {
     console.error("Error voiding invoice:", err);
@@ -368,126 +534,5 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
       success: false,
       error: err instanceof Error ? err.message : "Failed to void invoice.",
     };
-  }
-}
-
-/**
- * Authoritatively settles an invoice via ToyyibPay online gateway (Webhook or Return URL).
- * Uses admin client to bypass RLS for server-side IPN callbacks.
- */
-export async function settleToyyibPayPayment(params: {
-  invoiceId: string;
-  transactionRef: string;
-  amountPaid: number;
-  paymentMethod?: "ONLINE_BANKING" | "CARD";
-}): Promise<BillingMutationResult<{ alreadyPaid: boolean }>> {
-  try {
-    const admin = createAdminClient();
-
-    // 1. Fetch invoice
-    const { data: invoice, error: invError } = await admin
-      .from("invoice")
-      .select("id, client_id, invoice_number, total_amount, invoice_status")
-      .eq("id", params.invoiceId)
-      .single();
-
-    if (invError || !invoice) {
-      return { success: false, error: "Invoice not found." };
-    }
-
-    if (invoice.invoice_status === "PAID") {
-      return { success: true, data: { alreadyPaid: true } };
-    }
-
-    // 2. Insert payment record
-    const { error: payError } = await admin.from("payment").insert({
-      invoice_id: invoice.id,
-      amount_paid: params.amountPaid,
-      payment_method: params.paymentMethod || "ONLINE_BANKING",
-      transaction_reference: params.transactionRef,
-      payment_status: "COMPLETED",
-    });
-
-    if (payError) {
-      console.error("Failed to record ToyyibPay payment:", payError);
-      return { success: false, error: "Failed to insert payment record." };
-    }
-
-    // 3. Mark invoice as PAID
-    await admin
-      .from("invoice")
-      .update({
-        invoice_status: "PAID",
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", invoice.id);
-
-    // 4. Mark attached appointments as BILLED
-    const { data: lineItems } = await admin
-      .from("invoice_item")
-      .select("appointment_id")
-      .eq("invoice_id", invoice.id);
-
-    const apptIds = (lineItems || [])
-      .map((i) => i.appointment_id)
-      .filter((id): id is string => Boolean(id));
-
-    if (apptIds.length > 0) {
-      await admin
-        .from("appointment")
-        .update({ billing_status: "BILLED" })
-        .in("id", apptIds);
-    }
-
-    // 5. Send notification to client
-    if (invoice.client_id) {
-      try {
-        await admin.from("notification").insert({
-          user_id: invoice.client_id,
-          title: "Online Payment Successful",
-          message: `Your payment of MYR ${params.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been confirmed.`,
-          notification_type: "BILLING",
-          link: `/portal/invoices/${invoice.id}`,
-          is_read: false,
-          created_at: new Date().toISOString(),
-        });
-      } catch (notifErr) {
-        console.warn("Could not dispatch payment confirmation notification:", notifErr);
-      }
-    }
-
-    return { success: true, data: { alreadyPaid: false } };
-  } catch (err: unknown) {
-    console.error("Exception in settleToyyibPayPayment:", err);
-    return {
-      success: false,
-      error:
-        err instanceof Error ? err.message : "Failed to settle ToyyibPay payment.",
-    };
-  }
-}
-
-/**
- * Logs a failed or cancelled payment attempt in the payment table for audit trails.
- */
-export async function recordFailedPaymentAttempt(params: {
-  invoiceId: string;
-  transactionRef: string;
-  amount: number;
-}): Promise<BillingMutationResult> {
-  try {
-    const admin = createAdminClient();
-    await admin.from("payment").insert({
-      invoice_id: params.invoiceId,
-      amount_paid: params.amount,
-      payment_method: "ONLINE_BANKING",
-      transaction_reference: params.transactionRef,
-      payment_status: "FAILED",
-    });
-
-    return { success: true };
-  } catch (err) {
-    console.error("Error logging failed payment attempt:", err);
-    return { success: false, error: "Failed to log attempt." };
   }
 }

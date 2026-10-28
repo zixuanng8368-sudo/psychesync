@@ -15,6 +15,7 @@ import { Input } from "@/components/ui/input";
 import { CreditCard, Banknote, Building2, Loader2, CheckCircle2 } from "lucide-react";
 import { toast } from "sonner";
 import { formatInvoiceNumber, InvoiceRecord, PaymentMethod } from "@/type/billing";
+import { recordOfflinePayment } from "@/data-mutate/billing";
 
 interface RecordPaymentDialogProps {
   invoice: InvoiceRecord | null;
@@ -32,7 +33,7 @@ export function RecordPaymentDialog({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
-  const [method, setMethod] = useState<PaymentMethod>("CASH");
+  const [method, setMethod] = useState<"CASH" | "ONLINE_BANKING" | "CARD">("CASH");
   const [reference, setReference] = useState("");
 
   if (!invoice) return null;
@@ -50,20 +51,16 @@ export function RecordPaymentDialog({
 
     startTransition(async () => {
       try {
-        const res = await fetch("/api/payments/record-offline", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            invoiceId: invoice.id,
-            paymentMethod: method,
-            amountPaid: invoice.total_amount,
-            transactionReference: reference.trim(),
-          }),
+        // Direct client mutation without server route handler or admin privilege
+        const result = await recordOfflinePayment({
+          invoiceId: invoice.id,
+          paymentMethod: method,
+          amountPaid: invoice.total_amount,
+          transactionReference: reference.trim(),
         });
 
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          toast.error(json.error || "Failed to record payment.");
+        if (!result.success) {
+          toast.error(result.error || "Failed to record payment.");
           return;
         }
 

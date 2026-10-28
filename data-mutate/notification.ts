@@ -188,15 +188,16 @@ export async function clearAllNotifications(
 
 /**
  * Creates and dispatches an in-app notification to any target user.
- * Invokes the database server function (RPC) `send_in_app_notification` with elevated definer privileges,
- * falling back to direct table insertion if the RPC has not yet been executed in the DB.
+ * Operates strictly within caller RLS context without server admin bypass:
+ * 1. Invokes the PostgreSQL function (RPC) `send_in_app_notification`
+ * 2. Falls back to direct client table insertion (validated by RLS "Authenticated users can insert notifications" policy)
  */
 export async function createInAppNotification(
   input: CreateNotificationInput,
 ): Promise<NotificationMutationResult> {
   const supabase = createClient();
 
-  // 1. Invoke the database server function (RPC)
+  // 1. Invoke the database server function (RPC) if present
   const { error: rpcError } = await supabase.rpc("send_in_app_notification", {
     p_user_id: input.userId,
     p_title: input.title,
@@ -209,7 +210,7 @@ export async function createInAppNotification(
     return { success: true };
   }
 
-  // 2. Fallback to direct client insert if RPC function is not yet created in DB
+  // 2. Direct client insert fallback (validated by RLS policy)
   const payload: Record<string, unknown> = {
     user_id: input.userId,
     title: input.title,
@@ -223,21 +224,32 @@ export async function createInAppNotification(
     payload.link = input.link;
   }
 
-  let { error } = await supabase.from("notification").insert(payload);
+  let { error: insertError } = await supabase.from("notification").insert(payload);
 
-  // Fallback: If 'link' column hasn't been migrated yet to the DB, retry without 'link'
-  if (error && error.code === "42703" && "link" in payload) {
+  // Retry without link column if missing from legacy schema
+  if (insertError && insertError.code === "42703" && "link" in payload) {
     delete payload.link;
     const retry = await supabase.from("notification").insert(payload);
-    error = retry.error;
+    insertError = retry.error;
   }
 
-  if (error) {
-    console.error("Failed to create in-app notification:", error);
-    return { success: false, error: error.message };
+  if (!insertError) {
+    return { success: true };
   }
 
-  return { success: true };
+  const errorMsg =
+    insertError?.message ||
+    rpcError?.message ||
+    "Failed to dispatch in-app notification.";
+
+  console.error("Failed to create in-app notification:", {
+    message: errorMsg,
+    code: insertError?.code || rpcError?.code,
+    details: insertError?.details || rpcError?.details,
+    hint: insertError?.hint || rpcError?.hint,
+  });
+
+  return { success: false, error: errorMsg };
 }
 
 export interface NotifyTelehealthJoinedInput {
@@ -249,24 +261,11 @@ export interface NotifyTelehealthJoinedInput {
 
 /**
  * Dispatches an in-app notification when a practitioner or client enters the telehealth consultation room.
- * Attempts server-side dispatch route first (bypassing client RLS), then falls back to direct client insertion.
+ * Operates purely client-side via createInAppNotification without server route handlers or admin bypass.
  */
 export async function notifyTelehealthParticipantJoined(
   input: NotifyTelehealthJoinedInput,
 ): Promise<NotificationMutationResult> {
-  // 1. Attempt authoritative server route dispatch
-  try {
-    const res = await fetch(`/api/appointments/${input.appointmentId}/notify-join`, {
-      method: "POST",
-    });
-    if (res.ok) {
-      return { success: true };
-    }
-  } catch (routeErr) {
-    console.warn("Server notify-join route unreachable, falling back to direct client dispatch:", routeErr);
-  }
-
-  // 2. Direct client-side fallback
   const supabase = createClient();
 
   const title = input.isPractitioner

@@ -20,6 +20,7 @@ import { formatDate } from "@/util/formatter";
 import { formatInvoiceNumber, InvoiceRecord } from "@/type/billing";
 import { CreateInvoiceDialog } from "./create-invoice-dialog";
 import { RecordPaymentDialog } from "./record-payment-dialog";
+import { VoidInvoiceDialog } from "@/components/invoices/void-invoice-dialog";
 import { toast } from "sonner";
 
 interface BillingTabProps {
@@ -41,7 +42,11 @@ export default function BillingTab({
   const [createOpen, setCreateOpen] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
-  const [voidingId, setVoidingId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<{
+    id: string;
+    invoiceNumber: number;
+    invoiceDate?: string;
+  } | null>(null);
 
   const filteredInvoices = invoices.filter((inv) => {
     if (filter === "UNPAID") {
@@ -75,32 +80,7 @@ export default function BillingTab({
     setRecordOpen(true);
   };
 
-  const handleVoid = async (invoiceId: string, invoiceNum: number) => {
-    const formatted = formatInvoiceNumber(invoiceNum);
-    if (!confirm(`Are you sure you want to VOID invoice ${formatted}? Any linked sessions will be reverted to UNBILLED.`)) {
-      return;
-    }
-
-    setVoidingId(invoiceId);
-    try {
-      const res = await fetch(`/api/invoices/${invoiceId}/void`, {
-        method: "POST",
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.error(json.error || "Failed to void invoice.");
-        return;
-      }
-
-      toast.success(`Invoice ${formatted} has been voided.`);
-      router.refresh();
-    } catch (err) {
-      console.error("Error voiding invoice:", err);
-      toast.error("Failed to void invoice.");
-    } finally {
-      setVoidingId(null);
-    }
-  };
+  
 
   return (
     <div className="space-y-6">
@@ -336,8 +316,13 @@ export default function BillingTab({
                               type="button"
                               size="sm"
                               variant="ghost"
-                              disabled={voidingId === inv.id}
-                              onClick={() => handleVoid(inv.id, inv.invoice_number)}
+                              onClick={() =>
+                                setVoidTarget({
+                                  id: inv.id,
+                                  invoiceNumber: inv.invoice_number,
+                                  invoiceDate: inv.invoice_date,
+                                })
+                              }
                               className="h-7 text-[11px] text-destructive hover:bg-destructive/10"
                             >
                               <AlertTriangle className="h-3 w-3" />
@@ -362,6 +347,17 @@ export default function BillingTab({
           clientName={clientName}
           open={createOpen}
           onOpenChange={setCreateOpen}
+        />
+      )}
+
+      {voidTarget && (
+        <VoidInvoiceDialog
+          open={Boolean(voidTarget)}
+          onOpenChange={(open) => !open && setVoidTarget(null)}
+          invoiceId={voidTarget.id}
+          invoiceNumber={voidTarget.invoiceNumber}
+          invoiceDate={voidTarget.invoiceDate}
+          onSuccess={() => router.refresh()}
         />
       )}
 

@@ -1,4 +1,4 @@
-import { Sparkles, ClipboardList, BookOpen, Plus } from "lucide-react";
+import { Sparkles, ClipboardList, BookOpen, Plus, Clock, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -187,64 +187,102 @@ export function AssessmentsDashboardSkeleton() {
 export function ClientAssessmentsContentSkeleton() {
   return (
     <div className="space-y-8">
-      {/* To Complete Section */}
+      {/* Pending / To-Do Assessments */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <ClipboardList className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold">To Complete</h2>
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 text-primary" />
+            <h2 className="text-base font-semibold">To Complete</h2>
+          </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-pulse">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {Array.from({ length: 2 }).map((_, i) => (
             <div
               key={i}
-              className="rounded-xl border border-border bg-card p-5 flex flex-col justify-between space-y-4"
+              className="rounded-xl border bg-card p-5 flex flex-col justify-between shadow-xs"
             >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Skeleton className="h-5 w-24 rounded-full" />
-                  <Skeleton className="h-4 w-20" />
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2">
+                  <Skeleton className="h-5 w-20 rounded" />
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <Clock className="h-3 w-3" />
+                    <Skeleton className="h-3.5 w-12" />
+                  </div>
                 </div>
-                <Skeleton className="h-6 w-3/4" />
-                <Skeleton className="h-3.5 w-full" />
-                <Skeleton className="h-3 w-40" />
+
+                <div>
+                  <Skeleton className="h-5 w-3/4" />
+                  <Skeleton className="h-3.5 w-full mt-1.5" />
+                  <Skeleton className="h-3.5 w-2/3 mt-1" />
+                </div>
+
+                <div className="text-[11px] text-muted-foreground flex items-center justify-between pt-1">
+                  <div className="flex items-center gap-1">
+                    <span>Assigned by:</span>
+                    <Skeleton className="h-3 w-20" />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span>Due:</span>
+                    <Skeleton className="h-3 w-16" />
+                  </div>
+                </div>
               </div>
-              <div className="pt-3 border-t border-border/60 flex items-center justify-between">
-                <Skeleton className="h-3.5 w-28" />
-                <Skeleton className="h-9 w-28 rounded-md" />
+
+              <div className="pt-4 mt-4 border-t">
+                <Button disabled className="w-full gap-2">
+                  <span>Start Assessment</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
               </div>
             </div>
           ))}
         </div>
       </div>
 
-      {/* Completed Section */}
+      {/* Completed History Table */}
       <div className="space-y-4">
-        <div className="flex items-center gap-2">
-          <ClipboardList className="h-4 w-4 text-primary" />
-          <h2 className="text-base font-semibold">Completed Assessments</h2>
+        <div className="flex items-center justify-between">
+          <h2 className="text-base font-semibold">Completed History</h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 animate-pulse">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div
-              key={i}
-              className="rounded-xl border border-border bg-card p-5 flex flex-col justify-between space-y-4"
-            >
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <Skeleton className="h-5 w-20 rounded-full" />
-                  <Skeleton className="h-5 w-24 rounded-full" />
-                </div>
-                <Skeleton className="h-5 w-2/3" />
-                <Skeleton className="h-3 w-36" />
-              </div>
-              <div className="pt-2 border-t border-border/60 flex items-center justify-between">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-8 w-24 rounded-md" />
-              </div>
-            </div>
-          ))}
+        <div className="rounded-xl border bg-card shadow-xs overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-muted/40 text-xs font-semibold text-muted-foreground border-b">
+                <tr>
+                  <th className="py-3 px-4">Assessment</th>
+                  <th className="py-3 px-4">Practitioner</th>
+                  <th className="py-3 px-4">Completed Date</th>
+                  <th className="py-3 px-4">Status</th>
+                  <th className="py-3 px-4 text-right">Summary</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y text-xs animate-pulse">
+                {Array.from({ length: 3 }).map((_, idx) => (
+                  <tr key={idx}>
+                    <td className="py-3 px-4">
+                      <Skeleton className="h-4 w-36" />
+                    </td>
+                    <td className="py-3 px-4">
+                      <Skeleton className="h-3.5 w-28" />
+                    </td>
+                    <td className="py-3 px-4">
+                      <Skeleton className="h-3.5 w-24" />
+                    </td>
+                    <td className="py-3 px-4">
+                      <Skeleton className="h-5 w-16 rounded-full" />
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex justify-end">
+                        <Skeleton className="h-8 w-24 rounded-md" />
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>

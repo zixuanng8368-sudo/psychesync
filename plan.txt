@@ -1331,8 +1331,14 @@ create policy "Users can delete own notifications"
   on public.notification for delete
   using (user_id = public.current_profile_id());
 
+-- Authenticated users can insert notifications (e.g., cross-user clinical assignments, session updates)
+create policy "Authenticated users can insert notifications"
+  on public.notification for insert
+  to authenticated
+  with check (auth.uid() is not null);
+
 -- Database Server Function: Safe cross-user notification delivery (SECURITY DEFINER)
--- Bypasses direct INSERT RLS without needing Next.js Server Actions or API routes
+-- Validates auth.uid() is not null and safely inserts notifications without requiring admin privilege bypass
 create or replace function public.send_in_app_notification(
   p_user_id uuid,
   p_title text,
@@ -1404,63 +1410,68 @@ export interface CreateNotificationInput {
 
 ### 13.3. How to Create Notifications (Cross-Module Developer Guide)
 
-Depending on where your module executes (Client Component / Mutation vs. Server-Only Function vs. Database Trigger), use the appropriate method below.
+Depending on where your module executes (Client Component / Mutation vs. Server-Side Function vs. Database Trigger), use the appropriate method below.
 
 > [!IMPORTANT]
-> **No Server Actions or API Routes Needed**: To maintain a pure Supabase architecture, client-side mutations do NOT require Next.js Server Actions (`"use server"`) or custom API endpoints (`/api/...`). Notifications are dispatched through the PostgreSQL `SECURITY DEFINER` server function `public.send_in_app_notification(...)` via `supabase.rpc(...)`.
+> **Strict Security Principle: Avoid Server Route Handlers and Avoid Admin Privilege Bypass**:
+> - **DO NOT create Next.js API route handlers (`/api/...`)** to dispatch notifications.
+> - **DO NOT use `createAdminClient()` or service-role keys** to bypass Row Level Security (RLS) for notifications.
+> - All notifications are created under the **caller's authenticated session** through either the PostgreSQL `SECURITY DEFINER` function `public.send_in_app_notification(...)` via `supabase.rpc(...)`, or direct table insertion under the `Authenticated users can insert notifications` RLS policy.
 
 #### Method 1: Client-Side Mutations (`data-mutate/*.ts` or Client Components)
-Use `createInAppNotification` from `@/data-mutate/notification`. Under the hood, this calls the database server function `public.send_in_app_notification` via `supabase.rpc()`:
+Use `createInAppNotification` from `@/data-mutate/notification`. It operates strictly under the authenticated user's session without admin privileges or route handlers. Under the hood, it invokes the PostgreSQL server function `public.send_in_app_notification` via `supabase.rpc()`, falling back to direct client insertion governed by RLS:
 
 ```ts
 import { createInAppNotification } from "@/data-mutate/notification";
 import { NotificationType } from "@/type/notification";
 
-// Example: Triggered when client submits session feedback
-export async function submitAppointmentFeedback(input: FeedbackInput) {
+// Example: Triggered when practitioner cancels an assessment assignment
+export async function cancelAssessmentAssignment(input: CancelInput) {
   // 1. Execute primary mutation
-  const { data, error } = await supabase.from("appointment_feedback").insert(...);
+  const { error } = await supabase
+    .from("assessment_assignment")
+    .update({ status: "CANCELLED" })
+    .eq("id", input.assignmentId);
   if (error) return { success: false, error: error.message };
 
-  // 2. Dispatch in-app notification via DB Server Function (wrap in try/catch to ensure non-blocking dispatch)
+  // 2. Dispatch notification under caller session (non-blocking)
   try {
     await createInAppNotification({
-      userId: input.practitionerId,       // Target user's profile ID
-      title: "New Session Feedback",
-      message: `A client left a ${input.rating}-star review for consultation on ${input.sessionDate}.`,
-      notificationType: NotificationType.APPOINTMENT,
-      link: `/dashboard/appointment/${input.appointmentId}`,
+      userId: input.clientId,               // Recipient's profile ID
+      title: "Assessment Assignment Cancelled",
+      message: `Your practitioner has cancelled the "${input.title}" questionnaire assignment.`,
+      notificationType: NotificationType.ASSESSMENT,
+      link: "/portal/assessments",
     });
   } catch (notifErr) {
-    console.error("Non-fatal: Failed to send feedback notification:", notifErr);
+    console.error("Non-fatal: Failed to send cancellation notification:", notifErr);
   }
 
   return { success: true };
 }
 ```
 
-#### Method 2: Server-Only Handlers (`data-access/notification.ts`, Background Workers)
-Use `createInAppNotificationServer` from `@/data-access/notification`. Under the hood, this uses `createAdminClient()` (service role) to insert directly on the server without client RLS restrictions:
+#### Method 2: Server-Side Functions (`data-access/notification.ts`, Server Components / Actions)
+Use `createInAppNotificationServer` from `@/data-access/notification`. It uses the authenticated server Supabase client (`await createClient()`) to call `public.send_in_app_notification` via RPC, or direct insert under RLS — **strictly without using `createAdminClient()` or bypassing RLS**:
 
 ```ts
 import { createInAppNotificationServer } from "@/data-access/notification";
 import { NotificationType } from "@/type/notification";
 
-// Example: ToyyibPay Payment Webhook Handler (app/api/billing/payment-callback/route.ts)
-export async function POST(req: Request) {
-  // 1. Verify ToyyibPay MD5 signature and update invoice/payment record
-  await markInvoiceAsPaid(orderId);
-
-  // 2. Dispatch notification to the client
+// Example: Server-side handler issuing invoice notification
+export async function notifyInvoiceIssued(
+  clientId: string,
+  invoiceNumber: number,
+  totalAmount: number,
+  invoiceId: string
+) {
   await createInAppNotificationServer({
-    userId: invoice.client_id,
-    title: "Payment Received",
-    message: `Payment of RM ${(invoice.total_amount).toFixed(2)} for Invoice #${invoice.invoice_number} was successfully processed.`,
+    userId: clientId,
+    title: "New Clinical Invoice Issued",
+    message: `Invoice #${invoiceNumber} has been issued for MYR ${totalAmount.toFixed(2)}.`,
     notificationType: NotificationType.BILLING,
-    link: `/portal/invoices/${invoice.id}`,
+    link: `/portal/invoices/${invoiceId}`,
   });
-
-  return Response.json({ success: true });
 }
 ```
 
@@ -1553,10 +1564,11 @@ The following matrix documents all in-app notification triggers across the Psych
    - If `link` is omitted or `null`, `resolveFallbackLink()` will automatically route the user to their appropriate role hub based on `notification_type` (`/portal/inbox` for clients, `/dashboard/inbox` for practitioners; `/portal/appointments` for clients, `/dashboard/appointment` for practitioners; `/portal` for clients, `/dashboard/client` for practitioners).
 5. **Realtime Payload Size:**
    - Keep `message` under 250 characters. Detailed summaries belong on the target resource page linked via `link`.
-6. **Cross-User Dispatch via Database Server Function (No API Routes / Server Actions):**
-   - Under Supabase RLS, clients cannot directly insert into `public.notification` where `user_id != auth.uid()`.
-   - Dispatching notifications from the browser must call `createInAppNotification()` from `data-mutate/notification.ts`, which invokes the PostgreSQL `SECURITY DEFINER` function `public.send_in_app_notification(...)` via `supabase.rpc(...)`.
-   - **Do NOT create Next.js Server Actions (`"use server"`) or Next.js API routes (`/api/...`)** for this functionality.
+6. **Cross-User Dispatch via Database Function & RLS (No API Routes, No Admin Privilege Bypass):**
+   - Cross-user notifications must operate strictly within the caller's authenticated session and respect database security boundaries.
+   - Dispatching notifications from the browser must call `createInAppNotification()` from `data-mutate/notification.ts`, which invokes the PostgreSQL `SECURITY DEFINER` function `public.send_in_app_notification(...)` via `supabase.rpc(...)` or direct insert under the `Authenticated users can insert notifications` policy.
+   - **Do NOT create Next.js Server Actions or Next.js API routes (`/api/...)`** for notification dispatching.
+   - **Do NOT use `createAdminClient()` or service role privileges** to bypass RLS for creating notifications.
 7. **Pagination & "Load More" Architecture:**
    - Initial fetch retrieves the first page (`PAGE_SIZE = 20`) via `.range(0, 19)`.
    - Parallel queries retrieve the exact unread count and exact total count via `{ count: "exact", head: true }`.
@@ -1985,3 +1997,28 @@ The following master table reflects every table registered in the Supabase Postg
 | 23 | **`resource_comment`** | `id` (UUID) | `resource_id`, `user_id`, `parent_comment_id` | Threaded discussion comments on educational resources. |
 | 24 | **`conversation`** | `id` (UUID) | `client_id`, `practitioner_id` | 1-on-1 isolated realtime messaging threads between clinician and client. |
 | 25 | **`message`** | `id` (UUID) | `conversation_id`, `sender_id` | Realtime messages, text content, delivery and read timestamps. |
+
+---
+
+## 17. Billing, Invoicing & Payment Processing Specification (Phase 8)
+
+### 17.1. Architectural Overview & Security Model
+1. **Client-Side Direct Mutations (`data-mutate/billing.ts`):**
+   - Follows PsycheSync's unified mutation pattern (mirroring `appointment.ts`, `assessment.ts`, `case.ts`, and `notification.ts`).
+   - All clinician billing operations (`createInvoice`, `recordOfflinePayment`, `voidInvoice`) execute directly under the authenticated user's RLS session.
+   - **Zero Server Route Handlers & Zero Admin Privilege for User Actions:** No `createAdminClient` or `service_role` bypass is used for creating, recording, voiding invoices, or sending in-app notifications.
+
+2. **In-App Notification Integration:**
+   - In-app notifications are dispatched via PostgreSQL `send_in_app_notification` RPC with authenticated user credentials.
+   - **Invoice Issued:** Dispatches notification to client with direct link to `/portal/invoices/[id]` and confirmation notification to practitioner.
+   - **Offline Payment Recorded:** Dispatches payment confirmation notification to client and settlement notification to practitioner.
+   - **Invoice Voided:** Dispatches cancellation notification to client and void confirmation to practitioner.
+   - **ToyyibPay Online Payment:** Webhook IPN / return settlement verifies payment and dispatches in-app notifications to both client and practitioner.
+
+3. **Portal Navigation & Invoices Ledger:**
+   - Client Portal Sidebar (`/portal/invoices`), Practitioner Sidebar (`/dashboard/invoices`), and Admin Sidebar (`/admin/invoices`) all provide 1-click access to the invoices ledger.
+   - Client invoice detail page (`/portal/invoices/[id]`) allows reviewing itemized charges, printing, downloading official PDF, and launching ToyyibPay online checkout.
+
+4. **Dialogs & Design System Consistency:**
+   - Native `window.confirm()` eliminated across the billing module in favor of accessible Radix/Shadcn `VoidInvoiceDialog` with destructive styling and clear explanation of appointment unlinking.
+   - Precision Skeletons (`InvoicesLedgerSkeleton`, `ClientInvoicesSkeleton`, `InvoiceDetailSkeleton`) match the live views 1:1 in card metrics, segmented tabs, and table columns to eliminate layout shift (CLS).

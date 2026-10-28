@@ -343,6 +343,26 @@ with check (
   user_id = public.current_profile_id()
 );
 
+-- Policy 3: INSERT - Authenticated users can insert notifications
+drop policy if exists "Authenticated users can insert notifications" on public.notification;
+create policy "Authenticated users can insert notifications"
+on public.notification
+for insert
+to authenticated
+with check (
+  auth.uid() is not null
+);
+
+-- Policy 4: DELETE - Users can delete their own notifications
+drop policy if exists "Users can delete their notifications" on public.notification;
+create policy "Users can delete their notifications"
+on public.notification
+for delete
+to authenticated
+using (
+  user_id = public.current_profile_id()
+);
+
 -- ------------------------------------------------------------------------------
 -- 7. SUPABASE REALTIME CONFIGURATION
 -- Enables WebSocket broadcasts for instant message delivery & notifications.

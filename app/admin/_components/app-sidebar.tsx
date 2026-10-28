@@ -7,6 +7,7 @@ import {
   Bot,
   Command,
   LayoutDashboard,
+  Receipt,
   Settings2,
   SquareTerminal,
   Users,
@@ -24,8 +25,8 @@ import {
 import Link from "next/link";
 import { NavMain } from "./nav-main";
 import { NavUser } from "./nav-user";
-import { Profile } from "@/data-access/profile";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Profile } from "@/data-access/profile";
 
 const data = {
   navMain: [
@@ -48,6 +49,11 @@ const data = {
       title: "Manage Service",
       url: "/admin/service",
       icon: Bot,
+    },
+    {
+      title: "Invoices",
+      url: "/admin/invoices",
+      icon: Receipt,
     },
     {
       title: "Notifications",
@@ -79,13 +85,13 @@ export function AppSidebar({
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
-              <Link href="#">
+              <Link href="/admin">
                 <div className="flex aspect-square size-8 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
                   <Command className="size-4" />
                 </div>
                 <div className="grid flex-1 text-left text-sm leading-tight">
                   <span className="truncate font-medium">PsycheSync</span>
-                  <span className="truncate text-xs">Admin</span>
+                  <span className="truncate text-xs">Clinic Administrator</span>
                 </div>
               </Link>
             </SidebarMenuButton>
@@ -96,17 +102,7 @@ export function AppSidebar({
         <NavMain items={data.navMain} />
       </SidebarContent>
       <SidebarFooter>
-        <React.Suspense
-          fallback={
-            <div className="flex items-center gap-2 p-2">
-              <Skeleton className="h-8 w-8 rounded-2xl bg-primary/20" />
-              <div className="flex flex-1 flex-col gap-1">
-                <Skeleton className="h-4 w-24 bg-primary/20" />
-                <Skeleton className="h-3 w-32 bg-primary/20" />
-              </div>
-            </div>
-          }
-        >
+        <React.Suspense fallback={<Skeleton className="h-12 w-full" />}>
           <NavUser user={user} />
         </React.Suspense>
       </SidebarFooter>

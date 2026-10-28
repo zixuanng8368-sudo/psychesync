@@ -1,6 +1,6 @@
-import { CalendarCheck, FolderHeart, Users, Search } from "lucide-react";
+import { CalendarCheck, FolderHeart, Users } from "lucide-react";
+import ClientFilterBar from "./client-filter-bar";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Input } from "@/components/ui/input";
 
 export default function ClientSkeleton() {
   return (
@@ -47,35 +47,8 @@ export default function ClientSkeleton() {
         </div>
       </div>
 
-      {/* Search & Filter Controls Shell - Real Labels */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-        <div className="w-full sm:w-80 relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <Input
-            placeholder="Search clients..."
-            disabled
-            className="pl-9 text-xs h-9 bg-background"
-          />
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            disabled
-            className="h-9 px-3 text-xs font-medium rounded-md border border-border bg-card text-muted-foreground flex items-center justify-between min-w-[110px]"
-          >
-            <span>All Cases</span>
-            <span className="text-[10px] ml-1">▼</span>
-          </button>
-          <button
-            type="button"
-            disabled
-            className="h-9 px-3 text-xs font-medium rounded-md border border-border bg-card text-muted-foreground flex items-center justify-between min-w-[110px]"
-          >
-            <span>All Genders</span>
-            <span className="text-[10px] ml-1">▼</span>
-          </button>
-        </div>
-      </div>
+      {/* Search & Filters */}
+      <ClientFilterBar />
 
       {/* Table Skeleton - Real Table Headers, Pulsing Data Rows */}
       <div className="w-full overflow-x-auto rounded-lg border border-border bg-card shadow-xs">

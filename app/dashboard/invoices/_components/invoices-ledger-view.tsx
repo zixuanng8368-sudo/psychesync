@@ -24,6 +24,7 @@ import {
 } from "@/type/billing";
 import { formatDate } from "@/util/formatter";
 import { RecordPaymentDialog } from "@/app/dashboard/client/[id]/_components/record-payment-dialog";
+import { VoidInvoiceDialog } from "@/components/invoices/void-invoice-dialog";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -49,7 +50,7 @@ export function InvoicesLedgerView({
   const [searchVal, setSearchVal] = useState(currentSearch);
   const [selectedInvoice, setSelectedInvoice] = useState<InvoiceRecord | null>(null);
   const [recordOpen, setRecordOpen] = useState(false);
-  const [voidingId, setVoidingId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<InvoiceRecord | null>(null);
 
   const updateFilters = (newStatus?: string, newSearch?: string) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -69,32 +70,7 @@ export function InvoicesLedgerView({
     updateFilters(undefined, searchVal);
   };
 
-  const handleVoid = async (inv: InvoiceRecord) => {
-    const formatted = formatInvoiceNumber(inv.invoice_number, inv.invoice_date);
-    if (!confirm(`Are you sure you want to VOID invoice ${formatted}? Any linked sessions will be reverted to UNBILLED.`)) {
-      return;
-    }
-
-    setVoidingId(inv.id);
-    try {
-      const res = await fetch(`/api/invoices/${inv.id}/void`, {
-        method: "POST",
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        toast.error(json.error || "Failed to void invoice.");
-        return;
-      }
-
-      toast.success(`Invoice ${formatted} has been voided.`);
-      router.refresh();
-    } catch (err) {
-      console.error("Error voiding invoice:", err);
-      toast.error("Failed to void invoice.");
-    } finally {
-      setVoidingId(null);
-    }
-  };
+  
 
   return (
     <div className="space-y-6">
@@ -332,8 +308,7 @@ export function InvoicesLedgerView({
                               type="button"
                               size="sm"
                               variant="ghost"
-                              disabled={voidingId === inv.id}
-                              onClick={() => handleVoid(inv)}
+                              onClick={() => setVoidTarget(inv)}
                               className="h-7 text-[11px] text-destructive hover:bg-destructive/10"
                             >
                               <AlertTriangle className="h-3 w-3" />
@@ -352,6 +327,17 @@ export function InvoicesLedgerView({
       </div>
 
       {/* Record Payment Dialog */}
+      {voidTarget && (
+        <VoidInvoiceDialog
+          open={Boolean(voidTarget)}
+          onOpenChange={(open) => !open && setVoidTarget(null)}
+          invoiceId={voidTarget.id}
+          invoiceNumber={voidTarget.invoice_number}
+          invoiceDate={voidTarget.invoice_date}
+          onSuccess={() => router.refresh()}
+        />
+      )}
+
       {selectedInvoice && (
         <RecordPaymentDialog
           invoice={selectedInvoice}

@@ -8,6 +8,8 @@ import {
   AssessmentTemplate,
 } from "@/type/assessment";
 import { calculateAssessmentSubmission } from "@/util/assessment-scoring";
+import { createInAppNotification } from "./notification";
+import { NotificationType } from "@/type/notification";
 
 export type MutationResult<T = void> = {
   success: boolean;
@@ -346,6 +348,30 @@ export async function assignAssessment(input: {
     };
   }
 
+  // Dispatch in-app notification to client
+  try {
+    const { data: templateData } = await supabase
+      .from("assessment_template")
+      .select("title")
+      .eq("id", input.templateId)
+      .single();
+
+    const assessmentTitle = templateData?.title || "Clinical Assessment";
+
+    await createInAppNotification({
+      userId: input.clientId,
+      title: "New Assessment Assigned",
+      message: `Your practitioner has assigned you the "${assessmentTitle}" questionnaire. Please complete it when convenient.`,
+      notificationType: NotificationType.ASSESSMENT,
+      link: `/portal/assessments/${assignment.id}/take`,
+    });
+  } catch (notifErr) {
+    console.error(
+      "Failed to dispatch assessment assignment notification to client:",
+      notifErr,
+    );
+  }
+
   return { success: true, data: { id: assignment.id }, error: null };
 }
 
@@ -490,6 +516,47 @@ export async function submitAssessmentResponse(input: {
     })
     .eq("id", input.assignmentId);
 
+  // 7. Dispatch in-app notification to practitioner
+  try {
+    const { data: assignmentData } = await supabase
+      .from("assessment_assignment")
+      .select(`
+        practitioner_id,
+        template:assessment_template(title),
+        client:user_profile!assessment_assignment_client_id_fkey(first_name, last_name)
+      `)
+      .eq("id", input.assignmentId)
+      .single();
+
+    if (assignmentData?.practitioner_id) {
+      const client = assignmentData.client as any;
+      const clientName = client
+        ? `${client.first_name || ""} ${client.last_name || ""}`.trim() || "Client"
+        : "A client";
+      const title = (assignmentData.template as any)?.title || "Assessment";
+      const isCritical = calculationResult.hasCriticalFlag;
+
+      await createInAppNotification({
+        userId: assignmentData.practitioner_id,
+        title: isCritical
+          ? "CRITICAL ALERT: Assessment Submitted"
+          : "Assessment Completed",
+        message: `${clientName} has completed "${title}". ${
+          isCritical
+            ? "Critical response items flagged for immediate review."
+            : "Review responses and clinical interpretation."
+        }`,
+        notificationType: NotificationType.ASSESSMENT,
+        link: `/dashboard/assessments/submissions/${responseRecord.id}`,
+      });
+    }
+  } catch (notifErr) {
+    console.error(
+      "Failed to dispatch assessment completion notification to practitioner:",
+      notifErr,
+    );
+  }
+
   return {
     success: true,
     data: { responseId: responseRecord.id, result: calculationResult },
@@ -553,6 +620,146 @@ export async function reviewAssessmentSubmission(input: {
       status: "REVIEWED",
     })
     .eq("id", response.assignment_id);
+
+  // If practitioner chose to share feedback with client, dispatch notification
+  if (input.shareWithClient) {
+    try {
+      const { data: assignmentData } = await supabase
+        .from("assessment_assignment")
+        .select(`
+          client_id,
+          template:assessment_template(title)
+        `)
+        .eq("id", response.assignment_id)
+        .single();
+
+      if (assignmentData?.client_id) {
+        const title =
+          (assignmentData.template as any)?.title || "Clinical Assessment";
+        await createInAppNotification({
+          userId: assignmentData.client_id,
+          title: "Assessment Feedback Available",
+          message: `Your practitioner has reviewed your "${title}" assessment and shared clinical feedback.`,
+          notificationType: NotificationType.ASSESSMENT,
+          link: "/portal/assessments",
+        });
+      }
+    } catch (notifErr) {
+      console.error(
+        "Failed to dispatch review notification to client:",
+        notifErr,
+      );
+    }
+  }
+
+  return { success: true, error: null };
+}
+
+
+/**
+ * Cancels a pending assessment assignment if the client has not answered yet.
+ */
+export async function cancelAssessmentAssignment(input: {
+  assignmentId: string;
+  reason?: string | null;
+}): Promise<MutationResult> {
+  const supabase = createClient();
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError || !user) {
+    return { success: false, error: "Authentication required." };
+  }
+
+  const { data: profile } = await supabase
+    .from("user_profile")
+    .select("id, role")
+    .eq("user_id", user.id)
+    .single();
+
+  if (!profile || (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")) {
+    return {
+      success: false,
+      error: "Only practitioners or admins can cancel assessments.",
+    };
+  }
+
+  // 1. Fetch assignment details
+  const { data: assignment, error: fetchError } = await supabase
+    .from("assessment_assignment")
+    .select(`
+      id,
+      practitioner_id,
+      client_id,
+      status,
+      template:assessment_template(title)
+    `)
+    .eq("id", input.assignmentId)
+    .single();
+
+  if (fetchError || !assignment) {
+    return { success: false, error: "Assessment assignment not found." };
+  }
+
+  // Clinician permission check: only the assigning clinician or admin can cancel
+  if (profile.role !== "ADMIN" && assignment.practitioner_id !== profile.id) {
+    return {
+      success: false,
+      error: "You can only cancel assessments that you assigned.",
+    };
+  }
+
+  // Verify the client has not answered yet
+  if (assignment.status === "SUBMITTED" || assignment.status === "REVIEWED") {
+    return {
+      success: false,
+      error: "Cannot cancel an assessment that has already been answered and submitted by the client.",
+    };
+  }
+
+  if (assignment.status === "CANCELLED") {
+    return {
+      success: false,
+      error: "This assessment assignment is already cancelled.",
+    };
+  }
+
+  // 2. Update status to CANCELLED
+  const { error: updateError } = await supabase
+    .from("assessment_assignment")
+    .update({
+      status: "CANCELLED",
+      practitioner_notes: input.reason
+        ? `[Cancelled] ${input.reason}`
+        : "[Cancelled by clinician]",
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", input.assignmentId);
+
+  if (updateError) {
+    console.error("Failed to cancel assessment assignment:", updateError);
+    return {
+      success: false,
+      error: updateError.message || "Failed to cancel assessment assignment.",
+    };
+  }
+
+  // 3. Dispatch in-app notification to the client
+  try {
+    const title = (assignment.template as any)?.title || "Assessment";
+    await createInAppNotification({
+      userId: assignment.client_id,
+      title: "Assessment Assignment Cancelled",
+      message: `Your practitioner has cancelled the "${title}" questionnaire assignment.`,
+      notificationType: NotificationType.ASSESSMENT,
+      link: "/portal/assessments",
+    });
+  } catch (notifErr) {
+    console.error("Failed to dispatch cancellation notification to client:", notifErr);
+  }
 
   return { success: true, error: null };
 }

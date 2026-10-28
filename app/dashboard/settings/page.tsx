@@ -17,7 +17,7 @@ export default async function SettingPage() {
           Manage your practitioner profile, working hours, and account security.
         </p>
       </div>
-      <Suspense fallback={<SettingsGridSkeleton count={4} />}>
+      <Suspense fallback={<SettingsGridSkeleton role="PRACTITIONER" />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ProfileCard />
           <AvailabilityCard />

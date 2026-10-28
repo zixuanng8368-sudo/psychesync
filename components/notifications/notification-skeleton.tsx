@@ -1,4 +1,4 @@
-import { CheckCheck, Trash2, Search } from "lucide-react";
+import { CheckCheck, Filter, Search, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -7,27 +7,24 @@ export function NotificationListSkeleton({ count = 5 }: { count?: number }) {
   return (
     <div className="divide-y divide-border/60 animate-pulse">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="flex items-start gap-4 p-4.5">
+        <div
+          key={i}
+          className="group relative flex items-start gap-3 rounded-lg p-3 text-left transition-colors select-none"
+        >
           {/* Category Icon Badge */}
-          <Skeleton className="h-10 w-10 rounded-full shrink-0 mt-0.5" />
+          <Skeleton className="size-8 rounded-full shrink-0 mt-0.5" />
 
           {/* Notification Text Body */}
-          <div className="flex-1 space-y-2 min-w-0">
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-4 w-40" />
-                <Skeleton className="h-4 w-16 rounded-full" />
-              </div>
-              <Skeleton className="h-3 w-16" />
+          <div className="flex-1 min-w-0 pr-12 space-y-1.5">
+            <div className="flex items-center gap-1.5">
+              <Skeleton className="h-4 w-36" />
             </div>
             <Skeleton className="h-3.5 w-5/6" />
-            <Skeleton className="h-3.5 w-2/3" />
           </div>
 
-          {/* Actions / Dot */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <Skeleton className="h-8 w-8 rounded-md" />
-            <Skeleton className="h-8 w-8 rounded-md" />
+          {/* Timestamp */}
+          <div className="shrink-0 flex items-center">
+            <Skeleton className="h-3 w-14" />
           </div>
         </div>
       ))}
@@ -116,8 +113,9 @@ export function NotificationCenterSkeleton() {
         </div>
       </div>
 
-      {/* Category Pills Bar - Real UI Shell */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+      {/* Notification Type Filters */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+        <Filter className="size-3.5 text-muted-foreground mr-1 shrink-0" />
         {STATIC_CATEGORIES.map((label, idx) => (
           <button
             key={label}
@@ -134,7 +132,7 @@ export function NotificationCenterSkeleton() {
         ))}
       </div>
 
-      {/* Notification Cards Container - ONLY the inner items pulse */}
+      {/* Notification Cards Container */}
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
         <NotificationListSkeleton count={5} />
       </div>

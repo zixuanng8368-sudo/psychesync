@@ -1,5 +1,6 @@
-import ProfileCard from "@/components/profile/profile-card";
 import { Suspense } from "react";
+import ProfileCard from "@/components/profile/profile-card";
+import { ProfileCardSkeleton } from "@/components/settings/settings-skeleton";
 
 export default function ProfilePage() {
   return (
@@ -12,8 +13,8 @@ export default function ProfilePage() {
           </p>
         </div>
       </div>
-      <Suspense fallback="Loading profile...">
-        <ProfileCard/>
+      <Suspense fallback={<ProfileCardSkeleton />}>
+        <ProfileCard />
       </Suspense>
     </main>
   );

@@ -3,7 +3,7 @@ import { getInvoiceById } from "@/data-access/billing";
 import {
   settleToyyibPayPayment,
   recordFailedPaymentAttempt,
-} from "@/data-mutate/billing";
+} from "@/lib/toyyibpay-settlement";
 import { getToyyibPayTransactions } from "@/lib/toyyibpay";
 
 export async function POST(req: NextRequest) {
@@ -36,15 +36,17 @@ export async function POST(req: NextRequest) {
 
       if (billCode) {
         const transactions = await getToyyibPayTransactions(billCode);
-        if (transactions && transactions.length > 0) {
-          const match = transactions[0];
-          verifiedAmount = parseFloat(match.billpaymentAmount) || invoice.total_amount;
-          refNo = match.billpaymentInvoiceNo || match.billExternalReferenceNo || refNo;
+        const successfulTx = transactions?.find(
+          (t) => t.billpaymentStatus === "1"
+        );
+        if (successfulTx) {
+          refNo = successfulTx.billpaymentInvoiceNo || refNo;
+          verifiedAmount = parseFloat(successfulTx.billpaymentAmount) || verifiedAmount;
         }
       }
 
       await settleToyyibPayPayment({
-        invoiceId: invoice.id,
+        invoiceId,
         transactionRef: refNo,
         amountPaid: verifiedAmount,
         paymentMethod: "ONLINE_BANKING",
@@ -56,25 +58,24 @@ export async function POST(req: NextRequest) {
         invoiceNumber: invoice.invoice_number,
       });
     } else {
-      // Payment failed or was cancelled by user
-      if (billCode) {
-        await recordFailedPaymentAttempt({
-          invoiceId: invoice.id,
-          transactionRef: billCode,
-          amount: invoice.total_amount,
-        });
-      }
+      // Payment unconfirmed or cancelled by client
+      await recordFailedPaymentAttempt({
+        invoiceId,
+        transactionRef: transactionId || billCode || "TP-RETURN-FAILED",
+        amountAttempted: invoice.total_amount,
+      });
 
       return NextResponse.json({
-        success: true,
+        success: false,
         isPaid: false,
-        error: "Payment was not completed or was cancelled.",
+        invoiceNumber: invoice.invoice_number,
+        message: "Payment was not completed or cancelled.",
       });
     }
-  } catch (err: unknown) {
-    console.error("API error verifying ToyyibPay return:", err);
+  } catch (err) {
+    console.error("Error in verify-return endpoint:", err);
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Internal verification error." },
+      { error: "Internal verification error" },
       { status: 500 }
     );
   }

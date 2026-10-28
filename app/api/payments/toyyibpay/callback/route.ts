@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   settleToyyibPayPayment,
   recordFailedPaymentAttempt,
-} from "@/data-mutate/billing";
+} from "@/lib/toyyibpay-settlement";
 
 export async function POST(req: NextRequest) {
   try {
@@ -51,12 +51,12 @@ export async function POST(req: NextRequest) {
       await recordFailedPaymentAttempt({
         invoiceId: orderId,
         transactionRef,
-        amount: amountPaid,
+        amountAttempted: amountPaid,
       });
-      return new NextResponse("RECORDED_FAILURE", { status: 200 });
+      return new NextResponse("OK", { status: 200 });
     }
-  } catch (err: unknown) {
-    console.error("Error processing ToyyibPay webhook callback:", err);
-    return new NextResponse("Internal Error", { status: 500 });
+  } catch (err) {
+    console.error("Error processing ToyyibPay callback:", err);
+    return new NextResponse("Internal Server Error", { status: 500 });
   }
 }

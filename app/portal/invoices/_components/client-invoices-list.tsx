@@ -227,7 +227,7 @@ export function ClientInvoicesList({
                   </div>
 
                   <p className="text-xs text-muted-foreground">
-                    Issued on {formatDate(inv.invoice_date)} • Due upon receipt
+                    Issued on {formatDate(inv.invoice_date)}
                   </p>
 
                   <div className="text-xs font-medium text-foreground pt-1">

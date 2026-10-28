@@ -16,6 +16,7 @@ import {
 } from "@/data-access/assessment";
 import { getAccessibleClientsForPractitioner } from "@/data-access/client";
 import { AssignAssessmentDialog } from "@/components/assessments/assign-assessment-dialog";
+import { CancelAssessmentDialog } from "@/components/assessments/cancel-assessment-dialog";
 import { formatFullName } from "@/util/formatter";
 
 interface AssessmentsDashboardContentProps {
@@ -430,6 +431,8 @@ export async function AssessmentsDashboardContent({
                               ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
                               : assignment.status === "SUBMITTED"
                               ? "bg-blue-500/10 text-blue-600 border border-blue-500/20"
+                              : assignment.status === "CANCELLED"
+                              ? "bg-zinc-500/10 text-zinc-600 border border-zinc-500/20"
                               : "bg-amber-500/10 text-amber-700 border border-amber-500/20"
                           }`}
                         >
@@ -446,6 +449,10 @@ export async function AssessmentsDashboardContent({
                               {resp.interpretation_summary || ""}
                             </span>
                           </div>
+                        ) : assignment.status === "CANCELLED" ? (
+                          <span className="text-xs text-muted-foreground italic">
+                            Cancelled
+                          </span>
                         ) : (
                           <span className="text-muted-foreground italic">
                             Awaiting response
@@ -467,6 +474,12 @@ export async function AssessmentsDashboardContent({
                               <ArrowRight className="h-3 w-3" />
                             </Link>
                           </Button>
+                        ) : assignment.status === "ASSIGNED" || assignment.status === "IN_PROGRESS" ? (
+                          <CancelAssessmentDialog
+                            assignmentId={assignment.id}
+                            assessmentTitle={assignment.template?.title || "Assessment"}
+                            clientName={clientFullName || "Client"}
+                          />
                         ) : (
                           <span className="text-xs text-muted-foreground">
                             —

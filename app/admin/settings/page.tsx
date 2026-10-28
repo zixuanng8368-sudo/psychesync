@@ -13,7 +13,7 @@ export default async function SettingPage() {
           Manage your administrator profile, security, and authentication preferences.
         </p>
       </div>
-      <Suspense fallback={<SettingsGridSkeleton count={3} />}>
+      <Suspense fallback={<SettingsGridSkeleton role="ADMIN" />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ProfileCard />
           <PasswordCard />
