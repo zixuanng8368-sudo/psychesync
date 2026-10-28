@@ -3,6 +3,7 @@ import MFACard from "@/components/settings/mfa-card";
 import PasswordCard from "@/components/settings/password-card";
 import ProfileCard from "@/components/profile/profile-card";
 import AvailabilityCard from "@/components/settings/availability-card";
+import { SettingsGridSkeleton } from "@/components/settings/settings-skeleton";
 import { requireRole } from "@/lib/auth";
 
 export default async function SettingPage() {
@@ -16,7 +17,7 @@ export default async function SettingPage() {
           Manage your practitioner profile, working hours, and account security.
         </p>
       </div>
-      <Suspense fallback="Loading...">
+      <Suspense fallback={<SettingsGridSkeleton count={4} />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ProfileCard />
           <AvailabilityCard />

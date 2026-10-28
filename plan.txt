@@ -768,14 +768,48 @@ To prevent visual jumping, shifting gaps, and arbitrary whitespace across screen
 | **`/admin/reports`** | Admin Hub | `w-full flex flex-col p-6` | None (Top-level) | Financial reports, invoice trends, consultation volume. |
 | **`/admin/settings`** | Admin Hub | `w-full flex flex-col p-6` | None (Top-level) | Admin profile, credentials, and security settings. |
 
-### 10.3. Dynamic Content Standards: Skeleton Loaders, Pagination & Empty States
+### 10.3. Dynamic Content Standards: Mandatory Skeleton UI on Data Fetching, Next.js Streaming, Pagination & Empty States
 
-To guarantee consistent UX, visual stability, and developer ergonomics across the entire platform, all dynamic data-driven views must adhere to the following principles:
+To guarantee consistent UX, zero Cumulative Layout Shift (CLS), visual stability, and developer ergonomics across the entire platform, all dynamic data-fetching views must adhere to the following principles:
 
-1. **Skeleton Loaders on Dynamic Routes:**
-   - Every dynamic page or section that loads asynchronous Supabase data must be wrapped in React `<Suspense>` with a tailored Skeleton component (`*Skeleton`).
-   - Skeletons must accurately mirror the real visual layout: page header title/description placeholders, top stat/metric card skeletons, search/filter bar skeletons, and table row / card grid pulse placeholders.
-   - Skeletons prevent layout shifts (CLS) and replace raw text loaders (`"Loading..."`).
+1. **Granular Component-Level `<Suspense>` Standard (Avoid Full-Page `loading.tsx`):**
+   - **Architectural Mandate:** To eliminate jarring "blank screen flashes", prevent full-page unmounting, and preserve interactive input focus during URL parameter changes (`?search=...`, `?status=...`, `?page=...`), **route-level `loading.tsx` files are strictly avoided**.
+   - **Localized In-Page Suspense:** Static page shells (page title, description, primary action buttons, breadcrumbs, search inputs, and filter tabs) must remain mounted and immediately visible. Only the specific dynamic data-fetching containers (table bodies, card grids, chat threads, notification lists) are wrapped in React `<Suspense fallback={<*Skeleton />}>`.
+   - **Strict Ban on Text Loaders & Bare Spinners:** Raw text strings (`"Loading..."`, `"Loading resources..."`, `"Loading inbox conversations..."`, etc.) and bare spinner icons are **STRICTLY PROHIBITED** as fallbacks.
+   - **Precision Skeleton Standards (Never Skeleton Static Text):**
+     - **Metric & KPI Summary Cards:** Static labels ("Total Clients", "Active Cases", "Available Instruments"), icons, and explanatory subtext must remain fully rendered as real text. **ONLY** the dynamic numerical count is skeletonized (`<Skeleton className="h-7 w-12" />`).
+     - **Setting & Configuration Cards:** Card titles ("Profile Information", "Change Your Password", "Weekly Availability Schedule", "Two-Factor Authentication"), subtitles, and instructional paragraphs are static text and must **NEVER** be replaced with gray bars. Only the interactive input fields, avatar uploaders, and toggle switches pulse.
+     - **Calendar & Schedule Grids:** Skeletons must faithfully mirror the real live UI (Calendar Grid/Agenda tabs, Date navigation controls, 7-day column headers with day names and numbers) without inventing ghost analytics or non-existent charts.
+     - **Streaming Server Components:** Dynamic pages must separate static page headers from data-fetching blocks using React Server Component `<Suspense fallback={<*ContentSkeleton />}>` so that the page title, description, and primary CTAs render instantly without waiting for database queries.
+     - **Visual Fidelity & CLS Prevention:** Shimmer animations use Tailwind `animate-pulse`, `bg-muted`, and Shadcn theme tokens (`rounded-xl`, `border-border`, `bg-card`) with matching dimensions to prevent layout shifts.
+
+2. **System-Wide Granular Skeleton Implementation Matrix:**
+   - **Assessment Module:**
+     - Practitioner Assessment Hub: In-page `AssessmentsDashboardSkeleton` / `AssessmentsContentSkeleton` (`@/components/assessments/assessment-skeleton.tsx`)
+     - Assessment Builder: `AssessmentBuilderSkeleton`
+     - Assessment Submissions Review: `SubmissionReviewSkeleton`
+     - Client Assessment Portal: `ClientAssessmentsPortalSkeleton`
+     - Client Assessment Taking Form: `AssessmentTakingSkeleton`
+   - **Inbox Module:**
+     - Practitioner Clinical Inbox: Static header + `<Suspense fallback={<InboxSkeleton />}>` (`@/components/inbox/inbox-skeleton.tsx`)
+     - Client Consultation Inbox: Static header + `<Suspense fallback={<InboxSkeleton />}>`
+   - **Appointment Module:**
+     - Practitioner Schedule & Analytics: Static header + `<Suspense fallback={<AppointmentCalendarSkeleton />}>` (`@/components/appointments/appointment-skeleton.tsx`)
+     - Practitioner Appointment Dossier: `AppointmentDetailSkeleton`
+     - Client Appointment Roster: Static header + `<Suspense fallback={<AppointmentsSkeleton />}>`
+     - Client Booking & Edit Form: `AppointmentBookingSkeleton`
+   - **Notification Module:**
+     - Practitioner, Client & Admin Notification Hub: Static header, filters, and category tabs + localized `<NotificationListSkeleton count={5} />` (`@/components/notifications/notification-skeleton.tsx`)
+   - **Settings Module:**
+     - Practitioner Settings: Static header + `<Suspense fallback={<SettingsGridSkeleton count={4} />}>` (`@/components/settings/settings-skeleton.tsx`)
+     - Client Settings: Static header + `<Suspense fallback={<SettingsGridSkeleton count={3} />}>`
+     - Admin Settings: Static header + `<Suspense fallback={<SettingsGridSkeleton count={3} />}>`
+   - **Core Management Modules:**
+     - Admin Practitioner Directory: `app/admin/practitioner` -> `PractitionerSkeleton`
+     - Admin Client Roster: `app/admin/client` -> `AdminClientSkeleton`
+     - Admin Clinical Services: `app/admin/service` -> `ServiceSkeleton`
+     - Practitioner Client Hub: `app/dashboard/client` -> `ClientSkeleton`
+     - Resource Library: `components/resources/resource-list-skeleton.tsx` -> `ResourceListSkeleton`
 
 2. **Standardized Reusable Pagination:**
    - Every list, catalog, or table view displaying paginated data must utilize the project-wide `@/components/pagination.tsx` component.
