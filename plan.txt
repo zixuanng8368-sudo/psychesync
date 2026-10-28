@@ -2034,3 +2034,56 @@ The following master table reflects every table registered in the Supabase Postg
 4. **Dialogs & Design System Consistency:**
    - Native `window.confirm()` eliminated across the billing module in favor of accessible Radix/Shadcn `VoidInvoiceDialog` with destructive styling and clear explanation of appointment unlinking.
    - Precision Skeletons (`InvoicesLedgerSkeleton`, `ClientInvoicesSkeleton`, `InvoiceDetailSkeleton`) match the live views 1:1 in card metrics, segmented tabs, and table columns to eliminate layout shift (CLS).
+
+### 17.2. ToyyibPay Gateway Integration & API Specification
+
+#### 1. Configuration & Sandbox Credentials
+- **User Secret Key:** `ga575gjk-c6k1-iqh7-5fp3-mxfac1i1atsm`
+- **Category Code:** `mlez5eea`
+- **Base Sandbox URL:** `https://dev.toyyibpay.com/`
+- **Endpoints:**
+  - Create Bill: `POST index.php/api/createBill`
+  - Query Transactions: `POST index.php/api/getBillTransactions`
+
+#### 2. Create Bill Payload Specification
+When a client clicks **Pay Now**, PsycheSync prepares the bill on ToyyibPay using the following parameter mapping:
+- `userSecretKey`: Merchant private key.
+- `categoryCode`: Pre-created clinic billing category.
+- `billName`: Formatted invoice identifier (e.g., `Invoice #INV-2026-00009`).
+- `billDescription`: Consultation and clinical service description.
+- `billPriceSetting`: `"1"` (Fixed pricing mode).
+- `billPayorInfo`: `"1"` (Enforces pre-filling of customer name, email, and phone so the client is not required to enter them manually).
+- `billAmount`: Amount in Malaysian cents (e.g., `10000` for RM 100.00).
+- `billReturnUrl`: `/portal/invoices/[id]/payment-return` (Browser redirect upon completion).
+- `billCallbackUrl`: `/api/payments/toyyibpay/callback` (Asynchronous server-to-server IPN webhook).
+- `billExternalReferenceNo`: Internal PsycheSync invoice UUID.
+- `billTo`: Client's full name (from `user_profile`).
+- `billEmail`: Client's verified email.
+- `billPhone`: Client's contact number (from `user_profile` or `client_profile` emergency contact, sanitized).
+- `billPaymentChannel`: `"0"` (Accepts both Malaysian FPX Online Banking and Credit/Debit Cards).
+- `billChargeToCustomer`: `"1"` (**Merchant Fee Absorption**: When set to `"1"`, the clinic absorbs the RM 1.00 gateway processing fee, ensuring the client is charged only the invoice subtotal).
+
+#### 3. Checkout & Redirect Workflow
+```mermaid
+sequenceDiagram
+    actor Client
+    participant Frontend as PsycheSync Portal
+    participant API as /api/payments/toyyibpay/create-bill
+    participant ToyyibPay as ToyyibPay Gateway (dev.toyyibpay.com)
+    participant Webhook as /api/payments/toyyibpay/callback
+    participant DB as Supabase PostgreSQL
+
+    Client->>Frontend: Clicks "Pay Now"
+    Frontend->>API: POST { invoiceId }
+    API->>ToyyibPay: POST /createBill (with billPayorInfo=1, billChargeToCustomer=1)
+    ToyyibPay-->>API: [{ BillCode: "rt0st6zi" }]
+    API-->>Frontend: { checkoutUrl: "https://dev.toyyibpay.com/rt0st6zi" }
+    Frontend->>ToyyibPay: Redirects client to hosted checkout
+    Note over ToyyibPay: Name, Email & Phone auto-prefilled;<br/>Total is RM 100.00 (RM 1.00 fee absorbed)
+    Client->>ToyyibPay: Selects bank & authorizes FPX transfer
+    ToyyibPay->>Webhook: POST IPN Callback (status=1, refno, amount)
+    Webhook->>DB: Settle invoice (ISSUED -> PAID, appts -> BILLED)
+    Webhook->>DB: Dispatch in-app notifications to Client & Clinician
+    ToyyibPay-->>Client: Redirects to /portal/invoices/[id]/payment-return
+    Client->>Frontend: Displays confirmation & receipt download
+```
