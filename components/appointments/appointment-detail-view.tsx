@@ -335,10 +335,16 @@ export function AppointmentDetailView({
               className={`inline-flex items-center rounded-sm px-1.5 py-0.2 text-[10px] font-semibold border ${
                 appointment.billing_status === "BILLED"
                   ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
+                  : appointment.billing_status === "INVOICED"
+                  ? "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/20"
                   : "bg-muted text-muted-foreground border-border"
               }`}
             >
-              {appointment.billing_status === "BILLED" ? "Billed" : "Unbilled"}
+              {appointment.billing_status === "BILLED"
+                ? "Billed"
+                : appointment.billing_status === "INVOICED"
+                ? "Invoiced"
+                : "Unbilled"}
             </span>
           </div>
         </div>

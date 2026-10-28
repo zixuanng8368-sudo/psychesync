@@ -175,6 +175,8 @@ export default function ClientDossierTabs({
 
         {activeTab === "billing" && (
           <BillingTab
+            clientId={clientId}
+            clientName={clientName}
             invoices={invoices}
             financialSummary={financialSummary}
           />

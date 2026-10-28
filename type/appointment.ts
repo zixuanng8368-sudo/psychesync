@@ -28,7 +28,7 @@ export type AppointmentItem = {
   occupied_end?: string | null;
   google_meet_url: string | null;
   appointment_status: AppointmentStatus;
-  billing_status: "BILLED" | "UNBILLED";
+  billing_status: "BILLED" | "UNBILLED" | "INVOICED";
   client: {
     id: string;
     first_name: string;

@@ -1,0 +1,69 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getInvoiceById } from "@/data-access/billing";
+import { createToyyibPayBill } from "@/lib/toyyibpay";
+
+export async function POST(req: NextRequest) {
+  try {
+    const { invoiceId } = await req.json();
+
+    if (!invoiceId) {
+      return NextResponse.json({ error: "invoiceId is required." }, { status: 400 });
+    }
+
+    const invoice = await getInvoiceById(invoiceId);
+    if (!invoice) {
+      return NextResponse.json({ error: "Invoice not found." }, { status: 404 });
+    }
+
+    if (invoice.invoice_status === "PAID") {
+      return NextResponse.json(
+        { error: "This invoice has already been settled in full." },
+        { status: 400 }
+      );
+    }
+
+    if (invoice.invoice_status === "VOID") {
+      return NextResponse.json(
+        { error: "This invoice has been voided and cannot be paid." },
+        { status: 400 }
+      );
+    }
+
+    const clientName = invoice.client
+      ? [invoice.client.first_name, invoice.client.middle_name, invoice.client.last_name]
+          .filter(Boolean)
+          .join(" ")
+      : "Client";
+
+    const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || "localhost:3000";
+
+    const billResult = await createToyyibPayBill({
+      invoiceId: invoice.id,
+      invoiceNumber: invoice.invoice_number,
+      amount: invoice.total_amount,
+      clientName,
+      clientEmail: invoice.client?.email,
+      clientPhone: invoice.client?.phone_number,
+      host,
+    });
+
+    if (!billResult.success || !billResult.checkoutUrl) {
+      return NextResponse.json(
+        { error: billResult.error || "Unable to initialize ToyyibPay checkout." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      checkoutUrl: billResult.checkoutUrl,
+      billCode: billResult.billCode,
+    });
+  } catch (err: unknown) {
+    console.error("API error in ToyyibPay create-bill:", err);
+    return NextResponse.json(
+      { error: err instanceof Error ? err.message : "Internal server error." },
+      { status: 500 }
+    );
+  }
+}
