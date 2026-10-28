@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getUserConversations } from "@/data-access/inbox";
 import { InboxShell } from "@/components/inbox/inbox-shell";
+import { InboxSkeleton } from "@/components/inbox/inbox-skeleton";
 
 export default async function PractitionerInboxPage({
   searchParams,
@@ -25,15 +26,7 @@ export default async function PractitionerInboxPage({
         </div>
       </div>
 
-      <Suspense
-        fallback={
-          <div className="flex h-[500px] w-full items-center justify-center rounded-xl border border-border bg-card">
-            <span className="text-sm text-muted-foreground animate-pulse">
-              Loading inbox conversations...
-            </span>
-          </div>
-        }
-      >
+      <Suspense fallback={<InboxSkeleton />}>
         <InboxShell
           initialConversations={conversations ?? []}
           currentUserId={userProfileId}

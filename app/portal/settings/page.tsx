@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import MFACard from "@/components/settings/mfa-card";
 import PasswordCard from "@/components/settings/password-card";
 import GoogleCard from "@/components/settings/google";
+import { SettingsGridSkeleton } from "@/components/settings/settings-skeleton";
 
 export default async function SettingPage() {
   return (
@@ -14,7 +15,7 @@ export default async function SettingPage() {
           </p>
         </div>
       </div>
-      <Suspense fallback="Loading resources...">
+      <Suspense fallback={<SettingsGridSkeleton count={3} />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <PasswordCard />
           <MFACard />

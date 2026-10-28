@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useNotifications } from "@/hooks/use-notifications";
 import { NotificationItem } from "./notification-item";
+import { NotificationListSkeleton } from "./notification-skeleton";
 import { InAppNotification, NotificationType } from "@/type/notification";
 import { cn } from "@/lib/utils";
 import {
@@ -263,10 +264,7 @@ export function NotificationCenterView({}: NotificationCenterViewProps = {}) {
       {/* Notification Cards Container */}
       <div className="rounded-xl border border-border bg-card shadow-xs overflow-hidden">
         {isLoading ? (
-          <div className="flex flex-col items-center justify-center py-16 text-center text-sm text-muted-foreground">
-            <span className="size-6 animate-spin rounded-full border-2 border-primary border-t-transparent mb-3" />
-            Loading your notifications...
-          </div>
+          <NotificationListSkeleton count={5} />
         ) : filteredList.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
             <div className="flex size-12 items-center justify-center rounded-full bg-muted text-muted-foreground mb-3">

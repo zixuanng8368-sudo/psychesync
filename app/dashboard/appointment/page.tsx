@@ -1,7 +1,8 @@
-﻿import { Suspense } from "react";
+import { Suspense } from "react";
 import { requireRole } from "@/lib/auth";
 import { getPractitionerAppointments } from "@/data-access/appointment";
 import { AppointmentCalendar } from "@/components/appointments/appointment-calendar";
+import { AppointmentCalendarSkeleton } from "@/components/appointments/appointment-skeleton";
 
 export default async function AppointmentPage() {
   await requireRole(["PRACTITIONER"]);
@@ -24,20 +25,10 @@ export default async function AppointmentPage() {
           Failed to load appointments: {error.message}
         </div>
       ) : (
-        <Suspense fallback={<CalendarSkeleton />}>
+        <Suspense fallback={<AppointmentCalendarSkeleton />}>
           <AppointmentCalendar initialAppointments={appointments ?? []} />
         </Suspense>
       )}
     </main>
-  );
-}
-
-function CalendarSkeleton() {
-  return (
-    <div className="w-full space-y-4 animate-pulse">
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 h-48 bg-muted/30 rounded-xl" />
-      <div className="h-14 bg-muted/40 rounded-xl" />
-      <div className="h-[500px] bg-muted/20 rounded-xl" />
-    </div>
   );
 }
