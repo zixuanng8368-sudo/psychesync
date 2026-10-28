@@ -56,6 +56,7 @@ export async function createPractitionerAccount(
         first_name: values.firstName.trim(),
         middle_name: values.middleName?.trim() || null,
         last_name: values.lastName.trim(),
+        phone_number: values.phoneNumber?.trim() || null,
         image: null,
       },
     });

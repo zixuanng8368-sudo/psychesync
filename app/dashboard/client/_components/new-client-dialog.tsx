@@ -71,6 +71,17 @@ export function NewClientDialog({ trigger }: Readonly<NewClientDialogProps>) {
       return;
     }
 
+    if (!email.trim()) {
+      toast.error("Email address is required for walk-in client records.");
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+
     startSubmitting(async () => {
       const res = await createWalkInClient({
         firstName,
@@ -202,11 +213,12 @@ export function NewClientDialog({ trigger }: Readonly<NewClientDialogProps>) {
 
               <div className="space-y-1">
                 <label className="text-xs font-medium text-foreground">
-                  Email Address
+                  Email Address <span className="text-destructive">*</span>
                 </label>
                 <Input
+                  required
                   type="email"
-                  placeholder="client@example.com (optional)"
+                  placeholder="client@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="h-8 text-xs"

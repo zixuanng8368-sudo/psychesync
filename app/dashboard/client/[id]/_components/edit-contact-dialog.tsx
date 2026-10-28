@@ -59,6 +59,17 @@ export default function EditContactDialog({
       return;
     }
 
+    if (!email.trim()) {
+      toast.error("Email address is required.");
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email.trim())) {
+      toast.error("Please enter a valid email address.");
+      return;
+    }
+
     startSubmitting(async () => {
       const res = await updateClientContact(clientId, {
         firstName,

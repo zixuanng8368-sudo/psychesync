@@ -13,7 +13,7 @@ export interface CreateWalkInClientInput {
   middleName?: string;
   lastName: string;
   phoneNumber: string;
-  email?: string;
+  email: string;
   identificationNumber?: string;
   gender?: string;
   maritalStatus?: string;
@@ -28,8 +28,8 @@ export interface UpdateClientContactInput {
   firstName: string;
   middleName?: string | null;
   lastName: string;
-  phoneNumber?: string | null;
-  email?: string | null;
+  phoneNumber: string;
+  email: string;
 }
 
 export interface UpdateClientProfileInput {
@@ -79,6 +79,21 @@ export async function createWalkInClient(
       };
     }
 
+    if (!input.email?.trim()) {
+      return {
+        success: false,
+        error: "Email address is required for walk-in client records.",
+      };
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(input.email.trim())) {
+      return {
+        success: false,
+        error: "Please enter a valid email address.",
+      };
+    }
+
     const clientId = crypto.randomUUID();
 
     // 1. Insert into user_profile (evaluated directly under Supabase RLS)
@@ -89,7 +104,7 @@ export async function createWalkInClient(
       middle_name: input.middleName?.trim() || null,
       last_name: input.lastName.trim(),
       phone_number: input.phoneNumber.trim(),
-      email: input.email?.trim() || null,
+      email: input.email.trim().toLowerCase(),
       role: "CLIENT",
     });
 
@@ -168,14 +183,36 @@ export async function updateClientContact(
       };
     }
 
+    if (!input.phoneNumber?.trim()) {
+      return {
+        success: false,
+        error: "Phone number is required.",
+      };
+    }
+
+    if (!input.email?.trim()) {
+      return {
+        success: false,
+        error: "Email address is required.",
+      };
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(input.email.trim())) {
+      return {
+        success: false,
+        error: "Please enter a valid email address.",
+      };
+    }
+
     const { error: updateError } = await supabase
       .from("user_profile")
       .update({
         first_name: input.firstName.trim(),
         middle_name: input.middleName?.trim() || null,
         last_name: input.lastName.trim(),
-        phone_number: input.phoneNumber?.trim() || null,
-        email: input.email?.trim() || null,
+        phone_number: input.phoneNumber.trim(),
+        email: input.email.trim().toLowerCase(),
         updated_at: new Date().toISOString(),
       })
       .eq("id", clientId);

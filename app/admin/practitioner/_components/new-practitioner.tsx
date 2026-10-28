@@ -39,7 +39,11 @@ const schema = z
       .email("Please enter a valid email address.")
       .trim(),
 
-    phoneNumber: z.string().trim().optional(),
+    phoneNumber: z
+      .string()
+      .min(8, "Phone number is required.")
+      .regex(/^[0-9+\-\s()]+$/, "Please enter a valid phone number.")
+      .trim(),
 
     password: PasswordSchema,
 
@@ -296,13 +300,13 @@ export default function NewPractitionerButton() {
               <Controller
                 name="phoneNumber"
                 control={form.control}
-                render={({ field }) => (
+                render={({ field, fieldState }) => (
                   <div className="space-y-1.5">
                     <label
                       htmlFor="practitioner-phone"
                       className="text-xs font-medium text-foreground"
                     >
-                      Phone Number
+                      Phone Number <span className="text-destructive">*</span>
                     </label>
                     <input
                       {...field}
@@ -312,6 +316,11 @@ export default function NewPractitionerButton() {
                       placeholder="e.g. +60 12-345 6789"
                       className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
+                    {fieldState.error && (
+                      <p className="text-xs text-destructive">
+                        {fieldState.error.message}
+                      </p>
+                    )}
                   </div>
                 )}
               />

@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 import { createClient } from "@/lib/supabase/client";
 import { PasswordSchema } from "@/type/password";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,6 +16,14 @@ const SignUpFormSchema = z
     middleName: z.string().trim(),
     lastName: z.string().min(1, "Last name is required").trim(),
     email: z.email("Enter a valid email address").trim(),
+    phoneNumber: z
+      .string()
+      .min(8, "Phone number is required.")
+      .regex(
+        /^[0-9+\-\s()]+$/,
+        "Enter a valid phone number (e.g. +60123456789)."
+      )
+      .trim(),
     password: PasswordSchema,
     confirmPassword: PasswordSchema,
   })
@@ -42,6 +50,7 @@ export default function SignUpForm() {
       middleName: "",
       lastName: "",
       email: "",
+      phoneNumber: "",
       password: "",
       confirmPassword: "",
     },
@@ -59,6 +68,7 @@ export default function SignUpForm() {
             first_name: values.firstName,
             middle_name: values.middleName || null,
             last_name: values.lastName,
+            phone_number: values.phoneNumber,
           },
         },
       });
@@ -248,6 +258,48 @@ export default function SignUpForm() {
                   placeholder="name@example.com"
                   disabled={loading}
                   autoComplete="email"
+                  className="
+                    w-full
+                    rounded-md
+                    border
+                    border-input
+                    bg-background
+                    px-3
+                    py-2
+                    text-sm
+                    outline-none
+                    focus:ring-2
+                    focus:ring-primary
+                  "
+                />
+                {fieldState.error && (
+                  <p className="text-sm text-destructive">
+                    {fieldState.error.message}
+                  </p>
+                )}
+              </div>
+            )}
+          />
+
+          {/* Phone Number */}
+          <Controller
+            name="phoneNumber"
+            control={SignUpForm.control}
+            render={({ field, fieldState }) => (
+              <div className="space-y-2">
+                <label
+                  htmlFor="sign-up-form-phone"
+                  className="block text-md font-medium"
+                >
+                  Phone Number
+                </label>
+                <input
+                  {...field}
+                  id="sign-up-form-phone"
+                  type="tel"
+                  placeholder="+60 12-345 6789"
+                  disabled={loading}
+                  autoComplete="tel"
                   className="
                     w-full
                     rounded-md
