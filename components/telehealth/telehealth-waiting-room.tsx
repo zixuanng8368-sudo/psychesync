@@ -77,7 +77,14 @@ export function TelehealthWaitingRoom({
         {/* Self-preview Mini Card */}
         <div className="relative w-52 aspect-video rounded-xl overflow-hidden bg-zinc-950 text-white border border-border shadow-md">
           <video
-            ref={localVideoRef}
+            ref={(el) => {
+              localVideoRef.current = el;
+              if (el && localStream && el.srcObject !== localStream) {
+                el.muted = true;
+                el.srcObject = localStream;
+                el.play().catch(() => {});
+              }
+            }}
             autoPlay
             playsInline
             muted

@@ -72,7 +72,7 @@ export function TelehealthLobby({
       try {
         userStream = await navigator.mediaDevices.getUserMedia({
           audio: true,
-          video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+          video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 } },
         });
         hasAudio = true;
         hasVideo = true;
@@ -320,7 +320,14 @@ export function TelehealthLobby({
         <div className="lg:col-span-7 flex flex-col items-center justify-between gap-4">
           <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-zinc-950 border border-zinc-800 flex items-center justify-center shadow-md">
             <video
-              ref={videoRef}
+              ref={(el) => {
+                videoRef.current = el;
+                if (el && stream && el.srcObject !== stream) {
+                  el.muted = true;
+                  el.srcObject = stream;
+                  el.play().catch(() => {});
+                }
+              }}
               autoPlay
               playsInline
               muted

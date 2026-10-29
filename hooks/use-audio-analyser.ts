@@ -63,6 +63,7 @@ export function useAudioAnalyser(
         }
       };
       window.addEventListener("click", ensureRunning);
+      window.addEventListener("touchstart", ensureRunning);
       window.addEventListener("keydown", ensureRunning);
 
       const analyser = audioCtx.createAnalyser();
@@ -103,6 +104,7 @@ export function useAudioAnalyser(
     return () => {
       if (ensureRunning) {
         window.removeEventListener("click", ensureRunning);
+        window.removeEventListener("touchstart", ensureRunning);
         window.removeEventListener("keydown", ensureRunning);
       }
       if (animationFrameRef.current) {

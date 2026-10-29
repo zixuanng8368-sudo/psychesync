@@ -28,7 +28,19 @@ const ICE_SERVERS: RTCConfiguration = {
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
     { urls: "stun:stun2.l.google.com:19302" },
+    { urls: "stun:stun3.l.google.com:19302" },
+    { urls: "stun:stun4.l.google.com:19302" },
+    {
+      urls: [
+        "turn:openrelay.metered.ca:80",
+        "turn:openrelay.metered.ca:443",
+        "turn:openrelay.metered.ca:443?transport=tcp",
+      ],
+      username: "openrelay",
+      credential: "openrelay",
+    },
   ],
+  iceCandidatePoolSize: 10,
 };
 
 export function useWebRTC({
@@ -99,7 +111,7 @@ export function useWebRTC({
         const audioConstraint = audioDeviceId ? { deviceId: { exact: audioDeviceId } } : true;
         const videoConstraint = videoDeviceId
           ? { deviceId: { exact: videoDeviceId }, width: { ideal: 1280 }, height: { ideal: 720 } }
-          : { width: { ideal: 1280 }, height: { ideal: 720 } };
+          : { facingMode: 'user', width: { ideal: 1280 }, height: { ideal: 720 } };
 
         let stream: MediaStream | null = null;
         try {
@@ -246,8 +258,7 @@ export function useWebRTC({
         if (event.candidate) {
           const candidateData = event.candidate.toJSON();
           const ch = channelRef.current;
-          const state = (ch as unknown as { state?: string })?.state;
-          if (ch && state === "joined") {
+          if (ch) {
             try {
               ch.send({
                 type: "broadcast",
