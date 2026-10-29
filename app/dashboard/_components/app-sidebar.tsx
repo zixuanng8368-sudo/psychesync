@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  BarChart3,
   Bell,
   BookOpen,
   Bot,
@@ -49,6 +50,11 @@ const data = {
       title: "Invoices",
       url: "/dashboard/invoices",
       icon: Receipt,
+    },
+    {
+      title: "Reports",
+      url: "/dashboard/reports",
+      icon: BarChart3,
     },
     {
       title: "Inbox",

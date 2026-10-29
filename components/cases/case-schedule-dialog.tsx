@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { createClient } from "@/lib/supabase/client";
 import { createCaseAppointment } from "@/data-mutate/appointment";
 import { AvailableService } from "@/type/appointment";
-import { formatPrice } from "@/util/formatter";
+import { formatPrice, getTodayDateString } from "@/util/formatter";
 import { toast } from "sonner";
 
 interface CaseScheduleDialogProps {
@@ -167,7 +167,8 @@ export function CaseScheduleDialog({
 
   // 3. Compute available time slots based on service duration & buffers
   const availableTimeSlots = useMemo(() => {
-    if (!appointmentDate || !selectedService || practitionerAvailability.length === 0) {
+    const todayStr = getTodayDateString();
+    if (!appointmentDate || appointmentDate < todayStr || !selectedService || practitionerAvailability.length === 0) {
       return [];
     }
 
@@ -230,6 +231,12 @@ export function CaseScheduleDialog({
   const handleSchedule = () => {
     if (!selectedServiceId || !selectedModeId || !appointmentDate || !selectedSlot) {
       toast.error("Please fill in all scheduling fields.");
+      return;
+    }
+
+    const todayStr = getTodayDateString();
+    if (appointmentDate < todayStr) {
+      toast.error("Appointments cannot be scheduled for past dates.");
       return;
     }
 
@@ -333,7 +340,7 @@ export function CaseScheduleDialog({
             <input
               id="case-date"
               type="date"
-              min={new Date().toISOString().split("T")[0]}
+              min={getTodayDateString()}
               value={appointmentDate}
               onChange={(e) => {
                 setAppointmentDate(e.target.value);
@@ -358,6 +365,10 @@ export function CaseScheduleDialog({
             {!appointmentDate ? (
               <p className="text-muted-foreground italic py-1">
                 Choose a session date above to view your working slots.
+              </p>
+            ) : appointmentDate < getTodayDateString() ? (
+              <p className="text-destructive font-medium italic py-1">
+                Appointments cannot be scheduled for dates in the past.
               </p>
             ) : availableTimeSlots.length === 0 ? (
               <p className="text-muted-foreground italic py-1">

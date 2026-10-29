@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createClient } from "@/lib/supabase/client";
-import { formatFullName, formatPrice } from "@/util/formatter";
+import { formatFullName, formatPrice, getTodayDateString } from "@/util/formatter";
 import { NewAppointmentFormData, newAppointmentSchema } from "../../../new/_components/booking-form";
 import { AvailableService } from "@/type/appointment";
 import { toast } from "sonner";
@@ -177,7 +177,8 @@ export function EditAppointmentForm({
 
   // Generate slots with exact duration and buffer spacing
   const availableTimeSlots = useMemo(() => {
-    if (!selectedDate || !selectedService || practitionerAvailability.length === 0) {
+    const todayStr = getTodayDateString();
+    if (!selectedDate || selectedDate < todayStr || !selectedService || practitionerAvailability.length === 0) {
       return [];
     }
 
@@ -221,10 +222,13 @@ export function EditAppointmentForm({
     const candOccupiedStart = slotMinutes - bufferBefore;
     const candOccupiedEnd = slotMinutes + duration + bufferAfter;
 
-    // Check against today past time
-    const now = new Date();
-    const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    // Block past dates and times that have already elapsed
+    const todayStr = getTodayDateString();
+    if (selectedDate < todayStr) {
+      return true;
+    }
     if (selectedDate === todayStr) {
+      const now = new Date();
       const currentMinutes = now.getHours() * 60 + now.getMinutes();
       if (slotMinutes <= currentMinutes) {
         return true;
@@ -240,6 +244,12 @@ export function EditAppointmentForm({
 
   const onSubmit = async (data: NewAppointmentFormData) => {
     setErrorMessage(null);
+
+    const todayStr = getTodayDateString();
+    if (data.appointmentDate < todayStr) {
+      setErrorMessage("Appointments cannot be rescheduled to past dates.");
+      return;
+    }
 
     if (!selectedService) {
       setErrorMessage("Selected service is invalid.");
@@ -431,7 +441,7 @@ export function EditAppointmentForm({
               {...field}
               id="appointmentDate"
               type="date"
-              min={new Date().toISOString().split("T")[0]}
+              min={getTodayDateString()}
               disabled={!selectedPractitionerId}
               onChange={(e) => {
                 field.onChange(e.target.value);
@@ -461,7 +471,9 @@ export function EditAppointmentForm({
             <div>
               {availableTimeSlots.length === 0 ? (
                 <p className="text-xs text-muted-foreground italic py-2">
-                  {selectedDate
+                  {selectedDate && selectedDate < getTodayDateString()
+                    ? "Appointments cannot be rescheduled to dates in the past."
+                    : selectedDate
                     ? "Practitioner has no availability on this day."
                     : "Select a practitioner and date to view time slots."}
                 </p>

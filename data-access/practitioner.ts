@@ -199,3 +199,48 @@ export const getActiveClinicServices = cache(async () => {
 
   return data ?? [];
 });
+
+
+/**
+ * Fetches lightweight practitioner options for reporting filters and selection dropdowns.
+ */
+export const getPractitionersDropdownOptions = cache(async () => {
+  await requireRole(["ADMIN", "PRACTITIONER"]);
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("user_profile")
+    .select(`
+      id,
+      first_name,
+      middle_name,
+      last_name,
+      email,
+      practitioner_profile (
+        specialization
+      )
+    `)
+    .eq("role", "PRACTITIONER")
+    .order("first_name", { ascending: true });
+
+  if (error || !data) {
+    console.error("Failed to load practitioners dropdown options:", error);
+    return [];
+  }
+
+  return data.map((p) => {
+    const prof = Array.isArray(p.practitioner_profile)
+      ? p.practitioner_profile[0]
+      : p.practitioner_profile;
+    const name = [p.first_name, p.middle_name, p.last_name]
+      .filter(Boolean)
+      .join(" ");
+
+    return {
+      id: p.id,
+      name,
+      email: p.email,
+      specialization: prof?.specialization ?? null,
+    };
+  });
+});

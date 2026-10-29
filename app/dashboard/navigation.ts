@@ -1,5 +1,6 @@
 import { NavItem } from "@/components/sidebar/nav-main";
 import {
+  BarChart3,
   BookOpen,
   Bot,
   Settings2,
@@ -16,6 +17,11 @@ export const dashboardNavItems: NavItem[] = [
     title: "Chat",
     url: "#",
     icon: Bot,
+  },
+  {
+    title: "Reports",
+    url: "/dashboard/reports",
+    icon: BarChart3,
   },
   {
     title: "Resource Library",

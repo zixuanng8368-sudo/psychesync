@@ -3,7 +3,7 @@
 import { createClient } from "@/lib/supabase/client";
 import { createInAppNotification } from "./notification";
 import { NotificationType } from "@/type/notification";
-import { formatFullName } from "@/util/formatter";
+import { formatFullName, getTodayDateString } from "@/util/formatter";
 
 export type MutationResult = {
   success: boolean;
@@ -407,6 +407,14 @@ export async function createCaseAppointment({
     return {
       success: false,
       error: "Only practitioners or admins can schedule case appointments.",
+    };
+  }
+
+  const todayStr = getTodayDateString();
+  if (appointmentDate < todayStr) {
+    return {
+      success: false,
+      error: "Appointments cannot be scheduled for past dates.",
     };
   }
 

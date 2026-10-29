@@ -145,3 +145,22 @@
   height: 0;
   pointer-events: none;
 }
+
+
+@media print {
+  [data-slot="sidebar-wrapper"] > div:first-child,
+  [data-slot="sidebar"],
+  header,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  body, [data-slot="sidebar-wrapper"], [data-slot="sidebar-inset"], main {
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+}

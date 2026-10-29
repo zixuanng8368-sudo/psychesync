@@ -1162,6 +1162,11 @@ The client portal provides intuitive, URL `searchParams`-synchronized navigation
 
 #### 2. Rescheduling & Cancellation Guardrails
 - **Future Sessions Only:** Rescheduling (`/portal/appointments/[id]/edit`) and cancellation (`cancelClientAppointment`) are strictly restricted to future confirmed appointments. Past, completed, or cancelled appointments cannot be modified or cancelled.
+- **Strict Past Date Booking Prevention:** Booking or rescheduling an appointment before the current local date (appointment_date < CURRENT_DATE) is strictly prohibited across all entry points:
+  - **Zod Schema Validation:** Refines `appointmentDate` to reject dates prior to `getTodayDateString()`.
+  - **HTML Input Constraint:** In-form datepickers enforce `min={getTodayDateString()}` in local time, eliminating UTC midnight timezone shift bugs.
+  - **Slot Generation Engine:** `availableTimeSlots` immediately returns `[]` and disables all slots if a past date is selected.
+  - **Mutation Layer Defense:** Both client forms (`booking-form.tsx`, `edit-form.tsx`) and backend case scheduling (`createCaseAppointment` in `data-mutate/appointment.ts`) validate and block past dates with explicit user feedback.
 - **Client Ownership Verification:** Resolves `userProfileId` from `requireRole(["CLIENT"])` against `appointment.client_id` (preventing Auth UID mismatch).
 
 #### 3. Client Session Rating & Feedback System (`appointment_feedback`)
@@ -2106,3 +2111,162 @@ sequenceDiagram
 - **Dual-Mode API Endpoint (`app/api/invoices/[id]/download-pdf/route.ts`):**
   - Serves `Content-Disposition: inline` by default for seamless iframe rendering.
   - Serves `Content-Disposition: attachment` when `?download=1` query parameter is present.
+
+
+---
+
+## 18. Unified Clinical, Operational & Patient Dashboard Suite
+
+### 18.1. Architecture & Design Principles
+The PsycheSync dashboard architecture provides dedicated, high-utility operational command centers tailored to each primary user role: **Practitioner**, **Clinic Administrator**, and **Client**.
+
+```mermaid
+flowchart TD
+    subgraph ClientPortal["Client Portal (/portal)"]
+        C1["Next Session Hero Card (Countdown & Telehealth Join)"]
+        C2["Action Items Tray (Pending Psychometrics & Unpaid Invoices)"]
+        C3["Message Clinician Quick-Launcher"]
+        C4["Curated Psychoeducational Resources"]
+    end
+
+    subgraph PractitionerDashboard["Practitioner Dashboard (/dashboard)"]
+        P1["Caseload & Daily KPIs (Active Cases, Today's Consults, Pending Notes)"]
+        P2["Today's Clinical Agenda (Live Telehealth Join & Session Workspace)"]
+        P3["Action Required Tray (14-Day Lookback: Unlocked Notes, Unreviewed Tests, Unbilled)"]
+        P4["Quick Clinical Tool Links"]
+    end
+
+    subgraph AdminDashboard["Admin Dashboard (/admin/dashboard)"]
+        A1["Preset Period Filter (?range=month | 30d | ytd)"]
+        A2["Executive Top-Line KPIs (Gross Revenue, Active Clinicians, Total Clients, Appointments)"]
+        A3["Recharts Analytics (Revenue Trend, Appointment Distribution, Practitioner Workload)"]
+        A4["Recent Invoicing Activity & Platform Controls"]
+    end
+
+    subgraph DataAccessLayer["Data Access Layer (data-access/)"]
+        DA1["data-access/appointment.ts"]
+        DA2["data-access/clinical-notes.ts"]
+        DA3["data-access/assessment.ts"]
+        DA4["data-access/billing.ts"]
+        DA5["data-access/client.ts"]
+        DA6["data-access/practitioner.ts"]
+    end
+
+    ClientPortal --> DataAccessLayer
+    PractitionerDashboard --> DataAccessLayer
+    AdminDashboard --> DataAccessLayer
+```
+
+#### Key Architectural Standards:
+1. **React 19 Suspense Streaming:** Every dashboard decomposes its heavy operational widgets into independent Server Components wrapped in `<Suspense fallback={<WidgetSkeleton />}>`. Page layouts render instantly (<100ms initial paint), while financial rollups, Recharts aggregations, and agendas stream in asynchronously without blocking navigation.
+2. **Strict RLS & Role-Guarded Access:**
+   - Practitioner queries enforce `practitioner_id = userProfileId` and clinical assignment boundaries.
+   - Admin queries aggregate clinic-wide data across all practitioners and clients with `requireRole(["ADMIN"])`.
+   - Client queries enforce `client_id = userProfileId` and patient visibility permissions.
+3. **Ergonomic Cross-Module Deep-Linking:** Dashboards feature direct deep links to 1-click WebRTC voice/telehealth consultations (`/dashboard/appointment/[id]/call` and `/portal/appointments/[id]/call`), SOAP notes workspace, psychometric administration, and ToyyibPay hosted checkout.
+
+---
+
+### 18.2. Practitioner Dashboard (`/dashboard`)
+**Operational Theme:** *Action-Oriented Clinical Cockpit*
+
+#### 1. Caseload & Productivity KPI Grid (4 Metrics)
+- **Active Cases:** Count of ongoing counselling episodes (`"case".case_status = 'OPEN'`) assigned to the practitioner.
+- **Today's Consultations:** Number of appointment sessions scheduled for the current calendar day.
+- **Pending SOAP Notes:** Clinical notes from sessions in the last 14 days that remain unlocked (`is_locked = false`) or unauthored, requiring legal signing.
+- **Unreviewed Psychometrics:** Client-submitted questionnaires (PHQ-9, GAD-7, DASS-21) completed within the last 14 days that have not yet been clinician-reviewed or shared.
+
+#### 2. Today's Clinical Agenda Widget
+- Chronological list of today's appointments.
+- Displays client avatar, full name, scheduled time interval (e.g., `10:00 AM - 11:00 AM`), service name, and modality badge (`ONLINE` / `PHYSICAL`).
+- **1-Click Telehealth Launch:** If the consultation is `ONLINE` and active or scheduled for today, renders a prominent **"Join Call"** button linking directly to `/dashboard/appointment/[id]/call`.
+- **Session Workspace:** Direct link to `/dashboard/appointment/[id]` to review notes, link cases, or document session progress.
+- **Contextual Empty State:** If no sessions are scheduled today, renders an inviting visual with a quick link to inspect the full appointment calendar.
+
+#### 3. "Action Required" Triage Tray (14-Day Lookback)
+- **Unlocked Clinical Notes:** Quick list of appointments where SOAP notes remain draft with 1-click jump to edit/sign.
+- **Submitted Assessments:** Client-completed instruments ready for scoring review and result sharing.
+- **Unbilled Completed Sessions:** Completed sessions marked `UNBILLED` with 1-click trigger to generate an invoice.
+
+#### 4. Quick Clinical Tool Links
+- Compact navigation shortcuts to Resource Library, Full Appointment Calendar, Client Directory, and Billing Hub.
+
+---
+
+### 18.3. Admin Dashboard (`/admin/dashboard`)
+**Operational Theme:** *Executive Clinic Operations & Financial Health*
+
+#### 1. Period Switcher Controls
+- Dynamic URL parameter filter: `?range=month` (Current Month, default), `?range=30d` (Last 30 Days), or `?range=ytd` (Year-to-Date).
+
+#### 2. Executive Top-Line KPI Cards (4 Metrics)
+- **Total Gross Revenue Collected:** Sum of all `PAID` payments/invoices in the selected period with comparison subtitle.
+- **Outstanding Receivables:** Sum of `ISSUED` unpaid invoices + estimated unbilled appointment values.
+- **Active Practitioners & Clients:** Total active clinicians vs total registered patient roster.
+- **Appointment Completion Rate:** Percentage of conducted appointments (`COMPLETED` vs `CANCEL` / `NO_SHOW`).
+
+#### 3. Visual Analytics (Recharts v3 Integration)
+- **Revenue & Invoicing Trend:** Area/Bar chart displaying periodic billing volume and collection trends.
+- **Appointment Status Distribution:** Donut/Pie chart presenting proportional breakdown of `COMPLETED`, `CONFIRMED`, `CANCEL`, and `NO_SHOW` sessions.
+- **Practitioner Caseload & Workload:** Workload distribution comparing active cases and consultation counts across all practitioners.
+
+#### 4. Recent Financial Activity & Admin Controls
+- Tabular stream of latest invoices issued across the clinic with client names, dates, amounts, and statuses.
+- Administrative shortcuts: Add Practitioner (`/admin/practitioner`), Create Service (`/admin/service`), and Invoices Hub (`/admin/invoices`).
+
+---
+
+### 18.4. Client Portal Dashboard (`/portal`)
+**Operational Theme:** *Patient Continuity of Care Hub*
+
+#### 1. Hero "Next Upcoming Session" Card
+- Prominent, reassuring card showcasing the client's next scheduled consultation.
+- Live countdown badge (e.g., *"Tomorrow at 2:00 PM"* or *"Starting in 15 minutes"*).
+- Assigned clinician name, specialization, and avatar.
+- Modality-aware actions:
+  - If `ONLINE`: Direct **"Join Call"** button linking to `/portal/appointments/[id]/call`.
+  - If `PHYSICAL`: Clinic consultation room details and arrival instructions.
+- Secondary actions to view appointment details or request rescheduling.
+- **Calm Empty State:** If no upcoming session exists, displays an inviting message with a prominent **"Book an Appointment"** button linking to `/portal/appointments/new`.
+
+#### 2. Action Items Tray
+- **Pending Psychometric Questionnaires:** Displays questionnaires assigned by their clinician (e.g., PHQ-9 Depression Screener) with progress and a direct **"Take Questionnaire"** button (`/portal/assessments/[id]/take`).
+- **Unpaid Invoices:** Clear alert banner showing any pending invoice with a direct **"Pay Now"** button launching the online payment checkout.
+
+#### 3. Continuity of Care Quick-Connect
+- **Message Your Clinician:** 1-click launcher to open the confidential direct chat thread (`/portal/inbox`) with their assigned practitioner.
+
+#### 4. Curated Psychoeducational Articles
+- Displays recent published psychoeducational articles, mindfulness guides, or coping worksheets from `/portal/resources`.
+
+#### 5. Quick Navigation Grid
+- Accessible links to Appointments history, Assessments log, Invoices, Profile, and Settings.
+
+---
+
+### 18.5. File Mapping & Implementation Inventory
+
+| File Path | Component / Module | Responsibility |
+| :--- | :--- | :--- |
+| `data-access/appointment.ts` | `getPractitionerTodayAppointments`, `getClientNextUpcomingAppointment` | Server-only data queries for today's practitioner sessions and client next session. |
+| `data-access/clinical-notes.ts` | `getPractitionerPendingNotes` | Queries completed appointments within 14 days with unlocked SOAP notes. |
+| `data-access/assessment.ts` | `getPractitionerRecentSubmissions` | Queries completed assessments within 14 days awaiting review. |
+| `data-access/billing.ts` | `getAdminDashboardMetrics` | Aggregates period-filtered revenue, invoice statuses, and appointment financial totals. |
+| `data-access/practitioner.ts` | `getPractitionerWorkloadMetrics` | Computes active case count and completed appointment volume per clinician. |
+| `app/dashboard/page.tsx` | Practitioner Dashboard Shell | Role-guarded landing page with Suspense streams for KPIs, Today's Agenda, and Action Items. |
+| `app/dashboard/_components/practitioner-kpis.tsx` | Caseload & Daily KPI Grid | 4-card metric grid (Active Cases, Today's Sessions, Pending Notes, Unreviewed Tests). |
+| `app/dashboard/_components/today-agenda.tsx` | Today's Clinical Agenda | Session list with 1-click Telehealth Join and session workspace links. |
+| `app/dashboard/_components/action-required-tray.tsx` | Action Required Triage Tray | 14-day lookback tray for unlocked SOAP notes, unreviewed assessments, and unbilled sessions. |
+| `app/dashboard/_components/dashboard-skeletons.tsx` | Practitioner Loading Skeletons | Standardized skeleton loaders for streaming widgets. |
+| `app/admin/dashboard/page.tsx` | Admin Dashboard Shell | Period-filtered administrative cockpit with Suspense streams. |
+| `app/admin/dashboard/_components/admin-period-switcher.tsx` | Period Filter Tabs | URL searchParams switcher for `month`, `30d`, and `ytd`. |
+| `app/admin/dashboard/_components/admin-metrics-grid.tsx` | Executive KPI Cards | Revenue, receivables, practitioner headcount, client totals, completion rates. |
+| `app/admin/dashboard/_components/admin-charts.tsx` | Recharts Analytics Suite | Revenue trend, appointment status donut, and practitioner workload distribution. |
+| `app/admin/dashboard/_components/recent-invoices-widget.tsx` | Recent Invoicing Activity | Table of latest invoices with client details and payment status badges. |
+| `app/admin/dashboard/_components/admin-skeletons.tsx` | Admin Loading Skeletons | Skeleton fallbacks for charts, metrics, and tables. |
+| `app/portal/page.tsx` | Client Portal Shell | Patient continuity of care landing page with Suspense streams. |
+| `app/portal/_components/upcoming-session-card.tsx` | Hero Next Session Card | Countdown badge, clinician card, 1-click telehealth join, or booking CTA. |
+| `app/portal/_components/client-action-tray.tsx` | Client Action Items Tray | Pending psychometric assessments and unpaid invoice alerts with direct actions. |
+| `app/portal/_components/therapist-chat-card.tsx` | Direct Chat Quick-Launcher | 1-click shortcut to active practitioner conversation. |
+| `app/portal/_components/curated-resources.tsx` | Educational Resources Feed | Latest published psychoeducational articles and worksheets. |
+| `app/portal/_components/portal-skeletons.tsx` | Client Loading Skeletons | Calming skeleton loaders matching patient UI. |
