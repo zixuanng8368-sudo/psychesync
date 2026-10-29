@@ -111,8 +111,8 @@ export function NotificationItem({
         <div className="flex items-center gap-1.5">
           <p
             className={cn(
-              "text-xs truncate text-foreground",
-              !notification.is_read && "font-semibold",
+              "text-xs truncate text-neutral-950 dark:text-neutral-50",
+              !notification.is_read ? "font-semibold" : "font-medium",
             )}
           >
             {notification.title}
@@ -123,13 +123,13 @@ export function NotificationItem({
         </div>
         <p
           className={cn(
-            "text-xs text-muted-foreground line-clamp-2 mt-0.5",
+            "text-xs text-neutral-900 dark:text-neutral-100 line-clamp-2 mt-0.5 leading-relaxed font-normal",
             compact ? "line-clamp-2" : "line-clamp-3",
           )}
         >
           {notification.message}
         </p>
-        <span className="text-[10px] text-muted-foreground/75 mt-1 block">
+        <span className="text-[11px] text-neutral-600 dark:text-neutral-400 font-medium mt-1 block">
           {formatRelativeTime(notification.created_at)}
         </span>
       </div>

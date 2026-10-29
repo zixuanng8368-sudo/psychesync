@@ -1189,6 +1189,13 @@ The client portal provides intuitive, URL `searchParams`-synchronized navigation
 #### 4. Direct In-App Practitioner Messaging
 Every confirmed appointment card embeds a `MessageButton` that automatically navigates to `/portal/inbox?id=[conversationId]`, establishing or resuming the isolated 1-on-1 thread between the client and practitioner.
 
+#### 5. Telehealth Real-Time Consultation Engine & WebRTC Hardening (`telehealth-room.tsx`, `use-webrtc.ts`)
+- **Decoupled Audio & Video Elements:** Remote audio is separated from `<video id="remote-telehealth-video">` into a dedicated `<audio ref={remoteAudioRef} autoPlay playsInline />` element. This prevents browser unmuted autoplay policies from pausing the video stream or cutting off sound if video is toggled or hidden.
+- **Muted Autoplay Enforcement:** Video elements (`localVideoRef`, `remoteVideoRef`) maintain explicit DOM `muted = true` properties so video frames decode continuously at 60 FPS without browser policy suspension.
+- **AudioContext Lifecycle & Autoplay Resume:** `useAudioAnalyser` detects browser-suspended `AudioContext` instances and attaches one-time user interaction listeners (`click`, `keydown`) alongside an immediate `.resume()` call, ensuring real-time volume waveforms animate accurately.
+- **Track Accumulation Guard in WebRTC:** In `hooks/use-webrtc.ts`, `pc.ontrack` accumulates incoming audio and video tracks onto `remoteStreamRef` rather than overwriting the entire stream when tracks arrive asynchronously or via individual transceivers.
+- **Hardware Device Contention Guidance:** Clarified operating system webcam exclusivity rules (Windows/macOS DirectShow locks physical cameras to one tab/process at a time). Testing multi-party video on localhost requires separate physical devices or a virtual camera driver (e.g. OBS Virtual Camera).
+
 ---
 
 ### 12.5. Practitioner Case-Linked Scheduling (`CaseScheduleDialog`)
@@ -1877,7 +1884,10 @@ To optimize daily practitioner workflow and scheduling clarity, the Appointment 
 
 ### 15.4. Telehealth & Client Dossier Cross-Module Ergonomics
 - **Quick-Launch Telehealth:** Integrated direct "Join Call" buttons into `overview-tab.tsx` and `appointments-tab.tsx` within the practitioner 5-tab client dossier (`app/dashboard/client/[id]`) for active upcoming online consultations.
-- **Bidirectional In-App Notifications:** Automated realtime alerts triggered when either practitioner or client enters the telehealth consultation room, equipped with unread notification deduplication to prevent spamming.
+- **Bidirectional In-App Notifications:** Automated realtime alerts triggered when either practitioner or client enters the telehealth consultation room:
+  - **Single-Dispatch Architecture:** Notification dispatch is anchored strictly to the explicit `handleJoin` action in `telehealth-container.tsx`, removing redundant mount triggers from `telehealth-room.tsx`.
+  - **In-Memory Session Debounce:** `notifyTelehealthParticipantJoined` employs a 120-second debouncing window per recipient-appointment pair to guarantee zero duplicate alerts.
+  - **High-Contrast Readability:** Notification cards in `NotificationItem` use high-contrast dark text (`text-neutral-900 dark:text-neutral-100`) in place of washed-out muted gray, ensuring effortless legibility across Client and Practitioner notification centers.
 
 ---
 

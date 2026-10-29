@@ -55,6 +55,7 @@ export function useWebRTC({
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const channelRef = useRef<ReturnType<ReturnType<typeof createClient>["channel"]> | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
   const originalVideoTrackRef = useRef<MediaStreamTrack | null>(null);
   const iceCandidateQueueRef = useRef<RTCIceCandidateInit[]>([]);
   const outgoingIceQueueRef = useRef<RTCIceCandidateInit[]>([]);
@@ -199,20 +200,36 @@ export function useWebRTC({
 
       // Handle remote incoming tracks
       pc.ontrack = (event) => {
-        const incomingStream = event.streams?.[0] || new MediaStream();
-        if (!event.streams || !event.streams[0]) {
-          incomingStream.addTrack(event.track);
+        if (!remoteStreamRef.current) {
+          remoteStreamRef.current = new MediaStream();
         }
 
-        // Attach listeners for dynamic track additions (e.g. peer turns on camera in-call)
-        incomingStream.onaddtrack = () => {
-          setRemoteStream(new MediaStream(incomingStream.getTracks()));
-        };
-        incomingStream.onremovetrack = () => {
-          setRemoteStream(new MediaStream(incomingStream.getTracks()));
+        // Accumulate incoming tracks without overwriting existing kinds
+        if (event.streams && event.streams[0]) {
+          event.streams[0].getTracks().forEach((track) => {
+            const existing = remoteStreamRef.current?.getTracks().find((t) => t.id === track.id || t.kind === track.kind);
+            if (existing) {
+              remoteStreamRef.current?.removeTrack(existing);
+            }
+            remoteStreamRef.current?.addTrack(track);
+          });
+        } else if (event.track) {
+          const existing = remoteStreamRef.current.getTracks().find((t) => t.id === event.track.id || t.kind === event.track.kind);
+          if (existing) {
+            remoteStreamRef.current.removeTrack(existing);
+          }
+          remoteStreamRef.current.addTrack(event.track);
+        }
+
+        // Listen for track ended to clean up
+        event.track.onended = () => {
+          if (remoteStreamRef.current) {
+            remoteStreamRef.current.removeTrack(event.track);
+            setRemoteStream(new MediaStream(remoteStreamRef.current.getTracks()));
+          }
         };
 
-        const freshStream = new MediaStream(incomingStream.getTracks());
+        const freshStream = new MediaStream(remoteStreamRef.current.getTracks());
         setRemoteStream(freshStream);
         setPeerConnected(true);
         isPeerConnectedRef.current = true;
@@ -264,6 +281,9 @@ export function useWebRTC({
           setConnectionStatus("waiting");
           setPeerConnected(false);
           isPeerConnectedRef.current = false;
+          if (remoteStreamRef.current) {
+            remoteStreamRef.current = null;
+          }
           setRemoteStream(null);
         } else if (state === "failed") {
           setConnectionStatus("failed");
@@ -539,6 +559,9 @@ export function useWebRTC({
 
           setPeerConnected(false);
           isPeerConnectedRef.current = false;
+          if (remoteStreamRef.current) {
+            remoteStreamRef.current = null;
+          }
           setRemoteStream(null);
           setConnectionStatus("waiting");
         })
@@ -924,6 +947,10 @@ export function useWebRTC({
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach((track) => track.stop());
         localStreamRef.current = null;
+      }
+      if (remoteStreamRef.current) {
+        remoteStreamRef.current.getTracks().forEach((track) => track.stop());
+        remoteStreamRef.current = null;
       }
       if (pcRef.current) {
         try {

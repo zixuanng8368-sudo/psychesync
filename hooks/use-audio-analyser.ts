@@ -44,11 +44,26 @@ export function useAudioAnalyser(
       return () => cancelAnimationFrame(resetId);
     }
 
+    let ensureRunning: (() => void) | null = null;
+
     try {
       // Create AudioContext if not initialized
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       const audioCtx = new AudioCtx();
       audioContextRef.current = audioCtx;
+
+      // Resume immediately if suspended by browser autoplay policy
+      if (audioCtx.state === "suspended") {
+        audioCtx.resume().catch(() => {});
+      }
+
+      ensureRunning = () => {
+        if (audioContextRef.current && audioContextRef.current.state === "suspended") {
+          audioContextRef.current.resume().catch(() => {});
+        }
+      };
+      window.addEventListener("click", ensureRunning);
+      window.addEventListener("keydown", ensureRunning);
 
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = fftSize;
@@ -86,6 +101,10 @@ export function useAudioAnalyser(
     }
 
     return () => {
+      if (ensureRunning) {
+        window.removeEventListener("click", ensureRunning);
+        window.removeEventListener("keydown", ensureRunning);
+      }
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);
       }

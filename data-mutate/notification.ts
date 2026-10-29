@@ -259,14 +259,25 @@ export interface NotifyTelehealthJoinedInput {
   isPractitioner: boolean;
 }
 
+const joinDebounceMap = new Map<string, number>();
+
 /**
  * Dispatches an in-app notification when a practitioner or client enters the telehealth consultation room.
  * Operates purely client-side via createInAppNotification without server route handlers or admin bypass.
+ * Employs in-memory debouncing to strictly prevent duplicate notifications across rapid joins.
  */
 export async function notifyTelehealthParticipantJoined(
   input: NotifyTelehealthJoinedInput,
 ): Promise<NotificationMutationResult> {
-  const supabase = createClient();
+  const debounceKey = `${input.recipientProfileId}:${input.appointmentId}`;
+  const now = Date.now();
+  const lastDispatched = joinDebounceMap.get(debounceKey);
+
+  // Suppress duplicate join notifications dispatched within 2 minutes (120,000 ms)
+  if (lastDispatched && now - lastDispatched < 120000) {
+    return { success: true };
+  }
+  joinDebounceMap.set(debounceKey, now);
 
   const title = input.isPractitioner
     ? "Practitioner Joined Telehealth Session"
@@ -279,27 +290,10 @@ export async function notifyTelehealthParticipantJoined(
   const message = `${input.senderName} has entered the consultation room for your appointment.`;
 
   try {
-    // Check if an unread join notification for this appointment already exists for the recipient
-    const { data: existing, error: checkError } = await supabase
-      .from("notification")
-      .select("id")
-      .eq("user_id", input.recipientProfileId)
-      .eq("notification_type", NotificationType.APPOINTMENT)
-      .eq("is_read", false)
-      .ilike("title", "%Joined Telehealth Session%")
-      .limit(1);
-
-    if (checkError) {
-      console.warn("Could not check existing notifications:", checkError.message);
-    } else if (existing && existing.length > 0) {
-      // Unread notification already active for this recipient, skip duplicate insertion
-      return { success: true };
-    }
-
     return await createInAppNotification({
       userId: input.recipientProfileId,
       title,
-      message: `${message} (${input.appointmentId})`,
+      message,
       notificationType: NotificationType.APPOINTMENT,
       link,
     });

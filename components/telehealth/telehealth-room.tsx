@@ -40,7 +40,6 @@ import { DeviceSettingsDialog } from "./device-settings-dialog";
 import { TelehealthWaitingRoom } from "./telehealth-waiting-room";
 import { SoapNoteEditor, SoapNoteEditorHandle } from "@/components/clinical-notes/soap-note-editor";
 import { updateAppointmentStatus } from "@/data-mutate/appointment";
-import { notifyTelehealthParticipantJoined } from "@/data-mutate/notification";
 import { AppointmentItem } from "@/type/appointment";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
@@ -163,8 +162,9 @@ export function TelehealthRoom({
     },
   });
 
-  // Video element refs
+  // Video and audio element refs
   const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
   const localVideoRef = useRef<HTMLVideoElement | null>(null);
   const soapNoteRef = useRef<SoapNoteEditorHandle | null>(null);
 
@@ -192,60 +192,55 @@ export function TelehealthRoom({
     startConsultation(initialStream);
   }, [startConsultation, initialStream]);
 
-  // Notify partner that user has joined the telehealth consultation room
+  // Attach remote stream to dedicated audio element for reliable, uninterrupted sound
   useEffect(() => {
-    const recipientProfileId =
-      partnerProfileId ||
-      (isPractitioner
-        ? appointment.client?.id
-        : appointment.practitioner?.id);
-
-    if (recipientProfileId && appointment.id) {
-      notifyTelehealthParticipantJoined({
-        appointmentId: appointment.id,
-        recipientProfileId,
-        senderName: currentUserName,
-        isPractitioner,
+    const audioEl = remoteAudioRef.current;
+    if (audioEl && remoteStream) {
+      if (audioEl.srcObject !== remoteStream) {
+        audioEl.srcObject = remoteStream;
+      }
+      audioEl.play().catch((err) => {
+        console.warn("Remote audio waiting for user gesture:", err);
       });
     }
-  }, [
-    appointment.id,
-    appointment.client,
-    appointment.practitioner,
-    partnerProfileId,
-    isPractitioner,
-    currentUserName,
-  ]);
 
-  // Attach remote stream to video element
+    const unlockAudio = () => {
+      if (remoteAudioRef.current && remoteAudioRef.current.paused) {
+        remoteAudioRef.current.play().catch(() => {});
+      }
+    };
+    window.addEventListener("click", unlockAudio, { once: true });
+    return () => {
+      window.removeEventListener("click", unlockAudio);
+    };
+  }, [remoteStream]);
+
+  // Attach remote stream to video element (kept muted in DOM so video frames render freely without autoplay blocking)
   useEffect(() => {
     const videoEl = remoteVideoRef.current;
     if (videoEl && remoteStream) {
+      videoEl.muted = true;
       if (videoEl.srcObject !== remoteStream) {
         videoEl.srcObject = remoteStream;
       }
-      const playPromise = videoEl.play();
-      if (playPromise !== undefined) {
-        playPromise.catch((err) => {
-          console.warn("Autoplay was prevented, attempting muted play fallback:", err);
-          videoEl.muted = true;
-          videoEl.play().then(() => {
-            videoEl.muted = false;
-          }).catch(() => {});
-        });
-      }
+      videoEl.play().catch((err) => {
+        console.warn("Remote video play deferred:", err);
+      });
       setIsClientWaiting(false);
     }
   }, [remoteStream, peerVideoDisabled]);
 
-  // Attach local stream to preview element
+  // Attach local stream to preview element (strictly muted to prevent feedback loop and autoplay rejection)
   useEffect(() => {
     const videoEl = localVideoRef.current;
     if (videoEl && localStream) {
+      videoEl.muted = true;
       if (videoEl.srcObject !== localStream) {
         videoEl.srcObject = localStream;
       }
-      videoEl.play().catch(() => {});
+      videoEl.play().catch((err) => {
+        console.warn("Local video play deferred:", err);
+      });
     }
   }, [localStream, isVideoDisabled]);
 
@@ -439,13 +434,22 @@ export function TelehealthRoom({
         >
           {/* Main Remote Frame */}
           <div className="relative w-full h-full min-h-[55vh] flex items-center justify-center rounded-xl overflow-hidden bg-zinc-950 text-white border border-border shadow-md">
+            {/* Dedicated Remote Audio Element decoupled from video rendering */}
+            <audio
+              ref={remoteAudioRef}
+              autoPlay
+              playsInline
+            />
             <video
               id="remote-telehealth-video"
               ref={remoteVideoRef}
               autoPlay
               playsInline
+              muted
               onLoadedMetadata={(e) => {
-                (e.target as HTMLVideoElement).play().catch(() => {});
+                const el = e.target as HTMLVideoElement;
+                el.muted = true;
+                el.play().catch(() => {});
               }}
               className={cn(
                 "w-full h-full object-cover",
@@ -521,7 +525,9 @@ export function TelehealthRoom({
                 playsInline
                 muted
                 onLoadedMetadata={(e) => {
-                  (e.target as HTMLVideoElement).play().catch(() => {});
+                  const el = e.target as HTMLVideoElement;
+                  el.muted = true;
+                  el.play().catch(() => {});
                 }}
                 className={cn(
                   "w-full h-full object-cover scale-x-[-1]",
