@@ -9,7 +9,6 @@ import React, {
   useMemo,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { InAppNotification, NotificationType } from "@/type/notification";
 import {
@@ -93,7 +92,6 @@ export function NotificationProvider({
   userProfileId,
   role = "PRACTITIONER",
 }: NotificationProviderProps) {
-  const router = useRouter();
   const [notifications, setNotifications] = useState<InAppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState<number>(0);
   const [totalCount, setTotalCount] = useState<number>(0);
@@ -402,22 +400,6 @@ export function NotificationProvider({
             setUnreadCount((prev) => prev + 1);
           }
           setTotalCount((prev) => prev + 1);
-
-          // Transient Sonner toast with View CTA
-          toast(newNotif.title, {
-            description: newNotif.message,
-            action: newNotif.link
-              ? {
-                  label: "View",
-                  onClick: () => {
-                    if (newNotif.link) {
-                      router.push(newNotif.link);
-                    }
-                    markAsRead(newNotif.id);
-                  },
-                }
-              : undefined,
-          });
         },
       )
       .on(
@@ -475,7 +457,7 @@ export function NotificationProvider({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [userProfileId, role, router, markAsRead]);
+  }, [userProfileId, role]);
 
   const value = useMemo(
     () => ({

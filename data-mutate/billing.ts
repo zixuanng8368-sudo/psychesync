@@ -216,19 +216,6 @@ export async function createInvoice(
       console.warn("Could not dispatch invoice notification to client:", notifErr);
     }
 
-    // 8. Also dispatch in-app notification confirmation to practitioner
-    try {
-      await createInAppNotification({
-        userId: profile.id,
-        title: `Invoice #${insertedInvoice.invoice_number} Issued`,
-        message: `Invoice #${insertedInvoice.invoice_number} (MYR ${totalAmount.toFixed(2)}) has been issued for your client.`,
-        notificationType: NotificationType.BILLING,
-        link: `/dashboard/invoices`,
-      });
-    } catch (notifErr) {
-      console.warn("Could not dispatch confirmation notification to practitioner:", notifErr);
-    }
-
     return {
       success: true,
       data: {
@@ -352,24 +339,10 @@ export async function recordOfflinePayment(
       }
     }
 
-    // 7. Send notification to practitioner(s)
+    // 7. Send notification to assigned practitioner (if not the actor recording payment)
     const assignedPractitionerId = (
       lineItems?.[0] as unknown as { appointment?: { practitioner_id?: string } }
     )?.appointment?.practitioner_id;
-
-    if (profile?.id) {
-      try {
-        await createInAppNotification({
-          userId: profile.id,
-          title: `Invoice #${invoice.invoice_number} Settled`,
-          message: `Payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been settled in full.`,
-          notificationType: NotificationType.BILLING,
-          link: `/dashboard/invoices`,
-        });
-      } catch (notifErr) {
-        console.warn("Could not dispatch payment notification to practitioner:", notifErr);
-      }
-    }
 
     if (assignedPractitionerId && assignedPractitionerId !== profile?.id) {
       try {
@@ -494,24 +467,10 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
       }
     }
 
-    // 5. Notify practitioner(s)
+    // 5. Notify assigned practitioner (if not the actor voiding invoice)
     const assignedPractitionerId = (
       lineItems?.[0] as unknown as { appointment?: { practitioner_id?: string } }
     )?.appointment?.practitioner_id;
-
-    if (profile?.id) {
-      try {
-        await createInAppNotification({
-          userId: profile.id,
-          title: `Invoice #${invoice.invoice_number} Voided`,
-          message: `Invoice #${invoice.invoice_number} has been marked as VOID. Linked appointments reverted to UNBILLED.`,
-          notificationType: NotificationType.BILLING,
-          link: `/dashboard/invoices`,
-        });
-      } catch (notifErr) {
-        console.warn("Could not dispatch void notification to practitioner:", notifErr);
-      }
-    }
 
     if (assignedPractitionerId && assignedPractitionerId !== profile?.id) {
       try {

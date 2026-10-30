@@ -1288,8 +1288,9 @@ The in-app notification module delivers real-time notifications to users across 
    - Managed at the layout root by `<NotificationProvider userProfileId={userProfileId} role={role}>`.
    - Subscribes once to `realtime:notifs:${userProfileId}:${uniqueId}` listening for `INSERT` events on `public.notification` filtered by `user_id = userProfileId`.
    - Prevents duplicate channel subscriptions and the `cannot add postgres_changes callbacks after subscribe()` runtime error.
-2. **Instant Toast Alerts:**
-   - Automatically fires a live Sonner toast alert with title, message snippet, and an interactive "View" button that links directly to the relevant resource.
+2. **Dedicated Notification Hub Delivery (No Intrusive Toast Popups):**
+   - Automatically delivers real-time notifications directly to the in-app notification infrastructure (Header Bell, Nav Badge, and Notification Center).
+   - In-app alerts do NOT trigger floating Sonner popups to prevent blocking active user workspaces (such as the Consultation Inbox chat input bar).
 3. **Multi-Location Live Badge Counters:**
    - **Header (`NotificationBell`):** Floating dropdown popover with unread counter badge (`99+` support), quick-read preview items, and a direct link to the Notification Center.
    - **Sidebar (`NavMain`):** Primary navigation "Notifications" tab displays the current unread count badge in real time.
@@ -1583,7 +1584,7 @@ The following matrix documents all in-app notification triggers across the Psych
 2. **Non-Blocking Execution (Graceful Failure):**
    - Notification dispatch should **never** cause the primary business transaction to fail. Always wrap `createInAppNotification` / `createInAppNotificationServer` calls in a `try/catch` block.
 3. **Deep Link Routes Must Be Relative:**
-   - Set `link` as an internal relative path starting with `/` (e.g., `/portal/appointments`, `/dashboard/inbox?id=abc`). The `NotificationItem` and Sonner toast button use Next.js `router.push(notification.link)` for client-side transitions.
+   - Set `link` as an internal relative path starting with `/` (e.g., `/portal/appointments`, `/dashboard/inbox?id=abc`). The `NotificationItem` and Notification Center use Next.js `router.push(notification.link)` for client-side transitions.
 4. **Role Link Auto-Resolution Fallback:**
    - If `link` is omitted or `null`, `resolveFallbackLink()` will automatically route the user to their appropriate role hub based on `notification_type` (`/portal/inbox` for clients, `/dashboard/inbox` for practitioners; `/portal/appointments` for clients, `/dashboard/appointment` for practitioners; `/portal` for clients, `/dashboard/client` for practitioners).
 5. **Realtime Payload Size:**
@@ -1598,6 +1599,10 @@ The following matrix documents all in-app notification triggers across the Psych
    - Parallel queries retrieve the exact unread count and exact total count via `{ count: "exact", head: true }`.
    - When `hasMore` is true, clicking "Load more notifications" in `NotificationCenterView` invokes `loadMore()` in `NotificationProvider`, querying the next window `.range(currentOffset, currentOffset + PAGE_SIZE - 1)` without refetching already-loaded items.
    - Realtime listeners adjust `totalCount` and `unreadCount` dynamically on `INSERT`, `UPDATE`, and `DELETE`.
+8. **Toast (Sonner) vs. In-App Notification Separation of Concerns:**
+   - **Sonner Toasts:** Reserved strictly for immediate, synchronous feedback to user-initiated actions (e.g., "Settings saved", "Failed to cancel appointment", "Profile updated").
+   - **In-App Notifications:** Used for asynchronous, multi-user, or system events (messages, appointments, assessments, cases). Delivered silently to the persistent Bell dropdown and Notification Center without firing floating Sonner popups that obstruct typing or user interactions.
+   - Sonner toast descriptions use high-contrast styling (`color: var(--foreground)`) to match the title color and remain 100% legible across light and dark themes.
 
 
 | File / Component | Responsibility |
