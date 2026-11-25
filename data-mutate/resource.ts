@@ -1,8 +1,10 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-import type { ResourceFormValues } from "@/type/resource";
-import { toast } from "sonner";
+import type {
+  EditResourceFormValues,
+  ResourceFormValues,
+} from "@/type/resource";
 
 export type CreateResourceState = {
   success: boolean;
@@ -157,8 +159,6 @@ export async function createResource(
           .upload(filePath, values.file);
 
       if (fileUploadError) {
-        toast.error(fileUploadError.message);
-
         // Roll back image
         await supabase.storage
           .from(RESOURCE_BUCKET)
@@ -233,7 +233,7 @@ export async function createResource(
 
 export async function updateResource(
   id: string,
-  values: ResourceFormValues,
+  values: EditResourceFormValues,
 ): Promise<UpdateResourceState> {
   let newImagePath: string | null = null;
   let newFilePath: string | null = null;

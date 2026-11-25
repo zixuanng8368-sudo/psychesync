@@ -1,105 +1,30 @@
-﻿import ClearSearchFilter from "@/components/clear-search-filter";
-import Filter from "@/components/filter";
-import Pagination from "@/components/pagination";
-import ResourceList from "@/components/resources/resource-list";
-import ResourceListSkeleton from "@/components/resources/resource-list-skeleton";
-import SearchBar from "@/components/searchbar";
-import { getPublishedResources } from "@/data-access/resource";
-import { requireRole } from "@/lib/auth";
-import { RESOURCE_TYPE } from "@/type/resource";
-import { Suspense } from "react";
+﻿import Link from "next/link";
+import { FileQuestion } from "lucide-react";
 
-type ResourcesPageProps = {
-  searchParams: Promise<{
-    search?: string;
-    resource_type?: string;
-    page?: string;
-    pageSize?: string;
-  }>;
-};
-
-export default async function ResourcesPage({
-  searchParams,
-}: Readonly<ResourcesPageProps>) {
+export default function NotFound() {
   return (
-    <main className="w-full flex flex-col p-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Resource Library</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Explore psychoeducational articles, self-help guides, and worksheets.
-          </p>
+    <div className="flex min-h-[60vh] items-center justify-center px-6">
+      <div className="flex max-w-md flex-col items-center text-center">
+        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-full bg-muted">
+          <FileQuestion className="h-8 w-8 text-muted-foreground" />
         </div>
-      </div>
 
-      <Suspense fallback={null}>
-        <div className="mb-6 flex gap-3 w-full justify-start items-center">
-          <SearchBar placeholder="Search resources..." />
-          <Filter
-            name="resource_type"
-            placeholder="Resource Type"
-            options={RESOURCE_TYPE}
-          />
-          <ClearSearchFilter />
-        </div>
-      </Suspense>
+        <h2 className="text-2xl font-semibold tracking-tight">
+          Resource not found
+        </h2>
 
-      <Suspense fallback={<ResourceListSkeleton />}>
-        <ResourceListContainer searchParams={searchParams} />
-      </Suspense>
-    </main>
-  );
-}
-
-type ResourceListContainerProps = {
-  searchParams: ResourcesPageProps["searchParams"];
-};
-
-async function ResourceListContainer({
-  searchParams,
-}: Readonly<ResourceListContainerProps>) {
-  await requireRole(["CLIENT"]);
-  const params = await searchParams;
-
-  const page = Math.max(1, Number(params.page) || 1);
-  const pageSize = Math.max(1, Number(params.pageSize) || 10);
-  const search = params.search ?? "";
-  const resourceType = params.resource_type ?? "";
-  const isFiltered = Boolean(search || resourceType);
-
-  const {
-    data: resources,
-    count,
-    error,
-  } = await getPublishedResources({
-    page,
-    pageSize,
-    search,
-    resourceType,
-  });
-
-  if (error) {
-    console.error("Failed to fetch resources:", error);
-
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-muted-foreground">
-          Failed to load resources. Refresh the page to try again.
+        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+          The resource you are looking for may have been removed, unpublished,
+          or the link may no longer be valid.
         </p>
+
+        <Link
+          href="/portal/resources"
+          className="mt-6 inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          Back to resources
+        </Link>
       </div>
-    );
-  }
-
-  return (
-    <>
-      <ResourceList
-        resources={resources ?? []}
-        isPractitioner={false}
-        isFiltered={isFiltered}
-        basePath="/portal/resources"
-      />
-
-      <Pagination count={count ?? 0} />
-    </>
+    </div>
   );
 }

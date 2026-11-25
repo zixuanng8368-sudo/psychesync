@@ -9,11 +9,11 @@ import { toast } from "sonner";
 
 
 import {
+  editResourceSchema,
   RESOURCE_STATUS,
   RESOURCE_TYPE,
-  resourceSchema,
+  type EditResourceFormValues,
   type Resource,
-  type ResourceFormValues,
 } from "@/type/resource";
 import { updateResource } from "@/data-mutate/resource";
 
@@ -26,8 +26,8 @@ export default function EditResourceForm({
 }: Readonly<EditResourceFormProps>) {
   const router = useRouter();
 
-  const form = useForm<ResourceFormValues>({
-    resolver: zodResolver(resourceSchema),
+  const form = useForm<EditResourceFormValues>({
+    resolver: zodResolver(editResourceSchema),
 
     defaultValues: {
       title: resource.title,
@@ -41,7 +41,7 @@ export default function EditResourceForm({
     },
   });
 
-  const onSubmit = async (values: ResourceFormValues) => {
+  const onSubmit = async (values: EditResourceFormValues) => {
     const result = await updateResource(resource.id, values);
 
     if (!result.success) {

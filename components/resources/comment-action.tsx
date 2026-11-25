@@ -140,18 +140,21 @@ export default function CommentActions({
     }
     const { data: profile, error: profileError } = await supabase
       .from("user_profile")
-      .select("id")
+      .select("id, role")
       .eq("user_id", user.id)
       .single();
     if (profileError || !profile) {
       toast.error(profileError?.message ?? "Unable to find your user profile.");
       return;
     }
-    const { error: updateError } = await supabase
+    let deleteQuery = supabase
       .from("resource_comment")
       .update({ is_deleted: true })
-      .eq("id", commentId)
-      .eq("user_id", profile.id);
+      .eq("id", commentId);
+    if (profile.role !== "PRACTITIONER") {
+      deleteQuery = deleteQuery.eq("user_id", profile.id);
+    }
+    const { error: updateError } = await deleteQuery;
     if (updateError) {
       toast.error(updateError.message);
       return;

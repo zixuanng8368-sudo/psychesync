@@ -45,7 +45,7 @@ export default function RichTextEditor({
     editorProps: {
       attributes: {
         class: [
-          `prose dark:prose-invert max-w-none focus:outline-none min-h-[160px] ${editable && "max-h-[600px] overflow-none overflow-y-scroll scrollbar-none p-4 text-black border"}`,
+          `prose dark:prose-invert max-w-none focus:outline-none min-h-[160px] ${editable ? "max-h-[600px] overflow-none overflow-y-scroll scrollbar-none p-4 text-black border" : ""}`,
           `prose-hr:border-t-2 prose-hr:border-black prose-hr:my-6`,
           `prose-bullets:text-black prose-counters:text-black`,
         ].join(" "),

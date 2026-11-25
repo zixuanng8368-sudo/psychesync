@@ -1,105 +1,130 @@
-﻿import ClearSearchFilter from "@/components/clear-search-filter";
-import Filter from "@/components/filter";
-import Pagination from "@/components/pagination";
-import ResourceList from "@/components/resources/resource-list";
-import ResourceListSkeleton from "@/components/resources/resource-list-skeleton";
-import SearchBar from "@/components/searchbar";
-import { getPublishedResources } from "@/data-access/resource";
-import { requireRole } from "@/lib/auth";
-import { RESOURCE_TYPE } from "@/type/resource";
-import { Suspense } from "react";
+﻿import { Suspense } from "react";
+import { notFound } from "next/navigation";
+import Link from "next/link";
+import Image from "next/image";
+import { ArrowLeft } from "lucide-react";
 
-type ResourcesPageProps = {
-  searchParams: Promise<{
-    search?: string;
-    resource_type?: string;
-    page?: string;
-    pageSize?: string;
+import ResourceComments from "@/components/resources/resource-comment";
+import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
+import { getCurrentResource } from "@/data-access/resource";
+import ResourceDetailSkeleton from "@/components/skeleton/resource";
+import { formatDate, formatFullName } from "@/util/formatter";
+
+type ResourcePageProps = {
+  params: Promise<{
+    id: string;
   }>;
 };
 
-export default async function ResourcesPage({
-  searchParams,
-}: Readonly<ResourcesPageProps>) {
+export default async function ResourcePage({
+  params,
+}: Readonly<ResourcePageProps>) {
   return (
-    <main className="w-full flex flex-col p-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight">Resource Library</h1>
-          <p className="text-sm text-muted-foreground mt-0.5">
-            Explore psychoeducational articles, self-help guides, and worksheets.
-          </p>
-        </div>
-      </div>
-
-      <Suspense fallback={null}>
-        <div className="mb-6 flex gap-3 w-full justify-start items-center">
-          <SearchBar placeholder="Search resources..." />
-          <Filter
-            name="resource_type"
-            placeholder="Resource Type"
-            options={RESOURCE_TYPE}
-          />
-          <ClearSearchFilter />
-        </div>
-      </Suspense>
-
-      <Suspense fallback={<ResourceListSkeleton />}>
-        <ResourceListContainer searchParams={searchParams} />
+    <main className="mx-auto w-full max-w-5xl p-6">
+      <Suspense fallback={<ResourceDetailSkeleton />}>
+        <ResourceContainer params={params} />
       </Suspense>
     </main>
   );
 }
 
-type ResourceListContainerProps = {
-  searchParams: ResourcesPageProps["searchParams"];
+type ResourceContainerProps = {
+  params: ResourcePageProps["params"];
 };
 
-async function ResourceListContainer({
-  searchParams,
-}: Readonly<ResourceListContainerProps>) {
-  await requireRole(["CLIENT"]);
-  const params = await searchParams;
+async function ResourceContainer({
+  params,
+}: Readonly<ResourceContainerProps>) {
+  const { id } = await params;
 
-  const page = Math.max(1, Number(params.page) || 1);
-  const pageSize = Math.max(1, Number(params.pageSize) || 10);
-  const search = params.search ?? "";
-  const resourceType = params.resource_type ?? "";
-  const isFiltered = Boolean(search || resourceType);
+  const { data: resource, error } = await getCurrentResource({ id });
 
-  const {
-    data: resources,
-    count,
-    error,
-  } = await getPublishedResources({
-    page,
-    pageSize,
-    search,
-    resourceType,
-  });
-
-  if (error) {
-    console.error("Failed to fetch resources:", error);
-
-    return (
-      <div className="flex h-full items-center justify-center">
-        <p className="text-sm text-muted-foreground">
-          Failed to load resources. Refresh the page to try again.
-        </p>
-      </div>
-    );
+  if (error || !resource) {
+    notFound();
   }
 
-  return (
-    <>
-      <ResourceList
-        resources={resources ?? []}
-        isPractitioner={false}
-        isFiltered={isFiltered}
-        basePath="/portal/resources"
-      />
+  const authorName = formatFullName(
+    resource.author.first_name,
+    resource.author.last_name,
+    resource.author.middle_name,
+  );
 
-      <Pagination count={count ?? 0} />
-    </>
+  return (
+    <div className="space-y-6">
+      {/* Return Button */}
+      <div>
+        <Link
+          href="/portal/resources"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          Back to Resources
+        </Link>
+      </div>
+
+      {/* Cover Image */}
+      <div className="relative aspect-video w-full overflow-hidden rounded-xl border bg-muted shadow-sm">
+        <Image
+          src={resource.image_url}
+          alt={resource.title}
+          fill
+          priority
+          sizes="(max-width: 1024px) 100vw, 896px"
+          className="object-cover"
+        />
+      </div>
+
+      {/* Header */}
+      <div className="space-y-4">
+        <div className="space-y-2">
+          <div className="flex items-center gap-2">
+            <p className="text-sm font-medium text-primary">
+              {resource.category}
+            </p>
+            <span className="rounded bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+              {resource.resource_type}
+            </span>
+          </div>
+
+          <h1 className="text-4xl font-bold">{resource.title}</h1>
+
+          <p className="text-lg text-muted-foreground">
+            {resource.description}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+          <span>By</span>
+          <span className="font-medium text-foreground">{authorName}</span>
+          <span>•</span>
+          <span>Updated {formatDate(resource.updated_at)}</span>
+        </div>
+      </div>
+
+      {/* Rich Text Content */}
+      <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <RichTextEditor initialContent={resource.content} editable={false} />
+      </div>
+
+      {/* Attachment Link */}
+      {resource.file_url && (
+        <div className="rounded-xl border bg-card p-4 shadow-sm">
+          <h2 className="text-base font-semibold">Attached File</h2>
+          <a
+            href={resource.file_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="mt-2 inline-flex items-center text-sm font-medium text-primary hover:underline"
+          >
+            Download / View Attachment
+          </a>
+        </div>
+      )}
+
+      {/* Comments */}
+      <div className="rounded-xl border bg-card p-6 shadow-sm">
+        <ResourceComments resourceId={resource.id} />
+      </div>
+    </div>
   );
 }

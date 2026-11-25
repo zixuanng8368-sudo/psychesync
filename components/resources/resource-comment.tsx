@@ -42,11 +42,11 @@ export default async function ResourceComments({
   }
 
   /*
-   * Get the current user's role.
+   * Get the current user's profile id and role.
    */
   const { data: currentUser } = await supabase
     .from("user_profile")
-    .select("role")
+    .select("id, role")
     .eq("user_id", user.id)
     .single();
 
@@ -164,7 +164,7 @@ export default async function ResourceComments({
             <CommentItem
               key={comment.id}
               comment={comment}
-              currentUserId={user.id}
+              currentUserId={currentUser.id}
               currentUserRole={currentUser.role}
             />
           ))}

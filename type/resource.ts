@@ -102,3 +102,8 @@ export const resourceSchema = z.object({
   ),
 });
 export type ResourceFormValues = z.infer<typeof resourceSchema>;
+
+export const editResourceSchema = resourceSchema.extend({
+  image: resourceSchema.shape.image.optional(),
+});
+export type EditResourceFormValues = z.infer<typeof editResourceSchema>;
