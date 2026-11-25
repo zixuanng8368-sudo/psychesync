@@ -23,25 +23,33 @@ interface UseWebRTCOptions {
   onPeerJoined?: () => void;
 }
 
-const ICE_SERVERS: RTCConfiguration = {
+const DEFAULT_ICE_SERVERS: RTCConfiguration = {
   iceServers: [
     { urls: "stun:stun.l.google.com:19302" },
     { urls: "stun:stun1.l.google.com:19302" },
     { urls: "stun:stun2.l.google.com:19302" },
-    { urls: "stun:stun3.l.google.com:19302" },
-    { urls: "stun:stun4.l.google.com:19302" },
-    {
-      urls: [
-        "turn:openrelay.metered.ca:80",
-        "turn:openrelay.metered.ca:443",
-        "turn:openrelay.metered.ca:443?transport=tcp",
-      ],
-      username: "openrelay",
-      credential: "openrelay",
-    },
+    { urls: "stun:stun.cloudflare.com:3478" },
   ],
   iceCandidatePoolSize: 10,
 };
+
+async function fetchIceConfiguration(): Promise<RTCConfiguration> {
+  try {
+    const res = await fetch("/api/telehealth/ice-servers", { cache: "no-store" });
+    if (res.ok) {
+      const data = (await res.json()) as { iceServers?: RTCIceServer[] };
+      if (Array.isArray(data.iceServers) && data.iceServers.length > 0) {
+        return {
+          iceServers: data.iceServers,
+          iceCandidatePoolSize: 10,
+        };
+      }
+    }
+  } catch (err) {
+    console.warn("Could not fetch ICE server config, using default STUN:", err);
+  }
+  return DEFAULT_ICE_SERVERS;
+}
 
 export function useWebRTC({
   roomId,
@@ -72,6 +80,12 @@ export function useWebRTC({
   const iceCandidateQueueRef = useRef<RTCIceCandidateInit[]>([]);
   const outgoingIceQueueRef = useRef<RTCIceCandidateInit[]>([]);
   const isPeerConnectedRef = useRef<boolean>(false);
+  const peerJoinedNotifiedRef = useRef<boolean>(false);
+  const isHandlingOfferRef = useRef<boolean>(false);
+  const isStartingRef = useRef<boolean>(false);
+  const iceRestartTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const iceRestartAttemptedRef = useRef<boolean>(false);
+  const rtcConfigRef = useRef<RTCConfiguration>(DEFAULT_ICE_SERVERS);
   const pingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const userIdRef = useRef<string>(userId);
   const isAudioMutedRef = useRef<boolean>(!initialAudioEnabled);
@@ -175,13 +189,14 @@ export function useWebRTC({
 
   // Helper to create and configure RTCPeerConnection
   const createPeerConnection = useCallback(
-    (stream: MediaStream) => {
+    (stream: MediaStream, rtcConfig: RTCConfiguration = DEFAULT_ICE_SERVERS) => {
       if (pcRef.current) {
         pcRef.current.close();
       }
 
-      const pc = new RTCPeerConnection(ICE_SERVERS);
+      const pc = new RTCPeerConnection(rtcConfig);
       pcRef.current = pc;
+      iceRestartAttemptedRef.current = false;
 
       // Add local tracks to peer connection
       stream.getTracks().forEach((track) => {
@@ -258,7 +273,8 @@ export function useWebRTC({
         if (event.candidate) {
           const candidateData = event.candidate.toJSON();
           const ch = channelRef.current;
-          if (ch) {
+          const state = (ch as unknown as { state?: string })?.state;
+          if (ch && state === "joined") {
             try {
               ch.send({
                 type: "broadcast",
@@ -277,6 +293,83 @@ export function useWebRTC({
         }
       };
 
+      pc.onicecandidateerror = (event) => {
+        // Ignore common benign STUN/TURN probe warnings (e.g. 701 host lookup)
+        if (event.errorCode && event.errorCode !== 701) {
+          console.warn("ICE candidate error:", event.errorCode, event.errorText, event.url);
+        }
+      };
+
+      pc.oniceconnectionstatechange = () => {
+        const iceState = pc.iceConnectionState;
+        if (iceState === "connected" || iceState === "completed") {
+          if (iceRestartTimerRef.current) {
+            clearTimeout(iceRestartTimerRef.current);
+            iceRestartTimerRef.current = null;
+          }
+          iceRestartAttemptedRef.current = false;
+          setConnectionStatus("connected");
+          setPeerConnected(true);
+          isPeerConnectedRef.current = true;
+          setErrorMessage(null);
+          if (pingIntervalRef.current) {
+            clearInterval(pingIntervalRef.current);
+            pingIntervalRef.current = null;
+          }
+        } else if (iceState === "disconnected") {
+          // Give transient network hiccups 4s to self-heal before requesting ICE restart
+          if (!iceRestartTimerRef.current) {
+            iceRestartTimerRef.current = setTimeout(() => {
+              iceRestartTimerRef.current = null;
+              if (
+                pcRef.current === pc &&
+                (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") &&
+                !iceRestartAttemptedRef.current
+              ) {
+                iceRestartAttemptedRef.current = true;
+                if (isPractitioner) {
+                  pc.createOffer({ iceRestart: true })
+                    .then((offer) => pc.setLocalDescription(offer))
+                    .then(() => {
+                      safeBroadcast("offer", {
+                        sdp: pc.localDescription,
+                        senderId: userIdRef.current,
+                      });
+                    })
+                    .catch((err) => console.warn("ICE restart offer failed:", err));
+                } else {
+                  safeBroadcast("ice-restart", { senderId: userIdRef.current });
+                }
+              }
+            }, 4000);
+          }
+        } else if (iceState === "failed") {
+          if (!iceRestartAttemptedRef.current) {
+            iceRestartAttemptedRef.current = true;
+            if (isPractitioner) {
+              pc.createOffer({ iceRestart: true })
+                .then((offer) => pc.setLocalDescription(offer))
+                .then(() => {
+                  safeBroadcast("offer", {
+                    sdp: pc.localDescription,
+                    senderId: userIdRef.current,
+                  });
+                })
+                .catch((err) => console.warn("ICE restart offer failed:", err));
+            } else {
+              safeBroadcast("ice-restart", { senderId: userIdRef.current });
+            }
+          } else {
+            setConnectionStatus("failed");
+            setPeerConnected(false);
+            isPeerConnectedRef.current = false;
+            setErrorMessage(
+              "Direct peer-to-peer connection blocked by network firewall/NAT. Please check your network or configure a TURN relay server.",
+            );
+          }
+        }
+      };
+
       // Connection state changes
       pc.onconnectionstatechange = () => {
         const state = pc.connectionState;
@@ -284,17 +377,16 @@ export function useWebRTC({
           setConnectionStatus("connected");
           setPeerConnected(true);
           isPeerConnectedRef.current = true;
+          setErrorMessage(null);
           if (pingIntervalRef.current) {
             clearInterval(pingIntervalRef.current);
             pingIntervalRef.current = null;
           }
-        } else if (state === "disconnected" || state === "closed") {
+        } else if (state === "closed") {
           setConnectionStatus("waiting");
           setPeerConnected(false);
           isPeerConnectedRef.current = false;
-          if (remoteStreamRef.current) {
-            remoteStreamRef.current = null;
-          }
+          remoteStreamRef.current = null;
           setRemoteStream(null);
         } else if (state === "failed") {
           setConnectionStatus("failed");
@@ -305,216 +397,226 @@ export function useWebRTC({
 
       return pc;
     },
-    [],
+    [isPractitioner, safeBroadcast],
   );
 
   // Start Call / Join consultation room
   const startConsultation = useCallback(
     async (existingStream?: MediaStream) => {
-      // If already active and connected, skip
+      // If already active, starting, or connected, skip
+      if (isStartingRef.current) return;
       if (pcRef.current && pcRef.current.signalingState !== "closed" && channelRef.current) {
         return;
       }
+      isStartingRef.current = true;
 
-      let stream = existingStream || localStreamRef.current;
-      const hasLiveTracks = stream && stream.getTracks().some((t) => t.readyState === "live");
-      if (!hasLiveTracks) {
-        stream = await initializeMedia();
-      }
-      if (!stream) {
-        setConnectionStatus("failed");
-        return;
-      }
-
-      localStreamRef.current = stream;
-      setLocalStream(stream);
-
-      // Track the original camera video track & apply initial states
-      const videoTrack = stream.getVideoTracks()[0];
-      if (videoTrack) {
-        originalVideoTrackRef.current = videoTrack;
-        videoTrack.enabled = initialVideoEnabled;
-        setIsVideoDisabled(!initialVideoEnabled);
-      }
-
-      const audioTrack = stream.getAudioTracks()[0];
-      if (audioTrack) {
-        audioTrack.enabled = initialAudioEnabled;
-        setIsAudioMuted(!initialAudioEnabled);
-      }
-
-      setConnectionStatus("waiting");
-      createPeerConnection(stream);
-
-      const supabase = createClient();
-      const channelName = `realtime:telehealth:${roomId}`;
-      const channel = supabase.channel(channelName, {
-        config: {
-          broadcast: { self: false, ack: false },
-        },
-      });
-      channelRef.current = channel;
-
-      // Helper to generate and send WebRTC offer safely
-      const sendOffer = async () => {
-        if (!pcRef.current) return;
-        if (pcRef.current.connectionState === "connected") return;
-        try {
-          setConnectionStatus("connecting");
-          let sdp = pcRef.current.localDescription;
-          if (pcRef.current.signalingState === "stable") {
-            const offer = await pcRef.current.createOffer();
-            await pcRef.current.setLocalDescription(offer);
-            sdp = pcRef.current.localDescription;
-          } else if (pcRef.current.signalingState === "have-local-offer" && sdp) {
-            // Re-send existing local offer
-          } else {
-            return;
-          }
-
-          channel.send({
-            type: "broadcast",
-            event: "offer",
-            payload: {
-              sdp,
-              senderId: userIdRef.current,
-            },
-          });
-        } catch (err) {
-          console.error("Failed creating WebRTC offer:", err);
+      try {
+        let stream = existingStream || localStreamRef.current;
+        const hasLiveTracks = stream && stream.getTracks().some((t) => t.readyState === "live");
+        if (!hasLiveTracks) {
+          stream = await initializeMedia();
         }
-      };
+        if (!stream) {
+          setConnectionStatus("failed");
+          return;
+        }
 
-      // Realtime Broadcast Listeners
-      channel
-        .on("broadcast", { event: "peer-join" }, async (payload) => {
-          const data = payload.payload as {
-            senderId: string;
-            senderName: string;
-            isVideoDisabled?: boolean;
-            isAudioMuted?: boolean;
-          };
-          if (data.senderId === userIdRef.current) return;
+        localStreamRef.current = stream;
+        setLocalStream(stream);
 
-          if (typeof data.isVideoDisabled === "boolean") {
-            setPeerVideoDisabled(data.isVideoDisabled);
-          }
-          if (typeof data.isAudioMuted === "boolean") {
-            setPeerAudioMuted(data.isAudioMuted);
-          }
+        // Track the original camera video track & apply initial states
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) {
+          originalVideoTrackRef.current = videoTrack;
+          videoTrack.enabled = initialVideoEnabled;
+          const vDisabled = !initialVideoEnabled;
+          setIsVideoDisabled(vDisabled);
+          isVideoDisabledRef.current = vDisabled;
+        } else {
+          setIsVideoDisabled(true);
+          isVideoDisabledRef.current = true;
+        }
 
-          onPeerJoined?.();
-          setPeerConnected(true);
-          isPeerConnectedRef.current = true;
+        const audioTrack = stream.getAudioTracks()[0];
+        if (audioTrack) {
+          audioTrack.enabled = initialAudioEnabled;
+          const aMuted = !initialAudioEnabled;
+          setIsAudioMuted(aMuted);
+          isAudioMutedRef.current = aMuted;
+        } else {
+          setIsAudioMuted(true);
+          isAudioMutedRef.current = true;
+        }
 
-          if (isPractitioner) {
-            await sendOffer();
-          } else {
-            // Client signals back so practitioner will send offer if practitioner arrived after client
-            channel.send({
-              type: "broadcast",
-              event: "peer-ready",
-              payload: {
-                senderId: userIdRef.current,
-                senderName: userName,
-                isVideoDisabled: isVideoDisabledRef.current,
-                isAudioMuted: isAudioMutedRef.current,
-              },
-            });
-          }
-        })
-        .on("broadcast", { event: "peer-ready" }, async (payload) => {
-          const data = payload.payload as {
-            senderId: string;
-            senderName: string;
-            isVideoDisabled?: boolean;
-            isAudioMuted?: boolean;
-          };
-          if (data.senderId === userIdRef.current) return;
+        setConnectionStatus("waiting");
+        const rtcConfig = await fetchIceConfiguration();
+        rtcConfigRef.current = rtcConfig;
+        // If component unmounted while awaiting ICE config, abort
+        if (!isStartingRef.current) return;
+        createPeerConnection(stream, rtcConfig);
 
-          if (typeof data.isVideoDisabled === "boolean") {
-            setPeerVideoDisabled(data.isVideoDisabled);
-          }
-          if (typeof data.isAudioMuted === "boolean") {
-            setPeerAudioMuted(data.isAudioMuted);
-          }
+        const supabase = createClient();
+        const channelName = `realtime:telehealth:${roomId}`;
+        const channel = supabase.channel(channelName, {
+          config: {
+            broadcast: { self: false, ack: false },
+          },
+        });
+        channelRef.current = channel;
 
-          onPeerJoined?.();
-          setPeerConnected(true);
-          isPeerConnectedRef.current = true;
-
-          if (isPractitioner) {
-            await sendOffer();
-          }
-        })
-        .on("broadcast", { event: "peer-ping" }, async (payload) => {
-          const data = payload.payload as {
-            senderId: string;
-            senderName: string;
-            isVideoDisabled?: boolean;
-            isAudioMuted?: boolean;
-          };
-          if (data.senderId === userIdRef.current) return;
-
-          if (typeof data.isVideoDisabled === "boolean") {
-            setPeerVideoDisabled(data.isVideoDisabled);
-          }
-          if (typeof data.isAudioMuted === "boolean") {
-            setPeerAudioMuted(data.isAudioMuted);
-          }
-
-          onPeerJoined?.();
-          setPeerConnected(true);
-          isPeerConnectedRef.current = true;
-
-          if (isPractitioner) {
-            await sendOffer();
-          } else {
-            channel.send({
-              type: "broadcast",
-              event: "peer-ready",
-              payload: {
-                senderId: userIdRef.current,
-                senderName: userName,
-                isVideoDisabled: isVideoDisabledRef.current,
-                isAudioMuted: isAudioMutedRef.current,
-              },
-            });
-          }
-        })
-        .on("broadcast", { event: "offer" }, async (payload) => {
-          const data = payload.payload as { sdp: RTCSessionDescriptionInit; senderId: string };
-          if (data.senderId === userIdRef.current) return;
-
-          if (!pcRef.current) return;
-
+        // Helper to generate and send WebRTC offer safely
+        const sendOffer = async (iceRestart = false) => {
+          const pc = pcRef.current;
+          if (!pc || pc.signalingState === "closed") return;
+          if (!iceRestart && (pc.connectionState === "connected" || pc.iceConnectionState === "connected")) return;
           try {
             setConnectionStatus("connecting");
-            await pcRef.current.setRemoteDescription(new RTCSessionDescription(data.sdp));
-
-            // Flush queued ICE candidates
-            while (iceCandidateQueueRef.current.length > 0) {
-              const candidate = iceCandidateQueueRef.current.shift();
-              if (candidate) {
-                await pcRef.current.addIceCandidate(new RTCIceCandidate(candidate));
-              }
+            let sdp = pc.localDescription;
+            if (iceRestart || pc.signalingState === "stable") {
+              const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
+              await pc.setLocalDescription(offer);
+              sdp = pc.localDescription;
+            } else if (pc.signalingState === "have-local-offer" && sdp) {
+              // Re-send existing local offer if peer missed it
+            } else {
+              return;
             }
 
-            const answer = await pcRef.current.createAnswer();
-            await pcRef.current.setLocalDescription(answer);
+            if (sdp) {
+              channel.send({
+                type: "broadcast",
+                event: "offer",
+                payload: {
+                  sdp,
+                  senderId: userIdRef.current,
+                },
+              });
+            }
+          } catch (err) {
+            console.error("Failed creating WebRTC offer:", err);
+          }
+        };
 
+        // Shared presence handler for peer-join, peer-ready, and peer-ping
+        const handlePeerPresence = async (
+          data: {
+            senderId: string;
+            senderName?: string;
+            isVideoDisabled?: boolean;
+            isAudioMuted?: boolean;
+          },
+          replyWithReady: boolean,
+        ) => {
+          if (data.senderId === userIdRef.current) return;
+
+          if (typeof data.isVideoDisabled === "boolean") {
+            setPeerVideoDisabled(data.isVideoDisabled);
+          }
+          if (typeof data.isAudioMuted === "boolean") {
+            setPeerAudioMuted(data.isAudioMuted);
+          }
+
+          if (!peerJoinedNotifiedRef.current) {
+            peerJoinedNotifiedRef.current = true;
+            onPeerJoined?.();
+          }
+
+          if (isPractitioner) {
+            await sendOffer(false);
+          } else if (replyWithReady) {
             channel.send({
               type: "broadcast",
-              event: "answer",
+              event: "peer-ready",
               payload: {
-                sdp: pcRef.current.localDescription,
                 senderId: userIdRef.current,
+                senderName: userName,
+                isVideoDisabled: isVideoDisabledRef.current,
+                isAudioMuted: isAudioMutedRef.current,
               },
             });
-          } catch (err) {
-            console.error("Failed handling WebRTC offer:", err);
           }
-        })
+        };
+
+        // Realtime Broadcast Listeners
+        channel
+          .on("broadcast", { event: "peer-join" }, async (payload) => {
+            await handlePeerPresence(
+              payload.payload as {
+                senderId: string;
+                senderName: string;
+                isVideoDisabled?: boolean;
+                isAudioMuted?: boolean;
+              },
+              true,
+            );
+          })
+          .on("broadcast", { event: "peer-ready" }, async (payload) => {
+            await handlePeerPresence(
+              payload.payload as {
+                senderId: string;
+                senderName: string;
+                isVideoDisabled?: boolean;
+                isAudioMuted?: boolean;
+              },
+              false,
+            );
+          })
+          .on("broadcast", { event: "peer-ping" }, async (payload) => {
+            await handlePeerPresence(
+              payload.payload as {
+                senderId: string;
+                senderName: string;
+                isVideoDisabled?: boolean;
+                isAudioMuted?: boolean;
+              },
+              true,
+            );
+          })
+          .on("broadcast", { event: "ice-restart" }, async (payload) => {
+            const data = payload.payload as { senderId: string };
+            if (data.senderId === userIdRef.current) return;
+            if (isPractitioner) {
+              await sendOffer(true);
+            }
+          })
+          .on("broadcast", { event: "offer" }, async (payload) => {
+            const data = payload.payload as { sdp: RTCSessionDescriptionInit; senderId: string };
+            if (data.senderId === userIdRef.current) return;
+
+            const pc = pcRef.current;
+            if (!pc || pc.signalingState === "closed") return;
+            if (isHandlingOfferRef.current) return;
+
+            isHandlingOfferRef.current = true;
+            try {
+              setConnectionStatus("connecting");
+              await pc.setRemoteDescription(new RTCSessionDescription(data.sdp));
+
+              // Flush queued ICE candidates
+              while (iceCandidateQueueRef.current.length > 0) {
+                const candidate = iceCandidateQueueRef.current.shift();
+                if (candidate) {
+                  await pc.addIceCandidate(new RTCIceCandidate(candidate));
+                }
+              }
+
+              const answer = await pc.createAnswer();
+              await pc.setLocalDescription(answer);
+
+              channel.send({
+                type: "broadcast",
+                event: "answer",
+                payload: {
+                  sdp: pc.localDescription,
+                  senderId: userIdRef.current,
+                },
+              });
+            } catch (err) {
+              console.error("Failed handling WebRTC offer:", err);
+            } finally {
+              isHandlingOfferRef.current = false;
+            }
+          })
         .on("broadcast", { event: "answer" }, async (payload) => {
           const data = payload.payload as { sdp: RTCSessionDescriptionInit; senderId: string };
           if (data.senderId === userIdRef.current) return;
@@ -570,11 +672,22 @@ export function useWebRTC({
 
           setPeerConnected(false);
           isPeerConnectedRef.current = false;
+          peerJoinedNotifiedRef.current = false;
+          iceRestartAttemptedRef.current = false;
+          if (iceRestartTimerRef.current) {
+            clearTimeout(iceRestartTimerRef.current);
+            iceRestartTimerRef.current = null;
+          }
           if (remoteStreamRef.current) {
             remoteStreamRef.current = null;
           }
           setRemoteStream(null);
           setConnectionStatus("waiting");
+
+          // Prepare a fresh RTCPeerConnection so if the peer reloads/rejoins, a clean handshake occurs
+          if (localStreamRef.current) {
+            createPeerConnection(localStreamRef.current, rtcConfigRef.current);
+          }
         })
         .on("broadcast", { event: "call:ended" }, (payload) => {
           const data = payload.payload as { senderId: string };
@@ -636,6 +749,9 @@ export function useWebRTC({
             }, 2000);
           }
         });
+      } finally {
+        isStartingRef.current = false;
+      }
     },
     [
       roomId,
@@ -920,12 +1036,13 @@ export function useWebRTC({
 
   // Set Audio Output Speaker
   const switchAudioOutput = useCallback(async (sinkId: string) => {
-    const remoteVideoEl = document.getElementById("remote-telehealth-video") as HTMLVideoElement & {
+    const targetEl = (document.getElementById("remote-telehealth-audio") ||
+      document.getElementById("remote-telehealth-video")) as (HTMLMediaElement & {
       setSinkId?: (id: string) => Promise<void>;
-    };
-    if (remoteVideoEl && typeof remoteVideoEl.setSinkId === "function") {
+    }) | null;
+    if (targetEl && typeof targetEl.setSinkId === "function") {
       try {
-        await remoteVideoEl.setSinkId(sinkId);
+        await targetEl.setSinkId(sinkId);
       } catch (err) {
         console.error("Failed to set audio sink ID:", err);
       }
@@ -935,9 +1052,15 @@ export function useWebRTC({
   // Teardown / Cleanup - Constant empty dependency array prevents React hook size mismatch
   useEffect(() => {
     return () => {
+      isStartingRef.current = false;
+      peerJoinedNotifiedRef.current = false;
       if (pingIntervalRef.current) {
         clearInterval(pingIntervalRef.current);
         pingIntervalRef.current = null;
+      }
+      if (iceRestartTimerRef.current) {
+        clearTimeout(iceRestartTimerRef.current);
+        iceRestartTimerRef.current = null;
       }
       const ch = channelRef.current;
       if (ch) {

@@ -138,6 +138,7 @@ export function TelehealthRoom({
     isScreenSharing,
     peerAudioMuted,
     peerVideoDisabled,
+    errorMessage,
     startConsultation,
     toggleAudio,
     toggleVideo,
@@ -438,6 +439,7 @@ export function TelehealthRoom({
           <div className="relative w-full h-full min-h-[55vh] flex items-center justify-center rounded-xl overflow-hidden bg-zinc-950 text-white border border-border shadow-md">
             {/* Dedicated Remote Audio Element decoupled from video rendering */}
             <audio
+              id="remote-telehealth-audio"
               ref={(el) => {
                 remoteAudioRef.current = el;
                 if (el && remoteStream && el.srcObject !== remoteStream) {
@@ -508,6 +510,10 @@ export function TelehealthRoom({
                           {isRemoteSpeaking ? "Speaking" : !hasRemoteVideo ? "Audio Consultation" : "Connected"}
                         </span>
                       </>
+                    ) : connectionStatus === "failed" && errorMessage ? (
+                      <span className="text-xs text-destructive max-w-sm">
+                        {errorMessage}
+                      </span>
                     ) : (
                       <span className="text-xs text-zinc-400 animate-pulse">
                         Waiting for {isPractitioner ? "client" : "practitioner"} to connect...
