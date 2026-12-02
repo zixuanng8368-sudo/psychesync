@@ -1,8 +1,8 @@
 "use client";
 
 import { createClient } from "@/lib/supabase/client";
-
-const RESOURCE_BUCKET = "resource-files";
+import { compressImage } from "@/util/upload";
+import { RESOURCE_BUCKET } from "./resource-path";
 
 export async function uploadResourceAsset(
   file: File,
@@ -17,22 +17,36 @@ export async function uploadResourceAsset(
     return { url: null, path: null, error: "Authentication required." };
   }
 
-  const uniqueName = `${crypto.randomUUID()}-${file.name}`;
-  const path = `${folder}/${user.id}/${uniqueName}`;
+  const { data: profile, error: profileError } = await supabase
+    .from("user_profile")
+    .select("id")
+    .eq("user_id", user.id)
+    .single();
+
+  if (profileError || !profile?.id) {
+    return {
+      url: null,
+      path: null,
+      error: "Unable to resolve practitioner profile.",
+    };
+  }
+
+  const fileToUpload =
+    folder === "images" ? await compressImage(file, 1, 1920) : file;
+
+  const uniqueName = `${crypto.randomUUID()}-${fileToUpload.name}`;
+  const path = `${folder}/${profile.id}/${uniqueName}`;
 
   const { error } = await supabase.storage
     .from(RESOURCE_BUCKET)
-    .upload(path, file);
+    .upload(path, fileToUpload);
 
   if (error) {
     return { url: null, path: null, error: error.message };
   }
 
-  const {
-    data: { publicUrl },
-  } = supabase.storage.from(RESOURCE_BUCKET).getPublicUrl(path);
-
-  return { url: publicUrl, path, error: null };
+  // Store the relative object path in DB so private bucket signed URLs are generated server-side
+  return { url: path, path, error: null };
 }
 
 export async function removeResourceAssets(paths: string[]) {

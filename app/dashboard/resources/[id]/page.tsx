@@ -5,6 +5,7 @@ import Image from "next/image";
 import { ArrowLeft, SquarePen } from "lucide-react";
 
 import ResourceComments from "@/components/resources/resource-comment";
+import ResourceMediaView from "@/components/resources/resource-media-view";
 import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
 import ResourceDetailSkeleton from "@/components/skeleton/resource";
 import { Button } from "@/components/ui/button";
@@ -117,20 +118,12 @@ async function ResourceContainer({
         <RichTextEditor initialContent={resource.content} editable={false} />
       </div>
 
-      {/* Attachment Link */}
-      {resource.file_url && (
-        <div className="rounded-xl border bg-card p-4 shadow-sm">
-          <h2 className="text-base font-semibold">Attached File</h2>
-          <a
-            href={resource.file_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-2 inline-flex items-center text-sm font-medium text-primary hover:underline"
-          >
-            Download / View Attachment
-          </a>
-        </div>
-      )}
+      {/* Type-Specific Media / Attachment */}
+      <ResourceMediaView
+        resourceType={resource.resource_type}
+        fileUrl={resource.file_url}
+        title={resource.title}
+      />
 
       {/* Comments */}
       <div className="rounded-xl border bg-card p-6 shadow-sm">

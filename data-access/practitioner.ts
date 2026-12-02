@@ -244,3 +244,34 @@ export const getPractitionersDropdownOptions = cache(async () => {
     };
   });
 });
+
+/**
+ * Fetches the currently authenticated practitioner's clinical credentials and bio.
+ */
+export const getMyPractitionerProfile = cache(async () => {
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+
+  const { data, error } = await supabase
+    .from("practitioner_profile")
+    .select("qualification, specialization, license_number, bio")
+    .eq("practitioner_id", userProfileId)
+    .maybeSingle();
+
+  if (error) {
+    console.error("Failed to fetch practitioner profile:", error);
+    return {
+      qualification: "",
+      specialization: "",
+      license_number: "",
+      bio: "",
+    };
+  }
+
+  return {
+    qualification: data?.qualification ?? "",
+    specialization: data?.specialization ?? "",
+    license_number: data?.license_number ?? "",
+    bio: data?.bio ?? "",
+  };
+});

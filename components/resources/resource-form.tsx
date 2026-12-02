@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,6 +37,7 @@ export default function ResourceForm() {
       status: "DRAFT",
       image: undefined,
       file: undefined,
+      externalUrl: "",
       content: {
         type: "doc",
         content: [
@@ -47,6 +48,12 @@ export default function ResourceForm() {
       },
     },
   });
+
+  const selectedType = useWatch({
+    control: form.control,
+    name: "resourceType",
+  });
+  const isExternalUrlType = selectedType === "VIDEO" || selectedType === "LINK";
 
   async function onSubmit(values: ResourceFormValues) {
     const uploadedPaths: string[] = [];
@@ -59,7 +66,9 @@ export default function ResourceForm() {
     if (imgUpload.path) uploadedPaths.push(imgUpload.path);
 
     let fileUrl: string | null = null;
-    if (values.file) {
+    if (values.resourceType === "VIDEO" || values.resourceType === "LINK") {
+      fileUrl = values.externalUrl?.trim() || null;
+    } else if (values.file) {
       const fileUpload = await uploadResourceAsset(values.file, "files");
       if (fileUpload.error) {
         await removeResourceAssets(uploadedPaths);
@@ -313,44 +322,80 @@ export default function ResourceForm() {
         )}
       />
 
-      {/* File */}
-      <Controller
-        name="file"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <div className="space-y-2">
-            <label
-              htmlFor="resource-form-file"
-              className="block text-md font-medium"
-            >
-              File
-            </label>
+      {/* Type-Specific Media / Attachment */}
+      {isExternalUrlType ? (
+        <Controller
+          name="externalUrl"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <div className="space-y-2">
+              <label
+                htmlFor="resource-form-external-url"
+                className="block text-md font-medium"
+              >
+                {selectedType === "VIDEO"
+                  ? "Video URL (YouTube / Vimeo)"
+                  : "External Resource URL"}
+              </label>
 
-            <Input
-              id="resource-form-file"
-              type="file"
-              key={formKey}
-              accept=".pdf,.doc,.docx"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                field.onChange(file);
-              }}
-            />
+              <Input
+                {...field}
+                id="resource-form-external-url"
+                type="url"
+                placeholder={
+                  selectedType === "VIDEO"
+                    ? "https://www.youtube.com/watch?v=..."
+                    : "https://example.com/resource"
+                }
+              />
 
-            {field.value && (
-              <p className="text-sm text-muted-foreground">
-                Selected: {field.value.name}
-              </p>
-            )}
+              {fieldState.error && (
+                <p className="text-sm text-red-600">
+                  {fieldState.error.message}
+                </p>
+              )}
+            </div>
+          )}
+        />
+      ) : (
+        <Controller
+          name="file"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <div className="space-y-2">
+              <label
+                htmlFor="resource-form-file"
+                className="block text-md font-medium"
+              >
+                File
+              </label>
 
-            {fieldState.error && (
-              <p className="text-sm text-red-600">
-                {fieldState.error.message}
-              </p>
-            )}
-          </div>
-        )}
-      />
+              <Input
+                id="resource-form-file"
+                type="file"
+                key={formKey}
+                accept=".pdf,.doc,.docx"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  field.onChange(file);
+                }}
+              />
+
+              {field.value && (
+                <p className="text-sm text-muted-foreground">
+                  Selected: {field.value.name}
+                </p>
+              )}
+
+              {fieldState.error && (
+                <p className="text-sm text-red-600">
+                  {fieldState.error.message}
+                </p>
+              )}
+            </div>
+          )}
+        />
+      )}
 
       {/* Content */}
       <Controller

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { requireRole } from "@/lib/auth";
+import { resolveResourceAssetUrl } from "@/lib/storage/resource-signed-url";
 import { createClient } from "@/lib/supabase/server";
 import {
   AdminAppointmentStatusPoint,
@@ -868,18 +869,22 @@ export const getClientDashboardData = cache(
         created_at: string;
         author?: { first_name?: string | null; last_name?: string | null } | null;
       }
-      const recentResources: ClientResourceSummary[] = (
-        (resourcesRes.data || []) as unknown as RawResourceRow[]
-      ).map((r) => ({
-          id: r.id,
-          title: r.title,
-          description: r.description ?? "",
-          category: r.category,
-          resource_type: r.resource_type,
-          image_url: r.image_url || null,
-          created_at: r.created_at,
-          author_name: [r.author?.first_name, r.author?.last_name].filter(Boolean).join(" ") || "PsycheSync Clinician",
-        })
+      const recentResources: ClientResourceSummary[] = await Promise.all(
+        ((resourcesRes.data || []) as unknown as RawResourceRow[]).map(
+          async (r) => ({
+            id: r.id,
+            title: r.title,
+            description: r.description ?? "",
+            category: r.category,
+            resource_type: r.resource_type,
+            image_url: await resolveResourceAssetUrl(supabase, r.image_url),
+            created_at: r.created_at,
+            author_name:
+              [r.author?.first_name, r.author?.last_name]
+                .filter(Boolean)
+                .join(" ") || "PsycheSync Clinician",
+          }),
+        ),
       );
 
       return {

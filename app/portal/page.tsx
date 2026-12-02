@@ -49,7 +49,7 @@ const quickLinks = [
   },
   {
     title: "Personal Profile",
-    description: "Manage your contact details, demographic info, and emergency contacts.",
+    description: "Manage your display name and profile picture.",
     href: "/portal/profile",
     icon: User,
   },
@@ -65,7 +65,7 @@ export default async function PortalPage() {
   await requireRole(["CLIENT"]);
 
   return (
-    <main className="w-full flex flex-col p-6 max-w-6xl mx-auto space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

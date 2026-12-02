@@ -3,6 +3,7 @@ import MFACard from "@/components/settings/mfa-card";
 import PasswordCard from "@/components/settings/password-card";
 import ProfileCard from "@/components/profile/profile-card";
 import AvailabilityCard from "@/components/settings/availability-card";
+import PractitionerProfileCard from "@/components/settings/practitioner-profile-card";
 import { SettingsGridSkeleton } from "@/components/settings/settings-skeleton";
 import { requireRole } from "@/lib/auth";
 
@@ -20,6 +21,7 @@ export default async function SettingPage() {
       <Suspense fallback={<SettingsGridSkeleton role="PRACTITIONER" />}>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <ProfileCard />
+          <PractitionerProfileCard />
           <AvailabilityCard />
           <PasswordCard />
           <MFACard />

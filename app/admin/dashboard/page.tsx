@@ -70,7 +70,7 @@ export default async function AdminDashboardPage({
     rawRange === "30d" || rawRange === "ytd" ? rawRange : "month";
 
   return (
-    <main className="w-full flex flex-col p-6 max-w-7xl mx-auto space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       {/* Top Header & Period Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

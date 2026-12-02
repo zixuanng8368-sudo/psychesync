@@ -2,6 +2,10 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
+import {
+  extractResourceStoragePath,
+  RESOURCE_BUCKET,
+} from "@/lib/storage/resource-path";
 import type { JSONContent } from "@tiptap/core";
 import type { ResourceStatus, ResourceType } from "@/type/resource";
 
@@ -42,21 +46,8 @@ export interface UpdateResourcePayload {
   fileUrl?: string | null;
 }
 
-const RESOURCE_BUCKET = "resource-files";
-
 function getStoragePath(url: string | null | undefined) {
-  if (!url) return null;
-
-  try {
-    const parsed = new URL(url);
-    const marker = `/storage/v1/object/public/${RESOURCE_BUCKET}/`;
-    const index = parsed.pathname.indexOf(marker);
-    if (index === -1) return null;
-    const rawPath = parsed.pathname.slice(index + marker.length);
-    return decodeURIComponent(rawPath).replace(/^\/+/, "");
-  } catch {
-    return null;
-  }
+  return extractResourceStoragePath(url);
 }
 
 export async function createResource(

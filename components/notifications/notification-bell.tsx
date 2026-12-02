@@ -40,7 +40,11 @@ export function NotificationBell({
 
   const activeRole = propRole || contextRole || "PRACTITIONER";
   const fullNotificationsUrl =
-    activeRole === "CLIENT" ? "/portal/notifications" : "/dashboard/notifications";
+    activeRole === "CLIENT"
+      ? "/portal/notifications"
+      : activeRole === "ADMIN"
+        ? "/admin/notifications"
+        : "/dashboard/notifications";
 
   const handleSelectNotification = (notification: InAppNotification) => {
     if (!notification.is_read) {

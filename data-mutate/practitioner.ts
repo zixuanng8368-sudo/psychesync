@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createAdminClient } from "@/lib/supabase/admin";
+import { createClient } from "@/lib/supabase/server";
 import { requireRole } from "@/lib/auth";
 
 export interface CreatePractitionerPayload {
@@ -318,6 +319,42 @@ export async function deletePractitionerAccount(
     return {
       success: false,
       error: `Failed to remove authentication credentials: ${authError.message}`,
+    };
+  }
+
+  return { success: true };
+}
+
+export interface UpdateMyPractitionerProfileInput {
+  qualification?: string;
+  specialization?: string;
+  license_number?: string;
+  bio?: string;
+}
+
+/**
+ * Allows the authenticated practitioner to update their own clinical credentials and bio.
+ */
+export async function updateMyPractitionerProfile(
+  input: UpdateMyPractitionerProfileInput,
+): Promise<MutationResponse> {
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+
+  const { error } = await supabase
+    .from("practitioner_profile")
+    .update({
+      qualification: input.qualification?.trim() || null,
+      specialization: input.specialization?.trim() || null,
+      license_number: input.license_number?.trim() || null,
+      bio: input.bio?.trim() || null,
+    })
+    .eq("practitioner_id", userProfileId);
+
+  if (error) {
+    return {
+      success: false,
+      error: `Failed to update clinical credentials: ${error.message}`,
     };
   }
 

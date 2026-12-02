@@ -1,6 +1,7 @@
 import "server-only";
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { resolveResourceAssetUrl } from "@/lib/storage/resource-signed-url";
 import {
   CurrentResourceType,
   Resource,
@@ -74,8 +75,17 @@ export async function getPractitionerResources({
     error,
   } = await query.order("updated_at", { ascending: false }).range(from, to);
 
+  const resolvedResources = await Promise.all(
+    ((resources as unknown as ResourceCardItem[]) ?? []).map(async (item) => ({
+      ...item,
+      image_url:
+        (await resolveResourceAssetUrl(supabase, item.image_url)) ??
+        item.image_url,
+    })),
+  );
+
   return {
-    data: resources as unknown as ResourceCardItem[],
+    data: resources ? resolvedResources : null,
     count,
     error,
   };
@@ -143,8 +153,17 @@ export async function getPublishedResources({
     error,
   } = await query.order("updated_at", { ascending: false }).range(from, to);
 
+  const resolvedResources = await Promise.all(
+    ((resources as unknown as ResourceCardItem[]) ?? []).map(async (item) => ({
+      ...item,
+      image_url:
+        (await resolveResourceAssetUrl(supabase, item.image_url)) ??
+        item.image_url,
+    })),
+  );
+
   return {
-    data: resources as unknown as ResourceCardItem[],
+    data: resources ? resolvedResources : null,
     count,
     error,
   };
@@ -202,9 +221,21 @@ export async function getPractitionerResource({
     .eq("id", id)
     .eq("practitioner_id", userProfileId)
     .single();
+  if (!resource) {
+    return { data: null, error };
+  }
+  const resolved = resource as unknown as CurrentResourceType & {
+    status: Resource["status"];
+  };
+  const [imageUrl, fileUrl] = await Promise.all([
+    resolveResourceAssetUrl(supabase, resolved.image_url),
+    resolveResourceAssetUrl(supabase, resolved.file_url),
+  ]);
   return {
-    data: resource as unknown as CurrentResourceType & {
-      status: Resource["status"];
+    data: {
+      ...resolved,
+      image_url: imageUrl ?? resolved.image_url,
+      file_url: fileUrl,
     },
     error,
   };
@@ -242,5 +273,20 @@ export async function getCurrentResource({
     .eq("id", id)
     .eq("status", "PUBLISHED")
     .single();
-  return { data: resource as unknown as CurrentResourceType, error };
+  if (!resource) {
+    return { data: null, error };
+  }
+  const resolved = resource as unknown as CurrentResourceType;
+  const [imageUrl, fileUrl] = await Promise.all([
+    resolveResourceAssetUrl(supabase, resolved.image_url),
+    resolveResourceAssetUrl(supabase, resolved.file_url),
+  ]);
+  return {
+    data: {
+      ...resolved,
+      image_url: imageUrl ?? resolved.image_url,
+      file_url: fileUrl,
+    },
+    error,
+  };
 }

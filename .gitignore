@@ -50,6 +50,10 @@ next-env.d.ts
 AGENTS.md
 docs/modules/*.md
 docs/test-cases/*.md
+docs/test-reports/*.md
 
 # database schema snapshots (last 3 days)
 .db-snapshots/
+
+# local test credentials
+.test-credentials.local

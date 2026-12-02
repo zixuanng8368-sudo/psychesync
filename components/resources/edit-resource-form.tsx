@@ -1,6 +1,6 @@
 "use client";
 
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -41,9 +41,21 @@ export default function EditResourceForm({
       status: resource.status,
       image: undefined,
       file: undefined,
+      externalUrl:
+        (resource.resource_type === "VIDEO" ||
+          resource.resource_type === "LINK") &&
+        resource.file_url
+          ? resource.file_url
+          : "",
       content: resource.content,
     },
   });
+
+  const selectedType = useWatch({
+    control: form.control,
+    name: "resourceType",
+  });
+  const isExternalUrlType = selectedType === "VIDEO" || selectedType === "LINK";
 
   const onSubmit = async (values: EditResourceFormValues) => {
     const uploadedPaths: string[] = [];
@@ -60,7 +72,9 @@ export default function EditResourceForm({
       imageUrl = imgUpload.url;
     }
 
-    if (values.file) {
+    if (values.resourceType === "VIDEO" || values.resourceType === "LINK") {
+      fileUrl = values.externalUrl?.trim() || undefined;
+    } else if (values.file) {
       const fileUpload = await uploadResourceAsset(values.file, "files");
       if (fileUpload.error || !fileUpload.url) {
         await removeResourceAssets(uploadedPaths);
@@ -329,54 +343,88 @@ export default function EditResourceForm({
         )}
       />
 
-      {/* File */}
-      <Controller
-        name="file"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <div className="space-y-2">
-            <label
-              htmlFor="resource-form-file"
-              className="block text-md font-medium"
-            >
-              File
-            </label>
+      {/* Type-Specific Media / Attachment */}
+      {isExternalUrlType ? (
+        <Controller
+          name="externalUrl"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <div className="space-y-2">
+              <label
+                htmlFor="resource-form-external-url"
+                className="block text-md font-medium"
+              >
+                {selectedType === "VIDEO"
+                  ? "Video URL (YouTube / Vimeo)"
+                  : "External Resource URL"}
+              </label>
 
-            <Input
-              id="resource-form-file"
-              type="file"
-              accept=".pdf,.doc,.docx"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                field.onChange(file);
-              }}
-              onBlur={field.onBlur}
-            />
+              <Input
+                {...field}
+                id="resource-form-external-url"
+                type="url"
+                placeholder={
+                  selectedType === "VIDEO"
+                    ? "https://www.youtube.com/watch?v=..."
+                    : "https://example.com/resource"
+                }
+              />
 
-            {field.value && (
-              <p className="text-sm text-muted-foreground">
-                New file selected: {field.value.name}
-              </p>
-            )}
+              {fieldState.error && (
+                <p className="text-sm text-red-600">{fieldState.error.message}</p>
+              )}
+            </div>
+          )}
+        />
+      ) : (
+        <Controller
+          name="file"
+          control={form.control}
+          render={({ field, fieldState }) => (
+            <div className="space-y-2">
+              <label
+                htmlFor="resource-form-file"
+                className="block text-md font-medium"
+              >
+                File
+              </label>
 
-            {!field.value && resource.file_url && (
-              <p className="text-sm text-muted-foreground">
-                Current file will be kept unless you select a new file.
-              </p>
-            )}
+              <Input
+                id="resource-form-file"
+                type="file"
+                accept=".pdf,.doc,.docx"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  field.onChange(file);
+                }}
+                onBlur={field.onBlur}
+              />
 
-            {!resource.file_url && !field.value && (
-              <p className="text-sm text-muted-foreground">
-                No file is currently attached.
-              </p>
-            )}
+              {field.value && (
+                <p className="text-sm text-muted-foreground">
+                  New file selected: {field.value.name}
+                </p>
+              )}
 
-            {fieldState.error && (
-              <p className="text-sm text-red-600">{fieldState.error.message}</p>
-            )}
-          </div>
-        )}
-      />
+              {!field.value && resource.file_url && (
+                <p className="text-sm text-muted-foreground">
+                  Current file will be kept unless you select a new file.
+                </p>
+              )}
+
+              {!resource.file_url && !field.value && (
+                <p className="text-sm text-muted-foreground">
+                  No file is currently attached.
+                </p>
+              )}
+
+              {fieldState.error && (
+                <p className="text-sm text-red-600">{fieldState.error.message}</p>
+              )}
+            </div>
+          )}
+        />
+      )}
 
       {/* Content */}
       <Controller
