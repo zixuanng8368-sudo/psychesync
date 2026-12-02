@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm } from "react-hook-form";
 import { useState } from "react";
@@ -56,22 +57,10 @@ export default function EmailForm() {
           <div className="space-y-2 flex flex-col">
             <label htmlFor="email-form-email">Email address</label>
 
-            <input
+            <Input
               {...field}
               id="email-form-email"
               type="email"
-              className="
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                "
               placeholder="Enter your email address"
             />
 

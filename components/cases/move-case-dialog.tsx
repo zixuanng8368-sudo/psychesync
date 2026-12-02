@@ -13,7 +13,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { CaseItem } from "@/type/case";
-import { moveAppointmentToCase } from "@/data-mutate/case";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -48,12 +47,17 @@ export function MoveCaseDialog({
     }
 
     startMoving(async () => {
-      const res = await moveAppointmentToCase({
-        appointmentId,
-        targetCaseId: target,
+      const response = await fetch("/api/cases/move-appointment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId,
+          targetCaseId: target,
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to reassign appointment.");
         return;
       }

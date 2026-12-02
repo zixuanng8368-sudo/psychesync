@@ -43,7 +43,6 @@ export function PaymentReturnClient({
   useEffect(() => {
     // If already confirmed by server SSR, no need to refetch
     if (initialIsPaid) {
-      setLoading(false);
       return;
     }
 

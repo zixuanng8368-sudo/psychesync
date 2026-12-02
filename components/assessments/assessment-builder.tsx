@@ -7,10 +7,7 @@ import {
   Trash2,
   MoveUp,
   MoveDown,
-  HelpCircle,
   Calculator,
-  Play,
-  CheckCircle,
   AlertTriangle,
   ArrowLeft,
   Loader2,
@@ -20,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  AssessmentInstrumentCategory,
   AssessmentOption,
   AssessmentSeverityRange,
   AssessmentSubscaleCategory,
@@ -27,15 +25,7 @@ import {
   CalculationType,
   QuestionType,
 } from "@/type/assessment";
-import {
-  createAssessmentTemplate,
-  updateAssessmentTemplate,
-} from "@/data-mutate/assessment";
-import {
-  calculateAssessmentSubmission,
-  evaluateSafeFormula,
-  matchSeverityRange,
-} from "@/util/assessment-scoring";
+import { calculateAssessmentSubmission } from "@/util/assessment-scoring";
 import { toast } from "sonner";
 import Link from "next/link";
 
@@ -257,15 +247,15 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
 
   // Live Simulator Calculation
   const simResults = useMemo(() => {
-    const dummyTemplate: any = {
+    const dummyTemplate = {
       title,
       calculation_type: calculationType,
       formula,
       categories,
       global_ranges: globalRanges,
-    };
+    } as Parameters<typeof calculateAssessmentSubmission>[0];
 
-    const formattedAnswers: Record<string, any> = {};
+    const formattedAnswers: Parameters<typeof calculateAssessmentSubmission>[2] = {};
     for (const q of questions) {
       const selectedIdx = simAnswers[q.id];
       if (selectedIdx != null && q.options[selectedIdx]) {
@@ -280,7 +270,7 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
 
     return calculateAssessmentSubmission(
       dummyTemplate,
-      questions as any,
+      questions as unknown as Parameters<typeof calculateAssessmentSubmission>[1],
       formattedAnswers
     );
   }, [
@@ -315,30 +305,40 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
     setIsSaving(true);
 
     try {
-      if (initialTemplate?.id) {
-        const res = await updateAssessmentTemplate(initialTemplate.id, {
-          title,
-          category,
-          description,
-          instructions,
-          estimatedMinutes,
-          calculationType,
-          formula,
-          categories,
-          globalRanges,
-          questions: questions.map((q) => ({
-            question_order: q.question_order,
-            prompt: q.prompt,
-            description: q.description || null,
-            question_type: q.question_type,
-            subscale_id: q.subscale_id || null,
-            is_required: q.is_required,
-            options: q.options,
-            critical_alert_threshold: q.critical_alert_threshold,
-          })),
-        });
+      const payload = {
+        title,
+        category,
+        description,
+        instructions,
+        estimatedMinutes,
+        calculationType,
+        formula,
+        categories,
+        globalRanges,
+        questions: questions.map((q) => ({
+          question_order: q.question_order,
+          prompt: q.prompt,
+          description: q.description || null,
+          question_type: q.question_type,
+          subscale_id: q.subscale_id || null,
+          is_required: q.is_required,
+          options: q.options,
+          critical_alert_threshold: q.critical_alert_threshold,
+        })),
+      };
 
-        if (res.success) {
+      if (initialTemplate?.id) {
+        const response = await fetch(
+          `/api/assessments/templates/${initialTemplate.id}`,
+          {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          },
+        );
+        const res = await response.json();
+
+        if (response.ok && res.success) {
           toast.success("Assessment updated successfully.");
           router.push("/dashboard/assessments");
           router.refresh();
@@ -346,29 +346,14 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
           toast.error(res.error || "Failed to update assessment.");
         }
       } else {
-        const res = await createAssessmentTemplate({
-          title,
-          category,
-          description,
-          instructions,
-          estimatedMinutes,
-          calculationType,
-          formula,
-          categories,
-          globalRanges,
-          questions: questions.map((q) => ({
-            question_order: q.question_order,
-            prompt: q.prompt,
-            description: q.description || null,
-            question_type: q.question_type,
-            subscale_id: q.subscale_id || null,
-            is_required: q.is_required,
-            options: q.options,
-            critical_alert_threshold: q.critical_alert_threshold,
-          })),
+        const response = await fetch("/api/assessments/templates", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
         });
+        const res = await response.json();
 
-        if (res.success && res.data) {
+        if (response.ok && res.success && res.data) {
           toast.success("Assessment created successfully.");
           router.push("/dashboard/assessments");
           router.refresh();
@@ -376,8 +361,8 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
           toast.error(res.error || "Failed to create assessment.");
         }
       }
-    } catch (err: any) {
-      toast.error(err.message || "An error occurred.");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "An error occurred.");
     } finally {
       setIsSaving(false);
     }
@@ -448,7 +433,7 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
                 </label>
                 <select
                   value={category}
-                  onChange={(e) => setCategory(e.target.value as any)}
+                  onChange={(e) => setCategory(e.target.value as AssessmentInstrumentCategory)}
                   className="w-full rounded-md border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring"
                 >
                   <option value="GENERAL">General Health & Wellbeing</option>
@@ -607,7 +592,10 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
                             setCategories(
                               categories.map((c, i) =>
                                 i === idx
-                                  ? { ...c, aggregation: e.target.value as any }
+                                  ? {
+                                      ...c,
+                                      aggregation: e.target.value as "SUM" | "AVERAGE",
+                                    }
                                   : c
                               )
                             );
@@ -790,7 +778,10 @@ export function AssessmentBuilder({ initialTemplate }: Readonly<AssessmentBuilde
                           setGlobalRanges(
                             globalRanges.map((rg, i) =>
                               i === idx
-                                ? { ...rg, severity: e.target.value as any }
+                                ? {
+                                    ...rg,
+                                    severity: e.target.value as AssessmentSeverityRange["severity"],
+                                  }
                                 : rg
                             )
                           );

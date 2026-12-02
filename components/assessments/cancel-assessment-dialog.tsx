@@ -13,7 +13,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { cancelAssessmentAssignment } from "@/data-mutate/assessment";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -41,12 +40,19 @@ export function CancelAssessmentDialog({
     e.preventDefault();
 
     startTransition(async () => {
-      const res = await cancelAssessmentAssignment({
-        assignmentId,
-        reason: reason.trim() || null,
-      });
+      const response = await fetch(
+        `/api/assessments/assignments/${assignmentId}/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            reason: reason.trim() || null,
+          }),
+        },
+      );
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to cancel assessment assignment.");
         return;
       }

@@ -21,7 +21,6 @@ import {
 } from "@/type/dashboard";
 import { AppointmentItem } from "@/type/appointment";
 import { InvoiceRecord } from "@/type/billing";
-import { ResourceCardItem } from "@/type/resource";
 
 /**
  * Returns formatted date string YYYY-MM-DD in Asia/Kuala_Lumpur or local time
@@ -215,14 +214,23 @@ export const getPractitionerDashboardData = cache(
 
       // Calculate pending notes: appointments without note or with is_locked = false
       const unlockedNotes: PractitionerPendingNoteItem[] = [];
-      (pastTwoWeeksApptsRes.data || []).forEach((item: any) => {
+      interface RawPendingNoteAppt {
+        id: string;
+        appointment_date: string;
+        start_time: string;
+        end_time: string;
+        clinical_notes?: { is_locked?: boolean } | Array<{ is_locked?: boolean }> | null;
+        client?: { first_name?: string | null; last_name?: string | null; image?: string | null } | null;
+        service?: { service_name?: string | null } | null;
+      }
+      ((pastTwoWeeksApptsRes.data || []) as unknown as RawPendingNoteAppt[]).forEach((item) => {
         const notesArr = Array.isArray(item.clinical_notes)
           ? item.clinical_notes
           : item.clinical_notes
           ? [item.clinical_notes]
           : [];
-        const isLocked = notesArr.some((n: any) => n.is_locked === true);
-        const hasDraft = notesArr.some((n: any) => n.is_locked === false);
+        const isLocked = notesArr.some((n) => n.is_locked === true);
+        const hasDraft = notesArr.some((n) => n.is_locked === false);
 
         if (!isLocked) {
           const clientName = [item.client?.first_name, item.client?.last_name]
@@ -244,7 +252,27 @@ export const getPractitionerDashboardData = cache(
 
       // Calculate unreviewed assessments: status is COMPLETED and response.reviewed_at is null
       const unreviewedAssessments: PractitionerUnreviewedAssessmentItem[] = [];
-      (unreviewedAssessmentsRes.data || []).forEach((item: any) => {
+      interface RawUnreviewedAssignment {
+        id: string;
+        completed_at?: string | null;
+        client?: { first_name?: string | null; last_name?: string | null; image?: string | null } | null;
+        template?: { title?: string | null; category?: string | null } | null;
+        response?:
+          | {
+              reviewed_at?: string | null;
+              total_score?: number | null;
+              severity_level?: string | null;
+              has_critical_flag?: boolean | null;
+            }
+          | Array<{
+              reviewed_at?: string | null;
+              total_score?: number | null;
+              severity_level?: string | null;
+              has_critical_flag?: boolean | null;
+            }>
+          | null;
+      }
+      ((unreviewedAssessmentsRes.data || []) as unknown as RawUnreviewedAssignment[]).forEach((item) => {
         const resp = Array.isArray(item.response)
           ? item.response[0]
           : item.response;
@@ -268,9 +296,16 @@ export const getPractitionerDashboardData = cache(
       });
 
       // Calculate unbilled sessions
+      interface RawUnbilledAppt {
+        id: string;
+        appointment_date: string;
+        start_time: string;
+        client?: { first_name?: string | null; last_name?: string | null } | null;
+        service?: { service_name?: string | null; price?: number | string | null } | null;
+      }
       const unbilledSessions: PractitionerUnbilledSessionItem[] = (
-        unbilledApptsRes.data || []
-      ).map((item: any) => {
+        (unbilledApptsRes.data || []) as unknown as RawUnbilledAppt[]
+      ).map((item) => {
         const clientName = [item.client?.first_name, item.client?.last_name]
           .filter(Boolean)
           .join(" ") || "Client";
@@ -705,7 +740,29 @@ export const getClientDashboardData = cache(
       // Normalize upcoming session
       let upcomingSession: ClientUpcomingSession | null = null;
       if (upcomingApptRes.data) {
-        const raw = upcomingApptRes.data as any;
+        interface RawUpcomingAppt {
+          id: string;
+          case_id: string | null;
+          appointment_date: string;
+          start_time: string;
+          end_time: string;
+          appointment_status: string;
+          google_meet_url: string | null;
+          practitioner?: {
+            id: string;
+            first_name: string;
+            middle_name: string | null;
+            last_name: string;
+            image: string | null;
+            practitioner_profile?:
+              | { specialization?: string | null }
+              | Array<{ specialization?: string | null }>
+              | null;
+          } | null;
+          service: ClientUpcomingSession["service"];
+          service_mode: ClientUpcomingSession["service_mode"];
+        }
+        const raw = upcomingApptRes.data as unknown as RawUpcomingAppt;
         const prof = Array.isArray(raw.practitioner?.practitioner_profile)
           ? raw.practitioner.practitioner_profile[0]
           : raw.practitioner?.practitioner_profile;
@@ -734,9 +791,20 @@ export const getClientDashboardData = cache(
       }
 
       // Pending assessments list
+      interface RawPendingAssessment {
+        id: string;
+        template_id: string;
+        due_date?: string | null;
+        assigned_at: string;
+        template?: {
+          title?: string | null;
+          category?: string | null;
+          estimated_minutes?: number | null;
+        } | null;
+      }
       const pendingAssessments: ClientPendingAssessmentItem[] = (
-        pendingAssessmentsRes.data || []
-      ).map((item: any) => ({
+        (pendingAssessmentsRes.data || []) as unknown as RawPendingAssessment[]
+      ).map((item) => ({
         id: item.id,
         templateId: item.template_id,
         title: item.template?.title || "Clinical Questionnaire",
@@ -747,12 +815,22 @@ export const getClientDashboardData = cache(
       }));
 
       // Filter invoices for client (checking client_id or unlinked fallback)
-      const unpaidInvoices: ClientUnpaidInvoiceItem[] = (invoicesRes.data || [])
-        .filter((inv: any) => inv.client_id === userProfileId)
+      interface RawInvoiceRow {
+        id: string;
+        client_id?: string | null;
+        invoice_number: string | number;
+        invoice_date: string;
+        total_amount: number | string;
+        invoice_status: string;
+      }
+      const unpaidInvoices: ClientUnpaidInvoiceItem[] = (
+        (invoicesRes.data || []) as unknown as RawInvoiceRow[]
+      )
+        .filter((inv) => inv.client_id === userProfileId)
         .slice(0, 3)
-        .map((inv: any) => ({
+        .map((inv) => ({
           id: inv.id,
-          invoiceNumber: inv.invoice_number,
+          invoiceNumber: Number(inv.invoice_number),
           invoiceDate: inv.invoice_date,
           totalAmount: Number(inv.total_amount) || 0,
           status: inv.invoice_status,
@@ -761,7 +839,14 @@ export const getClientDashboardData = cache(
       // Primary conversation
       let primaryConversation = null;
       if (conversationRes.data) {
-        const rawConv = conversationRes.data as any;
+        const rawConv = conversationRes.data as unknown as {
+          id: string;
+          practitioner?: {
+            first_name?: string | null;
+            last_name?: string | null;
+            image?: string | null;
+          } | null;
+        };
         const prac = rawConv.practitioner;
         if (prac) {
           primaryConversation = {
@@ -773,11 +858,22 @@ export const getClientDashboardData = cache(
       }
 
       // Curated resources
-      const recentResources: ClientResourceSummary[] = (resourcesRes.data || []).map(
-        (r: any) => ({
+      interface RawResourceRow {
+        id: string;
+        title: string;
+        description: string | null;
+        category: string;
+        resource_type: string;
+        image_url?: string | null;
+        created_at: string;
+        author?: { first_name?: string | null; last_name?: string | null } | null;
+      }
+      const recentResources: ClientResourceSummary[] = (
+        (resourcesRes.data || []) as unknown as RawResourceRow[]
+      ).map((r) => ({
           id: r.id,
           title: r.title,
-          description: r.description,
+          description: r.description ?? "",
           category: r.category,
           resource_type: r.resource_type,
           image_url: r.image_url || null,

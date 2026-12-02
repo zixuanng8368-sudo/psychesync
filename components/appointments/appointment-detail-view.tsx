@@ -9,8 +9,6 @@ import {
   Clock,
   Video,
   Building2,
-  DollarSign,
-  User,
   Mail,
   Phone,
   CheckCircle,
@@ -32,7 +30,6 @@ import {
 } from "@/util/formatter";
 import { AppointmentItem } from "@/type/appointment";
 import { MessageButton } from "@/components/inbox/message-button";
-import { updateAppointmentStatus } from "@/data-mutate/appointment";
 import { toast } from "sonner";
 import { SoapNoteEditor } from "@/components/clinical-notes/soap-note-editor";
 import { MoveCaseDialog } from "@/components/cases/move-case-dialog";
@@ -46,7 +43,6 @@ import {
 } from "@/components/ui/dialog";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
-import { Folder } from "lucide-react";
 
 interface AppointmentDetailViewProps {
   appointment: AppointmentItem;
@@ -104,9 +100,14 @@ export function AppointmentDetailView({
 
     const targetStatus = pendingStatus;
     startTransition(async () => {
-      const res = await updateAppointmentStatus(appointment.id, targetStatus);
+      const response = await fetch(`/api/appointments/${appointment.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: targetStatus }),
+      });
+      const res = await response.json();
       setPendingStatus(null);
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to update appointment status.");
         return;
       }

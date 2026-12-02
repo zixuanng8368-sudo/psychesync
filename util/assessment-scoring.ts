@@ -2,7 +2,6 @@ import {
   AssessmentCalculationResult,
   AssessmentQuestion,
   AssessmentSeverityRange,
-  AssessmentSubscaleCategory,
   AssessmentTemplate,
   CriticalFlagItem,
 } from "@/type/assessment";

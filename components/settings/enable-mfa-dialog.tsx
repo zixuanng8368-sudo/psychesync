@@ -204,6 +204,7 @@ export default function EnableMFADialog() {
             {/* QR Code Container */}
             <div className="flex flex-col items-center justify-center p-4 bg-muted/40 rounded-lg border">
               {qrCode ? (
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={qrCode}
                   alt="MFA QR Code"

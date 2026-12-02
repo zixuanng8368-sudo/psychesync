@@ -20,7 +20,6 @@ import {
   DayOfWeek,
   DAYS_OF_WEEK,
 } from "@/type/availability";
-import { updatePractitionerAvailability } from "@/actions/availability";
 
 interface AvailabilityFormProps {
   initialDays: DayAvailability[];
@@ -159,9 +158,14 @@ export default function AvailabilityForm({
     }
 
     startTransition(async () => {
-      const result = await updatePractitionerAvailability(days);
+      const res = await fetch("/api/availability", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ days }),
+      });
+      const result = await res.json();
 
-      if (!result.success) {
+      if (!res.ok || !result.success) {
         toast.error(result.error ?? "Failed to save availability.");
         return;
       }

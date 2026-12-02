@@ -62,7 +62,7 @@ const quickLinks = [
 ];
 
 export default async function PortalPage() {
-  const { user } = await requireRole(["CLIENT"]);
+  await requireRole(["CLIENT"]);
 
   return (
     <main className="w-full flex flex-col p-6 max-w-6xl mx-auto space-y-6">

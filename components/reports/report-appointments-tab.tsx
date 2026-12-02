@@ -1,12 +1,10 @@
 import {
-  Calendar,
   CheckCircle2,
   Clock,
   XCircle,
   AlertTriangle,
   Video,
   Building2,
-  Sparkles,
   Star,
 } from "lucide-react";
 import { ReportAppointmentMetrics } from "@/type/reports";

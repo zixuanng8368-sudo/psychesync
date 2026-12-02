@@ -78,15 +78,26 @@ export function InboxShell({
     });
   }, [conversations, activeTab, searchQuery]);
 
+  const [prevSelectedId, setPrevSelectedId] = useState(selectedId);
+  if (selectedId !== prevSelectedId) {
+    setPrevSelectedId(selectedId);
+    if (!selectedId) {
+      setMessages([]);
+    } else {
+      setIsLoadingMessages(true);
+      setConversations((prev) =>
+        prev.map((c) => (c.id === selectedId ? { ...c, unread_count: 0 } : c)),
+      );
+    }
+  }
+
   // Load messages whenever selected conversation changes
   useEffect(() => {
     if (!selectedId) {
-      setMessages([]);
       return;
     }
 
     let isCancelled = false;
-    setIsLoadingMessages(true);
 
     const supabase = createClient();
     supabase
@@ -121,11 +132,6 @@ export function InboxShell({
           setIsLoadingMessages(false);
         }
       });
-
-    // Reset unread count for this conversation in local state
-    setConversations((prev) =>
-      prev.map((c) => (c.id === selectedId ? { ...c, unread_count: 0 } : c)),
-    );
 
     return () => {
       isCancelled = true;

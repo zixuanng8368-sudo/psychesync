@@ -8,6 +8,7 @@ import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
 import PasswordInput from "./password-input";
+import { Input } from "@/components/ui/input";
 import { useRouter, useSearchParams } from "next/navigation";
 
 const LoginFormSchema = z.object({
@@ -229,26 +230,13 @@ export default function LoginForm() {
                   Email Address
                 </label>
 
-                <input
+                <Input
                   {...field}
                   id="login-form-email"
                   type="email"
                   placeholder="name@example.com"
                   disabled={loading}
                   autoComplete="email"
-                  className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                  "
                 />
 
                 {fieldState.error && (

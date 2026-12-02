@@ -79,7 +79,7 @@ export function AdminCharts({
                   tickFormatter={(val) => `RM ${val}`}
                 />
                 <Tooltip
-                  formatter={(value: any) => [formatPrice(Number(value) || 0), "Revenue"]}
+                  formatter={(value) => [formatPrice(Number(value) || 0), "Revenue"]}
                   contentStyle={{
                     backgroundColor: "hsl(var(--card))",
                     borderColor: "hsl(var(--border))",
@@ -138,7 +138,7 @@ export function AdminCharts({
                     ))}
                   </Pie>
                   <Tooltip
-                    formatter={(val: any, name: any) => [`${val} sessions`, name]}
+                    formatter={(val, name) => [`${val ?? 0} sessions`, String(name ?? "")]}
                     contentStyle={{
                       backgroundColor: "hsl(var(--card))",
                       borderColor: "hsl(var(--border))",
@@ -150,9 +150,9 @@ export function AdminCharts({
                     verticalAlign="bottom"
                     iconType="circle"
                     iconSize={8}
-                    formatter={(value, entry: any) => (
+                    formatter={(value, entry) => (
                       <span className="text-xs text-muted-foreground font-medium">
-                        {value}: {entry.payload.count}
+                        {value}: {(entry?.payload as { count?: number } | undefined)?.count ?? 0}
                       </span>
                     )}
                   />

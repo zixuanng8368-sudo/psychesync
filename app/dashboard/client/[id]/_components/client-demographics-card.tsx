@@ -1,7 +1,5 @@
 import { ClientProfileRecord } from "@/type/clients";
 import {
-  AlertCircle,
-  Calendar,
   CreditCard,
   Phone,
   ShieldAlert,

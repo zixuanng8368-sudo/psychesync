@@ -409,7 +409,7 @@ export function SubmissionReviewSkeleton() {
 
 export function AssessmentBuilderSkeleton() {
   return (
-    <div className="w-full flex flex-col p-6 max-w-7xl mx-auto space-y-6 animate-pulse">
+    <div className="w-full flex flex-col p-6 space-y-6 animate-pulse">
       <div className="flex items-center justify-between">
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight">Assessment Builder</h1>

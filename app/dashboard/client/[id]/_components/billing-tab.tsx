@@ -21,7 +21,6 @@ import { formatInvoiceNumber, InvoiceRecord } from "@/type/billing";
 import { CreateInvoiceDialog } from "./create-invoice-dialog";
 import { RecordPaymentDialog } from "./record-payment-dialog";
 import { VoidInvoiceDialog } from "@/components/invoices/void-invoice-dialog";
-import { toast } from "sonner";
 
 interface BillingTabProps {
   clientId?: string;
@@ -245,7 +244,6 @@ export default function BillingTab({
                   const isUnpaid =
                     inv.invoice_status === "ISSUED" || inv.invoice_status === "DRAFT";
                   const isPaid = inv.invoice_status === "PAID";
-                  const isVoid = inv.invoice_status === "VOID";
 
                   return (
                     <tr

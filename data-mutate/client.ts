@@ -1,6 +1,7 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 
 export type MutationResult<T = void> = {
   success: boolean;
@@ -53,16 +54,8 @@ export async function createWalkInClient(
   input: CreateWalkInClientInput,
 ): Promise<MutationResult<{ id: string }>> {
   try {
-    const supabase = createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
 
     // Validate required fields
     if (!input.firstName?.trim() || !input.lastName?.trim()) {
@@ -165,16 +158,8 @@ export async function updateClientContact(
   input: UpdateClientContactInput,
 ): Promise<MutationResult> {
   try {
-    const supabase = createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
 
     if (!input.firstName?.trim() || !input.lastName?.trim()) {
       return {
@@ -246,16 +231,8 @@ export async function updateClientProfile(
   input: UpdateClientProfileInput,
 ): Promise<MutationResult> {
   try {
-    const supabase = createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
 
     // Check if client_profile already exists for this client
     const { data: existingProfile } = await supabase

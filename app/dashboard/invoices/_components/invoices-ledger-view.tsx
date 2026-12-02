@@ -3,17 +3,15 @@
 import { useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import {
-  CreditCard,
+  Ban,
   CheckCircle2,
   Clock,
-  Ban,
   Search,
   Download,
   DollarSign,
   AlertTriangle,
   FileSpreadsheet,
   Receipt,
-  User,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -25,7 +23,6 @@ import {
 import { formatDate } from "@/util/formatter";
 import { RecordPaymentDialog } from "@/app/dashboard/client/[id]/_components/record-payment-dialog";
 import { VoidInvoiceDialog } from "@/components/invoices/void-invoice-dialog";
-import { toast } from "sonner";
 import Link from "next/link";
 
 interface InvoicesLedgerViewProps {
@@ -201,7 +198,6 @@ export function InvoicesLedgerView({
                   const isPaid = inv.invoice_status === "PAID";
                   const isUnpaid =
                     inv.invoice_status === "ISSUED" || inv.invoice_status === "DRAFT";
-                  const isVoid = inv.invoice_status === "VOID";
 
                   const clientName = inv.client
                     ? [inv.client.first_name, inv.client.middle_name, inv.client.last_name]

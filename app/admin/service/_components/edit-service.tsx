@@ -23,7 +23,6 @@ import {
 } from "@/components/ui/dialog";
 
 import { createClient } from "@/lib/supabase/client";
-import { updateService } from "@/data-mutate/service";
 import { ServiceMethod } from "@/type/service";
 
 // ==========================================
@@ -266,19 +265,24 @@ export default function EditService({ service }: Readonly<EditServiceProps>) {
     setLoading(true);
 
     try {
-      const res = await updateService({
-        id: service.id,
-        serviceName: values.serviceName,
-        serviceCode: values.serviceCode,
-        description: values.description,
-        duration: values.duration,
-        isActive: values.isActive,
-        bufferBeforeMinute: values.bufferBeforeMinute,
-        bufferAfterMinute: values.bufferAfterMinute,
-        price: values.price,
-        serviceModes: selectedModes,
-        practitionerIds: selectedPractitioners,
+      const response = await fetch("/api/admin/service", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: service.id,
+          serviceName: values.serviceName,
+          serviceCode: values.serviceCode,
+          description: values.description,
+          duration: values.duration,
+          isActive: values.isActive,
+          bufferBeforeMinute: values.bufferBeforeMinute,
+          bufferAfterMinute: values.bufferAfterMinute,
+          price: values.price,
+          serviceModes: selectedModes,
+          practitionerIds: selectedPractitioners,
+        }),
       });
+      const res = await response.json();
 
       if (!res.success) {
         toast.error(res.error || "Failed to update service.");

@@ -4,6 +4,7 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import RichTextEditor from "../tiptap-editor/rich-text-editor";
 import { toast } from "sonner";
 
@@ -15,7 +16,10 @@ import {
   type EditResourceFormValues,
   type Resource,
 } from "@/type/resource";
-import { updateResource } from "@/data-mutate/resource";
+import {
+  removeResourceAssets,
+  uploadResourceAsset,
+} from "@/lib/storage/resource-client-upload";
 
 type EditResourceFormProps = {
   resource: Resource;
@@ -42,10 +46,50 @@ export default function EditResourceForm({
   });
 
   const onSubmit = async (values: EditResourceFormValues) => {
-    const result = await updateResource(resource.id, values);
+    const uploadedPaths: string[] = [];
+    let imageUrl: string | undefined;
+    let fileUrl: string | undefined;
 
-    if (!result.success) {
-      toast.error(result.error);
+    if (values.image) {
+      const imgUpload = await uploadResourceAsset(values.image, "images");
+      if (imgUpload.error || !imgUpload.url) {
+        toast.error(imgUpload.error || "Failed to upload image.");
+        return;
+      }
+      if (imgUpload.path) uploadedPaths.push(imgUpload.path);
+      imageUrl = imgUpload.url;
+    }
+
+    if (values.file) {
+      const fileUpload = await uploadResourceAsset(values.file, "files");
+      if (fileUpload.error || !fileUpload.url) {
+        await removeResourceAssets(uploadedPaths);
+        toast.error(fileUpload.error || "Failed to upload file.");
+        return;
+      }
+      if (fileUpload.path) uploadedPaths.push(fileUpload.path);
+      fileUrl = fileUpload.url;
+    }
+
+    const response = await fetch(`/api/resources/${resource.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: values.title,
+        description: values.description,
+        resourceCategory: values.resourceCategory,
+        resourceType: values.resourceType,
+        status: values.status,
+        content: values.content,
+        imageUrl,
+        fileUrl,
+      }),
+    });
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      await removeResourceAssets(uploadedPaths);
+      toast.error(result.error || "Failed to update resource.");
       return;
     }
 
@@ -73,24 +117,11 @@ export default function EditResourceForm({
               Title
             </label>
 
-            <input
+            <Input
               {...field}
               id="resource-form-title"
               type="text"
               placeholder="Enter resource title"
-              className="
-                w-full
-                rounded-md
-                border
-                border-input
-                bg-background
-                px-3
-                py-2
-                text-sm
-                outline-none
-                focus:ring-2
-                focus:ring-primary
-              "
             />
 
             {fieldState.error && (
@@ -153,24 +184,11 @@ export default function EditResourceForm({
               Category
             </label>
 
-            <input
+            <Input
               {...field}
               id="resource-form-category"
               type="text"
               placeholder="e.g. Anxiety, Stress Management"
-              className="
-                w-full
-                rounded-md
-                border
-                border-input
-                bg-background
-                px-3
-                py-2
-                text-sm
-                outline-none
-                focus:ring-2
-                focus:ring-primary
-              "
             />
 
             {fieldState.error && (
@@ -281,7 +299,7 @@ export default function EditResourceForm({
               Image
             </label>
 
-            <input
+            <Input
               id="resource-form-image"
               type="file"
               accept="image/*"
@@ -290,19 +308,6 @@ export default function EditResourceForm({
                 field.onChange(file);
               }}
               onBlur={field.onBlur}
-              className="
-                w-full
-                rounded-md
-                border
-                border-input
-                bg-background
-                px-3
-                py-2
-                text-sm
-                outline-none
-                focus:ring-2
-                focus:ring-primary
-              "
             />
 
             {field.value && (
@@ -337,7 +342,7 @@ export default function EditResourceForm({
               File
             </label>
 
-            <input
+            <Input
               id="resource-form-file"
               type="file"
               accept=".pdf,.doc,.docx"
@@ -346,19 +351,6 @@ export default function EditResourceForm({
                 field.onChange(file);
               }}
               onBlur={field.onBlur}
-              className="
-                w-full
-                rounded-md
-                border
-                border-input
-                bg-background
-                px-3
-                py-2
-                text-sm
-                outline-none
-                focus:ring-2
-                focus:ring-primary
-              "
             />
 
             {field.value && (

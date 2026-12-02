@@ -105,16 +105,15 @@ export function useElementRect({
 
   useEffect(() => {
     if (!enabled || !isClientSide()) {
-      setRect(initialRect)
       return
     }
 
     const targetElement = getTargetElement()
     if (!targetElement) return
 
-    updateRect()
+    const rafId = window.requestAnimationFrame(updateRect)
 
-    const cleanup: (() => void)[] = []
+    const cleanup: (() => void)[] = [() => window.cancelAnimationFrame(rafId)]
 
     if (useResizeObserver && hasResizeObserver) {
       const resizeObserver = new ResizeObserver(() => {

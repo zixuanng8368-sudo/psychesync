@@ -1,14 +1,17 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 import {
   AssessmentCalculationResult,
   AssessmentOption,
   AssessmentQuestion,
+  AssessmentSeverityRange,
+  AssessmentSubscaleCategory,
   AssessmentTemplate,
 } from "@/type/assessment";
 import { calculateAssessmentSubmission } from "@/util/assessment-scoring";
-import { createInAppNotification } from "./notification";
+import { createInAppNotificationServer } from "@/data-access/notification";
 import { NotificationType } from "@/type/notification";
 
 export type MutationResult<T = void> = {
@@ -28,8 +31,8 @@ export async function createAssessmentTemplate(input: {
   estimatedMinutes?: number;
   calculationType: string;
   formula?: string | null;
-  categories: any[];
-  globalRanges: any[];
+  categories: AssessmentSubscaleCategory[];
+  globalRanges: AssessmentSeverityRange[];
   questions: {
     question_order: number;
     prompt: string;
@@ -41,33 +44,9 @@ export async function createAssessmentTemplate(input: {
     critical_alert_threshold?: number | null;
   }[];
 }): Promise<MutationResult<{ id: string }>> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (
-    profileError ||
-    !profile ||
-    (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")
-  ) {
-    return {
-      success: false,
-      error: "Only practitioners or admins can create assessment templates.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId };
 
   // Insert template
   const { data: template, error: templateError } = await supabase
@@ -140,8 +119,8 @@ export async function updateAssessmentTemplate(
     estimatedMinutes?: number;
     calculationType: string;
     formula?: string | null;
-    categories: any[];
-    globalRanges: any[];
+    categories: AssessmentSubscaleCategory[];
+    globalRanges: AssessmentSeverityRange[];
     questions: {
       id?: string;
       question_order: number;
@@ -155,29 +134,9 @@ export async function updateAssessmentTemplate(
     }[];
   }
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")) {
-    return {
-      success: false,
-      error: "Only practitioners or administrators can update assessments.",
-    };
-  }
+  const { userProfileId, role } = await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId, role };
 
   // Check if system template: Admins are permitted to update system templates
   const { data: existing } = await supabase
@@ -264,29 +223,9 @@ export async function assignAssessment(input: {
   dueDate?: string | null;
   practitionerNotes?: string | null;
 }): Promise<MutationResult<{ id: string }>> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")) {
-    return {
-      success: false,
-      error: "Only practitioners or admins can assign assessments.",
-    };
-  }
+  const { userProfileId, role } = await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId, role };
 
   // Verify clinical access: Practitioner/Admin must have an active/past case or appointment with this client
   const [caseRes, apptRes] = await Promise.all([
@@ -332,14 +271,14 @@ export async function assignAssessment(input: {
   if (assignError || !assignment) {
     const errorMsg =
       assignError?.message ||
-      (assignError as any)?.details ||
-      (assignError as any)?.hint ||
+      assignError?.details ||
+      assignError?.hint ||
       "Failed to assign assessment.";
     console.error("Assignment error:", {
       message: assignError?.message,
-      code: (assignError as any)?.code,
-      details: (assignError as any)?.details,
-      hint: (assignError as any)?.hint,
+      code: assignError?.code,
+      details: assignError?.details,
+      hint: assignError?.hint,
       errorMsg,
     });
     return {
@@ -358,7 +297,7 @@ export async function assignAssessment(input: {
 
     const assessmentTitle = templateData?.title || "Clinical Assessment";
 
-    await createInAppNotification({
+    await createInAppNotificationServer({
       userId: input.clientId,
       title: "New Assessment Assigned",
       message: `Your practitioner has assigned you the "${assessmentTitle}" questionnaire. Please complete it when convenient.`,
@@ -391,16 +330,8 @@ export async function submitAssessmentResponse(input: {
     }
   >;
 }): Promise<MutationResult<{ responseId: string; result: AssessmentCalculationResult }>> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
+  await requireRole(["CLIENT"]);
+  const supabase = await createClient();
 
   // 1. Fetch assignment and template details
   const { data: assignment, error: assignmentError } = await supabase
@@ -475,9 +406,9 @@ export async function submitAssessmentResponse(input: {
   if (responseError || !responseRecord) {
     console.error("Error creating assessment response:", {
       message: responseError?.message,
-      code: (responseError as any)?.code,
-      details: (responseError as any)?.details,
-      hint: (responseError as any)?.hint,
+      code: responseError?.code,
+      details: responseError?.details,
+      hint: responseError?.hint,
     });
     return {
       success: false,
@@ -529,14 +460,23 @@ export async function submitAssessmentResponse(input: {
       .single();
 
     if (assignmentData?.practitioner_id) {
-      const client = assignmentData.client as any;
+      const client = (
+        Array.isArray(assignmentData.client)
+          ? assignmentData.client[0]
+          : assignmentData.client
+      ) as { first_name?: string | null; last_name?: string | null } | null;
       const clientName = client
         ? `${client.first_name || ""} ${client.last_name || ""}`.trim() || "Client"
         : "A client";
-      const title = (assignmentData.template as any)?.title || "Assessment";
+      const template = (
+        Array.isArray(assignmentData.template)
+          ? assignmentData.template[0]
+          : assignmentData.template
+      ) as { title?: string | null } | null;
+      const title = template?.title || "Assessment";
       const isCritical = calculationResult.hasCriticalFlag;
 
-      await createInAppNotification({
+      await createInAppNotificationServer({
         userId: assignmentData.practitioner_id,
         title: isCritical
           ? "CRITICAL ALERT: Assessment Submitted"
@@ -572,29 +512,9 @@ export async function reviewAssessmentSubmission(input: {
   feedback?: string | null;
   shareWithClient: boolean;
 }): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")) {
-    return {
-      success: false,
-      error: "Only practitioners or admins can review assessment submissions.",
-    };
-  }
+  const { userProfileId, role } = await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId, role };
 
   // Update response record
   const { data: response, error: updateError } = await supabase
@@ -634,9 +554,13 @@ export async function reviewAssessmentSubmission(input: {
         .single();
 
       if (assignmentData?.client_id) {
-        const title =
-          (assignmentData.template as any)?.title || "Clinical Assessment";
-        await createInAppNotification({
+        const template = (
+          Array.isArray(assignmentData.template)
+            ? assignmentData.template[0]
+            : assignmentData.template
+        ) as { title?: string | null } | null;
+        const title = template?.title || "Clinical Assessment";
+        await createInAppNotificationServer({
           userId: assignmentData.client_id,
           title: "Assessment Feedback Available",
           message: `Your practitioner has reviewed your "${title}" assessment and shared clinical feedback.`,
@@ -663,29 +587,9 @@ export async function cancelAssessmentAssignment(input: {
   assignmentId: string;
   reason?: string | null;
 }): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")) {
-    return {
-      success: false,
-      error: "Only practitioners or admins can cancel assessments.",
-    };
-  }
+  const { userProfileId, role } = await requireRole(["PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId, role };
 
   // 1. Fetch assignment details
   const { data: assignment, error: fetchError } = await supabase
@@ -749,8 +653,13 @@ export async function cancelAssessmentAssignment(input: {
 
   // 3. Dispatch in-app notification to the client
   try {
-    const title = (assignment.template as any)?.title || "Assessment";
-    await createInAppNotification({
+    const template = (
+      Array.isArray(assignment.template)
+        ? assignment.template[0]
+        : assignment.template
+    ) as { title?: string | null } | null;
+    const title = template?.title || "Assessment";
+    await createInAppNotificationServer({
       userId: assignment.client_id,
       title: "Assessment Assignment Cancelled",
       message: `Your practitioner has cancelled the "${title}" questionnaire assignment.`,

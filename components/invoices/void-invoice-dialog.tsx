@@ -12,7 +12,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { AlertTriangle, Ban, Loader2 } from "lucide-react";
 import { toast } from "sonner";
-import { voidInvoice } from "@/data-mutate/billing";
 import { formatInvoiceNumber } from "@/type/billing";
 
 interface VoidInvoiceDialogProps {
@@ -40,9 +39,12 @@ export function VoidInvoiceDialog({
 
     startTransition(async () => {
       try {
-        const result = await voidInvoice(invoiceId);
+        const res = await fetch(`/api/invoices/${invoiceId}/void`, {
+          method: "POST",
+        });
+        const result = await res.json();
 
-        if (!result.success) {
+        if (!res.ok || !result.success) {
           toast.error(result.error || "Failed to void invoice.");
           return;
         }

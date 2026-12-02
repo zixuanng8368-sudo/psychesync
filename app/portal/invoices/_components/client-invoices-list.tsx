@@ -8,7 +8,6 @@ import {
   CheckCircle2,
   Clock,
   Download,
-  ExternalLink,
   Receipt,
   FileSpreadsheet,
   ArrowRight,
@@ -79,7 +78,7 @@ export function ClientInvoicesList({
 
       toast.info("Redirecting to ToyyibPay secure gateway...");
       // Redirect to ToyyibPay Sandbox
-      window.location.href = json.checkoutUrl;
+      window.location.assign(json.checkoutUrl);
     } catch (err) {
       console.error("Error creating ToyyibPay bill:", err);
       toast.error("Failed to connect to payment gateway.");

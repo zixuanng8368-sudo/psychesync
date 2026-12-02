@@ -5,7 +5,6 @@ import { Stethoscope, Save, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import RichTextEditor from "@/components/tiptap-editor/rich-text-editor";
 import { JSONContent } from "@tiptap/react";
-import { updateCase } from "@/data-mutate/case";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -57,12 +56,14 @@ export function DiagnosisEditor({
 
     startSaving(async () => {
       const serialized = content ? JSON.stringify(content) : null;
-      const res = await updateCase({
-        caseId,
-        diagnosis: serialized,
+      const response = await fetch(`/api/cases/${caseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ diagnosis: serialized }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to save diagnosis.");
         return;
       }

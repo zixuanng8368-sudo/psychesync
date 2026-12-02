@@ -14,7 +14,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { createWalkInClient } from "@/data-mutate/client";
 import { toast } from "sonner";
 
 interface NewClientDialogProps {
@@ -83,21 +82,26 @@ export function NewClientDialog({ trigger }: Readonly<NewClientDialogProps>) {
     }
 
     startSubmitting(async () => {
-      const res = await createWalkInClient({
-        firstName,
-        middleName,
-        lastName,
-        phoneNumber,
-        email,
-        identificationNumber,
-        gender,
-        maritalStatus,
-        race,
-        religion,
-        emergencyContactName,
-        emergencyContactRelationship,
-        emergencyContactPhone,
+      const response = await fetch("/api/clients", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName,
+          middleName,
+          lastName,
+          phoneNumber,
+          email,
+          identificationNumber,
+          gender,
+          maritalStatus,
+          race,
+          religion,
+          emergencyContactName,
+          emergencyContactRelationship,
+          emergencyContactPhone,
+        }),
       });
+      const res = await response.json();
 
       if (!res.success || !res.data) {
         toast.error(res.error ?? "Failed to create walk-in client.");

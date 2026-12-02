@@ -25,7 +25,6 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { UnbilledAppointmentItem, CustomLineItemInput } from "@/type/billing";
-import { createInvoice } from "@/data-mutate/billing";
 import { formatDate } from "@/util/formatter";
 
 interface ClinicServiceOption {
@@ -204,19 +203,24 @@ export function CreateInvoiceDialog({
     startTransition(async () => {
       try {
         // Direct client mutation without server route handler or admin privilege
-        const result = await createInvoice({
-          clientId,
-          appointmentIds: selectedApptIds,
-          customItems: customItems.map((c) => ({
-            description: c.description.trim(),
-            quantity: Number(c.quantity) || 1,
-            unit_price: Number(c.unit_price) || 0,
-          })),
-          discountPercentage: Number(discountPercent) || 0,
-          invoiceDate,
+        const response = await fetch("/api/invoices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId,
+            appointmentIds: selectedApptIds,
+            customItems: customItems.map((c) => ({
+              description: c.description.trim(),
+              quantity: Number(c.quantity) || 1,
+              unit_price: Number(c.unit_price) || 0,
+            })),
+            discountPercentage: Number(discountPercent) || 0,
+            invoiceDate,
+          }),
         });
+        const result = await response.json();
 
-        if (!result.success || !result.data) {
+        if (!response.ok || !result.success || !result.data) {
           toast.error(result.error || "Failed to create invoice.");
           return;
         }

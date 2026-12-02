@@ -39,3 +39,17 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# sql
+*.sql
+
+# txt
+*.txt
+
+# generated AI docs & rules
+AGENTS.md
+docs/modules/*.md
+docs/test-cases/*.md
+
+# database schema snapshots (last 3 days)
+.db-snapshots/

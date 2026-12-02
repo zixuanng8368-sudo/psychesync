@@ -5,21 +5,15 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
-  CheckCircle,
-  Clock,
   User,
-  Share2,
   Save,
   Loader2,
-  FileText,
   BarChart2,
-  Calendar,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { AssessmentResponse } from "@/type/assessment";
-import { reviewAssessmentSubmission } from "@/data-mutate/assessment";
 import { toast } from "sonner";
 import { formatFullName } from "@/util/formatter";
 import {
@@ -68,13 +62,20 @@ export function SubmissionReviewView({ response }: Readonly<SubmissionReviewView
 
   const handleSaveReview = () => {
     startSubmitting(async () => {
-      const res = await reviewAssessmentSubmission({
-        responseId: response.id,
-        feedback: feedback.trim() || null,
-        shareWithClient,
-      });
+      const fetchRes = await fetch(
+        `/api/assessments/submissions/${response.id}/review`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            feedback: feedback.trim() || null,
+            shareWithClient,
+          }),
+        },
+      );
+      const res = await fetchRes.json();
 
-      if (res.success) {
+      if (fetchRes.ok && res.success) {
         toast.success("Assessment review saved successfully.");
         router.refresh();
       } else {
@@ -207,7 +208,7 @@ export function SubmissionReviewView({ response }: Readonly<SubmissionReviewView
                 <XAxis dataKey="name" tick={{ fontSize: 12 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip
-                  formatter={(val: any) => [`${val} points`, "Score"]}
+                  formatter={(val) => [`${val ?? 0} points`, "Score"]}
                   contentStyle={{
                     backgroundColor: "var(--card)",
                     borderColor: "var(--border)",

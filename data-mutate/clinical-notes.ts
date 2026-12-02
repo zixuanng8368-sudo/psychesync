@@ -1,6 +1,7 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 import { SoapNoteFormValues } from "@/type/clinical-notes";
 
 export type MutationResult<T = void> = {
@@ -16,29 +17,9 @@ export type MutationResult<T = void> = {
 export async function saveClinicalNoteDraft(
   input: SoapNoteFormValues,
 ): Promise<MutationResult<{ id: string }>> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || profile.role !== "PRACTITIONER") {
-    return {
-      success: false,
-      error: "Only practitioners can author clinical session notes.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId };
 
   // Check if a note already exists for this appointment
   const { data: existingNote } = await supabase
@@ -115,29 +96,9 @@ export async function saveClinicalNoteDraft(
 export async function lockClinicalNote(
   noteId: string,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || profile.role !== "PRACTITIONER") {
-    return {
-      success: false,
-      error: "Only practitioners can lock clinical session notes.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId };
 
   const now = new Date().toISOString();
 

@@ -14,7 +14,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { updateClientProfile } from "@/data-mutate/client";
 import { ClientProfileRecord } from "@/type/clients";
 import { toast } from "sonner";
 
@@ -43,15 +42,23 @@ export default function EditDemographicsDialog({
     e.preventDefault();
 
     startSubmitting(async () => {
-      const res = await updateClientProfile(clientId, {
-        dateOfBirth: dateOfBirth || null,
-        gender: gender || null,
-        maritalStatus: maritalStatus || null,
-        race: race || null,
-        religion: religion || null,
+      const response = await fetch(`/api/clients/${clientId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          section: "profile",
+          input: {
+            dateOfBirth: dateOfBirth || null,
+            gender: gender || null,
+            maritalStatus: maritalStatus || null,
+            race: race || null,
+            religion: religion || null,
+          },
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to update client demographics.");
         return;
       }

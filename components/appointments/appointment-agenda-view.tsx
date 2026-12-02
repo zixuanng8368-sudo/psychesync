@@ -4,16 +4,10 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import {
   Calendar as CalendarIcon,
-  Clock,
   Video,
   Building2,
-  User,
   Search,
-  Filter,
   ExternalLink,
-  ChevronRight,
-  Briefcase,
-  AlertCircle,
   CheckCircle,
   XCircle,
   AlertTriangle,
@@ -22,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
-  formatDate,
   formatTime,
   formatFullName,
   formatPrice,

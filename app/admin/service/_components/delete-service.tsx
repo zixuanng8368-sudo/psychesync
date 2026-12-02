@@ -16,7 +16,6 @@ import {
 } from "@/components/ui/dialog";
 
 import { Button } from "@/components/ui/button";
-import { deleteService } from "@/data-mutate/service";
 
 interface DeleteServiceDialogProps {
   serviceId: string;
@@ -36,9 +35,14 @@ export default function DeleteServiceDialog({
     setLoading(true);
 
     try {
-      const res = await deleteService(serviceId);
+      const response = await fetch("/api/admin/service", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: serviceId }),
+      });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to delete service.");
         return;
       }

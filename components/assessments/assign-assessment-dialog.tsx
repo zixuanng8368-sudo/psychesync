@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ClipboardList, Loader2, Calendar } from "lucide-react";
+import { ClipboardList, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -15,7 +15,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { AssessmentTemplate } from "@/type/assessment";
-import { assignAssessment } from "@/data-mutate/assessment";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -87,15 +86,20 @@ export function AssignAssessmentDialog({
     }
 
     startSubmitting(async () => {
-      const res = await assignAssessment({
-        templateId: targetTemplateId,
-        clientId: selectedClientId,
-        caseId: selectedCaseId || null,
-        dueDate: dueDate ? new Date(dueDate).toISOString() : null,
-        practitionerNotes: practitionerNotes.trim() || null,
+      const response = await fetch("/api/assessments/assignments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          templateId: targetTemplateId,
+          clientId: selectedClientId,
+          caseId: selectedCaseId || null,
+          dueDate: dueDate ? new Date(dueDate).toISOString() : null,
+          practitionerNotes: practitionerNotes.trim() || null,
+        }),
       });
+      const res = await response.json();
 
-      if (res.success && res.data) {
+      if (response.ok && res.success && res.data) {
         toast.success(
           `Assigned "${activeTemplate?.title || "Assessment"}" successfully.`
         );

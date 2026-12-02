@@ -39,7 +39,6 @@ import { AudioWaveform } from "./audio-waveform";
 import { DeviceSettingsDialog } from "./device-settings-dialog";
 import { TelehealthWaitingRoom } from "./telehealth-waiting-room";
 import { SoapNoteEditor, SoapNoteEditorHandle } from "@/components/clinical-notes/soap-note-editor";
-import { updateAppointmentStatus } from "@/data-mutate/appointment";
 import { AppointmentItem } from "@/type/appointment";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
@@ -94,7 +93,6 @@ export function TelehealthRoom({
   appointment,
   currentUserId,
   currentUserName,
-  partnerProfileId,
   partnerName,
   partnerImage,
   isPractitioner,
@@ -277,8 +275,13 @@ export function TelehealthRoom({
         }
       }
 
-      const res = await updateAppointmentStatus(appointment.id, "COMPLETED");
-      if (!res.success) {
+      const response = await fetch(`/api/appointments/${appointment.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "COMPLETED" }),
+      });
+      const res = await response.json();
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to finalize appointment status.");
         return;
       }
@@ -291,8 +294,13 @@ export function TelehealthRoom({
   // Practitioner Action: End Consultation without Saving Notes
   const handleEndWithoutSaving = () => {
     startEnding(async () => {
-      const res = await updateAppointmentStatus(appointment.id, "COMPLETED");
-      if (!res.success) {
+      const response = await fetch(`/api/appointments/${appointment.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: "COMPLETED" }),
+      });
+      const res = await response.json();
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to finalize appointment status.");
         return;
       }

@@ -11,12 +11,6 @@ import React, {
 } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { InAppNotification, NotificationType } from "@/type/notification";
-import {
-  markNotificationAsRead as mutateMarkAsRead,
-  markAllNotificationsAsRead as mutateMarkAllAsRead,
-  deleteNotification as mutateDeleteNotification,
-  clearAllNotifications as mutateClearAllNotifications,
-} from "@/data-mutate/notification";
 import { toast } from "sonner";
 
 interface NotificationContextValue {
@@ -259,8 +253,11 @@ export function NotificationProvider({
       );
       setUnreadCount((prev) => Math.max(0, prev - 1));
 
-      const res = await mutateMarkAsRead(id, userProfileId);
-      if (!res.success) {
+      const response = await fetch(`/api/notifications/${id}`, {
+        method: "PATCH",
+      });
+      const res = await response.json();
+      if (!response.ok || !res.success) {
         setNotifications((prev) =>
           prev.map((n) =>
             n.id === id ? { ...n, is_read: false, read_at: null } : n,
@@ -270,7 +267,7 @@ export function NotificationProvider({
         toast.error(res.error || "Failed to update notification.");
       }
     },
-    [notifications, userProfileId],
+    [notifications],
   );
 
   // Mark all notifications as read
@@ -287,13 +284,16 @@ export function NotificationProvider({
     );
     setUnreadCount(0);
 
-    const res = await mutateMarkAllAsRead(userProfileId);
-    if (!res.success) {
+    const response = await fetch("/api/notifications", {
+      method: "PATCH",
+    });
+    const res = await response.json();
+    if (!response.ok || !res.success) {
       setNotifications(previousNotifications);
       setUnreadCount(previousUnread);
       toast.error(res.error || "Failed to mark all as read.");
     }
-  }, [notifications, unreadCount, userProfileId]);
+  }, [notifications, unreadCount]);
 
   // Delete single notification with optimistic update and rollback
   const deleteNotification = useCallback(
@@ -308,8 +308,11 @@ export function NotificationProvider({
       }
       setTotalCount((prev) => Math.max(0, prev - 1));
 
-      const res = await mutateDeleteNotification(id, userProfileId);
-      if (!res.success) {
+      const response = await fetch(`/api/notifications/${id}`, {
+        method: "DELETE",
+      });
+      const res = await response.json();
+      if (!response.ok || !res.success) {
         // Rollback state if server/DB delete failed
         setNotifications((prev) => {
           if (prev.some((n) => n.id === id)) return prev;
@@ -325,7 +328,7 @@ export function NotificationProvider({
         toast.error(res.error || "Failed to delete notification.");
       }
     },
-    [notifications, userProfileId],
+    [notifications],
   );
 
   // Clear all notifications with optimistic update and rollback
@@ -339,15 +342,18 @@ export function NotificationProvider({
     setTotalCount(0);
     setHasMore(false);
 
-    const res = await mutateClearAllNotifications(userProfileId);
-    if (!res.success) {
+    const response = await fetch("/api/notifications", {
+      method: "DELETE",
+    });
+    const res = await response.json();
+    if (!response.ok || !res.success) {
       setNotifications(previousNotifications);
       setUnreadCount(previousUnread);
       setTotalCount(previousTotal);
       setHasMore(previousTotal > previousNotifications.length);
       toast.error(res.error || "Failed to clear notifications.");
     }
-  }, [notifications, unreadCount, totalCount, userProfileId]);
+  }, [notifications, unreadCount, totalCount]);
 
   // Realtime subscription - single channel per provider
   useEffect(() => {

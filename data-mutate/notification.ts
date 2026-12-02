@@ -1,39 +1,14 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
+import { createInAppNotificationServer } from "@/data-access/notification";
 import { CreateNotificationInput, NotificationType } from "@/type/notification";
 
 export type NotificationMutationResult = {
   success: boolean;
   error?: string | null;
 };
-
-async function getCurrentUserProfileId(): Promise<{
-  profileId: string | null;
-  error: string | null;
-}> {
-  const supabase = createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { profileId: null, error: "You must be signed in." };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("user_profile")
-    .select("id")
-    .eq("user_id", user.id)
-    .single();
-
-  if (profileError || !profile) {
-    return { profileId: null, error: "Unable to find user profile." };
-  }
-
-  return { profileId: profile.id, error: null };
-}
 
 /**
  * Marks a specific in-app notification as read.
@@ -42,17 +17,9 @@ export async function markNotificationAsRead(
   notificationId: number,
   providedProfileId?: string,
 ): Promise<NotificationMutationResult> {
-  const supabase = createClient();
-  let profileId = providedProfileId;
-
-  if (!profileId) {
-    const { profileId: currentProfileId, error: profileError } =
-      await getCurrentUserProfileId();
-    if (profileError || !currentProfileId) {
-      return { success: false, error: profileError || "Authentication required." };
-    }
-    profileId = currentProfileId;
-  }
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER", "ADMIN"]);
+  const profileId = providedProfileId || userProfileId;
+  const supabase = await createClient();
 
   const now = new Date().toISOString();
   const { error } = await supabase
@@ -79,17 +46,9 @@ export async function markNotificationAsRead(
 export async function markAllNotificationsAsRead(
   providedProfileId?: string,
 ): Promise<NotificationMutationResult> {
-  const supabase = createClient();
-  let profileId = providedProfileId;
-
-  if (!profileId) {
-    const { profileId: currentProfileId, error: profileError } =
-      await getCurrentUserProfileId();
-    if (profileError || !currentProfileId) {
-      return { success: false, error: profileError || "Authentication required." };
-    }
-    profileId = currentProfileId;
-  }
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER", "ADMIN"]);
+  const profileId = providedProfileId || userProfileId;
+  const supabase = await createClient();
 
   const now = new Date().toISOString();
   const { error } = await supabase
@@ -117,17 +76,9 @@ export async function deleteNotification(
   notificationId: number,
   providedProfileId?: string,
 ): Promise<NotificationMutationResult> {
-  const supabase = createClient();
-  let profileId = providedProfileId;
-
-  if (!profileId) {
-    const { profileId: currentProfileId, error: profileError } =
-      await getCurrentUserProfileId();
-    if (profileError || !currentProfileId) {
-      return { success: false, error: profileError || "Authentication required." };
-    }
-    profileId = currentProfileId;
-  }
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER", "ADMIN"]);
+  const profileId = providedProfileId || userProfileId;
+  const supabase = await createClient();
 
   const { data, error } = await supabase
     .from("notification")
@@ -142,9 +93,6 @@ export async function deleteNotification(
   }
 
   if (!data || data.length === 0) {
-    console.warn(
-      `Delete notification ${notificationId} returned 0 rows affected. RLS DELETE policy may be missing or mismatched profile.`,
-    );
     return {
       success: false,
       error:
@@ -161,17 +109,9 @@ export async function deleteNotification(
 export async function clearAllNotifications(
   providedProfileId?: string,
 ): Promise<NotificationMutationResult> {
-  const supabase = createClient();
-  let profileId = providedProfileId;
-
-  if (!profileId) {
-    const { profileId: currentProfileId, error: profileError } =
-      await getCurrentUserProfileId();
-    if (profileError || !currentProfileId) {
-      return { success: false, error: profileError || "Authentication required." };
-    }
-    profileId = currentProfileId;
-  }
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER", "ADMIN"]);
+  const profileId = providedProfileId || userProfileId;
+  const supabase = await createClient();
 
   const { error } = await supabase
     .from("notification")
@@ -186,70 +126,10 @@ export async function clearAllNotifications(
   return { success: true };
 }
 
-/**
- * Creates and dispatches an in-app notification to any target user.
- * Operates strictly within caller RLS context without server admin bypass:
- * 1. Invokes the PostgreSQL function (RPC) `send_in_app_notification`
- * 2. Falls back to direct client table insertion (validated by RLS "Authenticated users can insert notifications" policy)
- */
 export async function createInAppNotification(
   input: CreateNotificationInput,
 ): Promise<NotificationMutationResult> {
-  const supabase = createClient();
-
-  // 1. Invoke the database server function (RPC) if present
-  const { error: rpcError } = await supabase.rpc("send_in_app_notification", {
-    p_user_id: input.userId,
-    p_title: input.title,
-    p_message: input.message,
-    p_notification_type: input.notificationType ?? NotificationType.GENERAL,
-    p_link: input.link || null,
-  });
-
-  if (!rpcError) {
-    return { success: true };
-  }
-
-  // 2. Direct client insert fallback (validated by RLS policy)
-  const payload: Record<string, unknown> = {
-    user_id: input.userId,
-    title: input.title,
-    message: input.message,
-    notification_type: input.notificationType ?? NotificationType.GENERAL,
-    is_read: false,
-    created_at: new Date().toISOString(),
-  };
-
-  if (input.link) {
-    payload.link = input.link;
-  }
-
-  let { error: insertError } = await supabase.from("notification").insert(payload);
-
-  // Retry without link column if missing from legacy schema
-  if (insertError && insertError.code === "42703" && "link" in payload) {
-    delete payload.link;
-    const retry = await supabase.from("notification").insert(payload);
-    insertError = retry.error;
-  }
-
-  if (!insertError) {
-    return { success: true };
-  }
-
-  const errorMsg =
-    insertError?.message ||
-    rpcError?.message ||
-    "Failed to dispatch in-app notification.";
-
-  console.error("Failed to create in-app notification:", {
-    message: errorMsg,
-    code: insertError?.code || rpcError?.code,
-    details: insertError?.details || rpcError?.details,
-    hint: insertError?.hint || rpcError?.hint,
-  });
-
-  return { success: false, error: errorMsg };
+  return createInAppNotificationServer(input);
 }
 
 export interface NotifyTelehealthJoinedInput {
@@ -263,17 +143,16 @@ const joinDebounceMap = new Map<string, number>();
 
 /**
  * Dispatches an in-app notification when a practitioner or client enters the telehealth consultation room.
- * Operates purely client-side via createInAppNotification without server route handlers or admin bypass.
- * Employs in-memory debouncing to strictly prevent duplicate notifications across rapid joins.
  */
 export async function notifyTelehealthParticipantJoined(
   input: NotifyTelehealthJoinedInput,
 ): Promise<NotificationMutationResult> {
+  await requireRole(["CLIENT", "PRACTITIONER"]);
+
   const debounceKey = `${input.recipientProfileId}:${input.appointmentId}`;
   const now = Date.now();
   const lastDispatched = joinDebounceMap.get(debounceKey);
 
-  // Suppress duplicate join notifications dispatched within 2 minutes (120,000 ms)
   if (lastDispatched && now - lastDispatched < 120000) {
     return { success: true };
   }
@@ -290,7 +169,7 @@ export async function notifyTelehealthParticipantJoined(
   const message = `${input.senderName} has entered the consultation room for your appointment.`;
 
   try {
-    return await createInAppNotification({
+    return await createInAppNotificationServer({
       userId: input.recipientProfileId,
       title,
       message,

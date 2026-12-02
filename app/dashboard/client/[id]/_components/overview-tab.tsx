@@ -42,7 +42,6 @@ export default function OverviewTab({
   clientName,
   cases,
   appointments,
-  profile,
   financialSummary,
   onNavigateTab,
 }: Readonly<OverviewTabProps>) {

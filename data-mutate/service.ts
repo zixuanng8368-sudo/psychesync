@@ -1,6 +1,7 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 import {
   CreateServiceInput,
   MutationResult,
@@ -14,31 +15,9 @@ import {
 export async function createService(
   input: CreateServiceInput,
 ): Promise<MutationResult<{ id: string }>> {
-  const supabase = createClient();
-
   try {
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
-
-    // Verify admin role
-    const { data: profile, error: profileError } = await supabase
-      .from("user_profile")
-      .select("id, role")
-      .eq("user_id", user.id)
-      .single();
-
-    if (profileError || !profile || profile.role !== "ADMIN") {
-      return {
-        success: false,
-        error: "Only administrators can create services.",
-      };
-    }
+    await requireRole(["ADMIN"]);
+    const supabase = await createClient();
 
     // 1. Insert main service record
     const { data: service, error: serviceError } = await supabase
@@ -118,30 +97,9 @@ export async function createService(
 export async function updateService(
   input: UpdateServiceInput,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
   try {
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
-
-    const { data: profile, error: profileError } = await supabase
-      .from("user_profile")
-      .select("id, role")
-      .eq("user_id", user.id)
-      .single();
-
-    if (profileError || !profile || profile.role !== "ADMIN") {
-      return {
-        success: false,
-        error: "Only administrators can update services.",
-      };
-    }
+    await requireRole(["ADMIN"]);
+    const supabase = await createClient();
 
     // 1. Update main service record
     const { error: serviceError } = await supabase
@@ -258,30 +216,9 @@ export async function toggleServiceStatus(
   serviceId: string,
   isActive: boolean,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
   try {
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
-
-    const { data: profile, error: profileError } = await supabase
-      .from("user_profile")
-      .select("id, role")
-      .eq("user_id", user.id)
-      .single();
-
-    if (profileError || !profile || profile.role !== "ADMIN") {
-      return {
-        success: false,
-        error: "Only administrators can toggle service status.",
-      };
-    }
+    await requireRole(["ADMIN"]);
+    const supabase = await createClient();
 
     const { error } = await supabase
       .from("service")
@@ -312,30 +249,9 @@ export async function toggleServiceStatus(
 export async function deleteService(
   serviceId: string,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
   try {
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
-
-    const { data: profile, error: profileError } = await supabase
-      .from("user_profile")
-      .select("id, role")
-      .eq("user_id", user.id)
-      .single();
-
-    if (profileError || !profile || profile.role !== "ADMIN") {
-      return {
-        success: false,
-        error: "Only administrators can delete services.",
-      };
-    }
+    await requireRole(["ADMIN"]);
+    const supabase = await createClient();
 
     const { error } = await supabase
       .from("service")

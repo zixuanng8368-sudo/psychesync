@@ -1,14 +1,8 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import {
-  ClipboardList,
-  Calendar,
-  CheckCircle,
-  Clock,
   ArrowRight,
-  TrendingDown,
   BarChart2,
   LineChart as LineChartIcon,
 } from "lucide-react";
@@ -109,10 +103,13 @@ export default function AssessmentsTab({
                 <XAxis dataKey="date" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip
-                  formatter={(val: any, name: any, item: any) => [
-                    `${val} pts (${item.payload.severityLabel})`,
-                    item.payload.assessmentTitle,
-                  ]}
+                  formatter={(val, _name, item) => {
+                    const payload = (item as { payload?: { severityLabel?: string; assessmentTitle?: string } } | undefined)?.payload;
+                    return [
+                      `${val ?? 0} pts (${payload?.severityLabel ?? ""})`,
+                      payload?.assessmentTitle ?? "",
+                    ];
+                  }}
                   contentStyle={{
                     backgroundColor: "var(--card)",
                     borderColor: "var(--border)",
@@ -156,7 +153,7 @@ export default function AssessmentsTab({
                 <XAxis dataKey="name" tick={{ fontSize: 11 }} />
                 <YAxis tick={{ fontSize: 11 }} />
                 <Tooltip
-                  formatter={(val: any) => [`${val} points`, "Score"]}
+                  formatter={(val) => [`${val ?? 0} points`, "Score"]}
                   contentStyle={{
                     backgroundColor: "var(--card)",
                     borderColor: "var(--border)",

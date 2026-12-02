@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import RichTextEditor from "../tiptap-editor/rich-text-editor";
 import { toast } from "sonner";
 
@@ -16,7 +17,10 @@ import {
 
 
 import { useRouter } from "next/navigation";
-import { createResource } from "@/data-mutate/resource";
+import {
+  removeResourceAssets,
+  uploadResourceAsset,
+} from "@/lib/storage/resource-client-upload";
 
 export default function ResourceForm() {
   const router = useRouter()
@@ -45,10 +49,46 @@ export default function ResourceForm() {
   });
 
   async function onSubmit(values: ResourceFormValues) {
-    const result = await createResource(values);
+    const uploadedPaths: string[] = [];
 
-    if (!result.success) {
-      toast.error(result.error);
+    const imgUpload = await uploadResourceAsset(values.image, "images");
+    if (imgUpload.error || !imgUpload.url) {
+      toast.error(imgUpload.error || "Failed to upload resource image.");
+      return;
+    }
+    if (imgUpload.path) uploadedPaths.push(imgUpload.path);
+
+    let fileUrl: string | null = null;
+    if (values.file) {
+      const fileUpload = await uploadResourceAsset(values.file, "files");
+      if (fileUpload.error) {
+        await removeResourceAssets(uploadedPaths);
+        toast.error(fileUpload.error);
+        return;
+      }
+      if (fileUpload.path) uploadedPaths.push(fileUpload.path);
+      fileUrl = fileUpload.url;
+    }
+
+    const response = await fetch("/api/resources", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: values.title,
+        description: values.description,
+        resourceCategory: values.resourceCategory,
+        resourceType: values.resourceType,
+        status: values.status,
+        content: values.content,
+        imageUrl: imgUpload.url,
+        fileUrl,
+      }),
+    });
+    const result = await response.json();
+
+    if (!response.ok || !result.success) {
+      await removeResourceAssets(uploadedPaths);
+      toast.error(result.error || "Failed to create resource.");
       return;
     }
 
@@ -78,16 +118,11 @@ export default function ResourceForm() {
               Title
             </label>
 
-            <input
+            <Input
               {...field}
               id="resource-form-title"
               type="text"
               placeholder="Enter resource title"
-              className="
-                w-full rounded-md border border-input
-                bg-background px-3 py-2 text-sm
-                outline-none focus:ring-2 focus:ring-primary
-              "
             />
 
             {fieldState.error && (
@@ -146,16 +181,11 @@ export default function ResourceForm() {
               Category
             </label>
 
-            <input
+            <Input
               {...field}
               id="resource-form-category"
               type="text"
               placeholder="e.g. Anxiety, Stress Management"
-              className="
-                w-full rounded-md border border-input
-                bg-background px-3 py-2 text-sm
-                outline-none focus:ring-2 focus:ring-primary
-              "
             />
 
             {fieldState.error && (
@@ -256,7 +286,7 @@ export default function ResourceForm() {
               Image
             </label>
 
-            <input
+            <Input
               id="resource-form-image"
               type="file"
               key={formKey}
@@ -266,11 +296,6 @@ export default function ResourceForm() {
                 field.onChange(file);
               }}
               onBlur={field.onBlur}
-              className="
-                w-full rounded-md border border-input
-                bg-background px-3 py-2 text-sm
-                outline-none focus:ring-2 focus:ring-primary
-              "
             />
 
             {field.value && (
@@ -301,7 +326,7 @@ export default function ResourceForm() {
               File
             </label>
 
-            <input
+            <Input
               id="resource-form-file"
               type="file"
               key={formKey}
@@ -310,11 +335,6 @@ export default function ResourceForm() {
                 const file = event.target.files?.[0];
                 field.onChange(file);
               }}
-              className="
-                w-full rounded-md border border-input
-                bg-background px-3 py-2 text-sm
-                outline-none focus:ring-2 focus:ring-primary
-              "
             />
 
             {field.value && (

@@ -5,7 +5,6 @@ import {
   Lock,
   User,
   Calendar,
-  ShieldCheck,
   FileText,
 } from "lucide-react";
 import { ClientDossierCase } from "@/type/clients";

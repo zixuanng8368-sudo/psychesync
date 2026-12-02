@@ -10,12 +10,10 @@ import {
   Building2,
   Clock,
   User,
-  ExternalLink,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatTime, formatFullName } from "@/util/formatter";
 import { AppointmentItem } from "@/type/appointment";
-import { AppointmentAnalytics } from "./appointment-analytics";
 import { AppointmentAgendaView } from "./appointment-agenda-view";
 
 type ViewMode = "1-day" | "3-day" | "1-week";
@@ -115,17 +113,6 @@ export function AppointmentCalendar({
     );
     return `${first} – ${last}`;
   }, [visibleDays]);
-
-  // Filter appointments for visible days to power dynamic charts
-  const visibleDayStrings = useMemo(() => {
-    return new Set(visibleDays.map((d) => toLocalDateString(d)));
-  }, [visibleDays]);
-
-  const filteredAppointments = useMemo(() => {
-    return initialAppointments.filter((a) =>
-      visibleDayStrings.has(a.appointment_date),
-    );
-  }, [initialAppointments, visibleDayStrings]);
 
   // Navigation handlers
   const handlePrev = () => {

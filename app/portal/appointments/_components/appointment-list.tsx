@@ -32,10 +32,11 @@ export function AppointmentList({
   // Local state for immediate typing responsiveness
   const [searchQuery, setSearchQuery] = useState(urlSearch);
 
-  // Sync urlSearch into local searchQuery if URL changed externally
-  useEffect(() => {
+  const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
+  if (urlSearch !== prevUrlSearch) {
+    setPrevUrlSearch(urlSearch);
     setSearchQuery(urlSearch);
-  }, [urlSearch]);
+  }
 
   // Helper to update URL search parameters
   const updateUrl = useCallback(

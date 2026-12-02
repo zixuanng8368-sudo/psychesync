@@ -94,7 +94,7 @@ export const getAssessmentTemplates = cache(
       }
 
       const enriched: AssessmentTemplate[] = (data || [])
-        .map((t: any) => ({
+        .map((t) => ({
           ...t,
           creator: Array.isArray(t.creator) ? t.creator[0] || null : t.creator || null,
           question_count: questionCounts[t.id] || 0,
@@ -117,9 +117,12 @@ export const getAssessmentTemplates = cache(
         });
 
       return { data: enriched, error: null };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Exception in getAssessmentTemplates:", err);
-      return { data: [], error: err.message || "Failed to fetch templates" };
+      return {
+        data: [],
+        error: err instanceof Error ? err.message : "Failed to fetch templates",
+      };
     }
   }
 );
@@ -161,9 +164,12 @@ export const getAssessmentTemplateById = cache(
         },
         error: null,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Exception in getAssessmentTemplateById:", err);
-      return { data: null, error: err.message || "Failed to fetch template" };
+      return {
+        data: null,
+        error: err instanceof Error ? err.message : "Failed to fetch template",
+      };
     }
   }
 );
@@ -274,7 +280,7 @@ export const getAssessmentAssignments = cache(
       }
 
       // Format response (Supabase returns array for 1-to-1 if not explicitly unwrapped)
-      const formatted: AssessmentAssignment[] = (data || []).map((item: any) => ({
+      const formatted: AssessmentAssignment[] = (data || []).map((item) => ({
         ...item,
         client: Array.isArray(item.client) ? item.client[0] || null : item.client || null,
         practitioner: Array.isArray(item.practitioner) ? item.practitioner[0] || null : item.practitioner || null,
@@ -282,12 +288,15 @@ export const getAssessmentAssignments = cache(
         response: Array.isArray(item.response)
           ? item.response[0] || null
           : item.response || null,
-      }));
+      })) as unknown as AssessmentAssignment[];
 
       return { data: formatted, error: null };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Exception in getAssessmentAssignments:", err);
-      return { data: [], error: err.message || "Failed to fetch assignments" };
+      return {
+        data: [],
+        error: err instanceof Error ? err.message : "Failed to fetch assignments",
+      };
     }
   }
 );
@@ -404,13 +413,16 @@ export const getAssessmentAssignmentById = cache(
           ...assignment,
           client: client || null,
           practitioner: practitioner || null,
-          template: fullTemplate as any,
-        },
+          template: fullTemplate as unknown as AssessmentTemplate | null,
+        } as unknown as AssessmentAssignment,
         error: null,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Exception in getAssessmentAssignmentById:", err);
-      return { data: null, error: err.message || "Failed to fetch assignment" };
+      return {
+        data: null,
+        error: err instanceof Error ? err.message : "Failed to fetch assignment",
+      };
     }
   }
 );
@@ -520,21 +532,25 @@ export const getAssessmentResponseDetails = cache(
       }
 
       // Sort items by question_order
-      const sortedItems = (items || []).sort(
-        (a: any, b: any) =>
-          (a.question?.question_order ?? 0) - (b.question?.question_order ?? 0)
-      );
+      const sortedItems = (items || []).sort((a, b) => {
+        const orderA = (a as unknown as { question?: { question_order?: number } | null }).question?.question_order ?? 0;
+        const orderB = (b as unknown as { question?: { question_order?: number } | null }).question?.question_order ?? 0;
+        return orderA - orderB;
+      });
 
       return {
         data: {
           ...response,
           items: sortedItems,
-        },
+        } as unknown as AssessmentResponse,
         error: null,
       };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Exception in getAssessmentResponseDetails:", err);
-      return { data: null, error: err.message || "Failed to fetch response" };
+      return {
+        data: null,
+        error: err instanceof Error ? err.message : "Failed to fetch response",
+      };
     }
   }
 );
@@ -599,7 +615,8 @@ export const getClientAssessmentTrendData = cache(
             year: "numeric",
           }),
           timestamp: dateObj.getTime(),
-          assessmentTitle: (item.template as any)?.title || "Assessment",
+          assessmentTitle:
+            (item.template as unknown as { title?: string } | null)?.title || "Assessment",
           totalScore: Number(resp.total_score) || 0,
           severityLevel: resp.severity_level || "normal",
           severityLabel: resp.interpretation_summary || "Normal",
@@ -611,9 +628,12 @@ export const getClientAssessmentTrendData = cache(
       trendPoints.sort((a, b) => a.timestamp - b.timestamp);
 
       return { data: trendPoints, error: null };
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Exception in getClientAssessmentTrendData:", err);
-      return { data: [], error: err.message || "Failed to fetch trend data" };
+      return {
+        data: [],
+        error: err instanceof Error ? err.message : "Failed to fetch trend data",
+      };
     }
   }
 );

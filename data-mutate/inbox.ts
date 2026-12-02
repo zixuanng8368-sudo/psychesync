@@ -1,6 +1,7 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 import { ConversationStatus, MessageItem } from "@/type/inbox";
 
 export type GetOrCreateConversationResult = {
@@ -20,36 +21,8 @@ export type MutationResult = {
   error?: string | null;
 };
 
-async function getCurrentUserProfileId(): Promise<{
-  profileId: string | null;
-  error: string | null;
-}> {
-  const supabase = createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { profileId: null, error: "You must be signed in." };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("user_profile")
-    .select("id")
-    .eq("user_id", user.id)
-    .single();
-
-  if (profileError || !profile) {
-    return { profileId: null, error: "Unable to find user profile." };
-  }
-
-  return { profileId: profile.id, error: null };
-}
-
 /**
  * Ensures a 1-on-1 conversation exists between client and practitioner.
- * If already existing, returns its ID; if not, inserts a new conversation row.
  */
 export async function getOrCreateConversation({
   clientId,
@@ -58,22 +31,16 @@ export async function getOrCreateConversation({
   clientId: string;
   practitionerId: string;
 }): Promise<GetOrCreateConversationResult> {
-  const supabase = createClient();
-  const { profileId, error: profileErr } = await getCurrentUserProfileId();
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER"]);
+  const supabase = await createClient();
 
-  if (profileErr || !profileId) {
-    return { success: false, error: profileErr ?? "Unauthorized" };
-  }
-
-  // Pre-validate that the calling user is one of the participants
-  if (profileId !== clientId && profileId !== practitionerId) {
+  if (userProfileId !== clientId && userProfileId !== practitionerId) {
     return {
       success: false,
       error: "You can only initiate conversations where you are a participant.",
     };
   }
 
-  // 1. Check if conversation already exists
   const { data: existing, error: fetchErr } = await supabase
     .from("conversation")
     .select("id")
@@ -89,7 +56,6 @@ export async function getOrCreateConversation({
     return { success: true, conversationId: existing.id };
   }
 
-  // 2. Create new conversation
   const { data: created, error: insertErr } = await supabase
     .from("conversation")
     .insert({
@@ -101,7 +67,6 @@ export async function getOrCreateConversation({
     .single();
 
   if (insertErr) {
-    // In case of concurrent insertion race condition
     if (insertErr.code === "23505") {
       const { data: raceExisting } = await supabase
         .from("conversation")
@@ -135,18 +100,14 @@ export async function sendMessage({
     return { success: false, error: "Message cannot be empty." };
   }
 
-  const supabase = createClient();
-  const { profileId, error: profileErr } = await getCurrentUserProfileId();
-
-  if (profileErr || !profileId) {
-    return { success: false, error: profileErr ?? "Unauthorized" };
-  }
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER"]);
+  const supabase = await createClient();
 
   const { data: inserted, error: sendErr } = await supabase
     .from("message")
     .insert({
       conversation_id: conversationId,
-      sender_id: profileId,
+      sender_id: userProfileId,
       message_text: trimmed,
     })
     .select(
@@ -187,13 +148,8 @@ export async function sendMessage({
 export async function markConversationAsRead(
   conversationId: string,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-  const { profileId, error: profileErr } = await getCurrentUserProfileId();
-
-  if (profileErr || !profileId) {
-    return { success: false, error: profileErr };
-  }
-
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER"]);
+  const supabase = await createClient();
   const nowIso = new Date().toISOString();
 
   const { error } = await supabase
@@ -203,7 +159,7 @@ export async function markConversationAsRead(
       read_at: nowIso,
     })
     .eq("conversation_id", conversationId)
-    .neq("sender_id", profileId)
+    .neq("sender_id", userProfileId)
     .eq("is_read", false);
 
   if (error) {
@@ -223,12 +179,8 @@ export async function toggleConversationStatus({
   conversationId: string;
   status: ConversationStatus;
 }): Promise<MutationResult> {
-  const supabase = createClient();
-  const { profileId, error: profileErr } = await getCurrentUserProfileId();
-
-  if (profileErr || !profileId) {
-    return { success: false, error: profileErr };
-  }
+  await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
 
   const { error } = await supabase
     .from("conversation")

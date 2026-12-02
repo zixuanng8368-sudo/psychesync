@@ -12,8 +12,6 @@ import {
   ChevronRight,
   ExternalLink,
   Calendar,
-  Clock,
-  Sparkles,
   ArrowRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";

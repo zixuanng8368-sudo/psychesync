@@ -1,10 +1,13 @@
-"use server";
+import "server-only";
 
 import { requireRole } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { DayAvailability, DAYS_OF_WEEK } from "@/type/availability";
 import { revalidatePath } from "next/cache";
 
+/**
+ * Replaces the logged-in practitioner's weekly availability schedule.
+ */
 export async function updatePractitionerAvailability(
   days: DayAvailability[],
 ): Promise<{ success: boolean; error?: string }> {
@@ -12,7 +15,6 @@ export async function updatePractitionerAvailability(
     const { userProfileId } = await requireRole(["PRACTITIONER"]);
     const supabase = await createClient();
 
-    // Validate days & time inputs
     for (const item of days) {
       if (!DAYS_OF_WEEK.includes(item.day_of_week)) {
         return {
@@ -38,7 +40,6 @@ export async function updatePractitionerAvailability(
       }
     }
 
-    // 1. Remove previous availability rules for this practitioner
     const { error: deleteError } = await supabase
       .from("availability")
       .delete()
@@ -52,7 +53,6 @@ export async function updatePractitionerAvailability(
       };
     }
 
-    // 2. Insert records for all enabled days
     const activeDays = days.filter((d) => d.is_available);
 
     if (activeDays.length > 0) {

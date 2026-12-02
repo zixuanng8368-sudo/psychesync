@@ -2,7 +2,7 @@
 
 import { useTransition } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
-import { Calendar, Filter, Printer, User, RefreshCw } from "lucide-react";
+import { Calendar, Printer, User, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PractitionerDropdownOption, ReportTimeRange } from "@/type/reports";
 

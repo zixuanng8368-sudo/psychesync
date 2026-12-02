@@ -1,7 +1,8 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
-import { createInAppNotification } from "./notification";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
+import { createInAppNotificationServer } from "@/data-access/notification";
 import { NotificationType } from "@/type/notification";
 import {
   CreateInvoiceInput,
@@ -26,34 +27,8 @@ export async function createInvoice(
 ): Promise<BillingMutationResult<{ id: string; invoiceNumber: number }>> {
   try {
     const validated = createInvoiceSchema.parse(rawInput);
-    const supabase = createClient();
-
-    // 1. Authenticate caller and check staff role
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required to issue invoices." };
-    }
-
-    const { data: profile, error: profileError } = await supabase
-      .from("user_profile")
-      .select("id, role, first_name, last_name")
-      .eq("user_id", user.id)
-      .single();
-
-    if (
-      profileError ||
-      !profile ||
-      (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")
-    ) {
-      return {
-        success: false,
-        error: "Only practitioners and clinic administrators can issue invoices.",
-      };
-    }
+    await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
 
     let subtotal = 0;
     const itemsToInsert: Array<{
@@ -205,7 +180,7 @@ export async function createInvoice(
 
     // 7. Dispatch in-app notification to client directly (without server route handler or admin bypass)
     try {
-      await createInAppNotification({
+      await createInAppNotificationServer({
         userId: validated.clientId,
         title: "New Clinical Invoice Issued",
         message: `Invoice #${insertedInvoice.invoice_number} has been issued for MYR ${totalAmount.toFixed(2)}.`,
@@ -241,23 +216,9 @@ export async function recordOfflinePayment(
 ): Promise<BillingMutationResult> {
   try {
     const validated = recordOfflinePaymentSchema.parse(rawInput);
-    const supabase = createClient();
-
-    // 1. Authenticate user
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
-
-    const { data: profile } = await supabase
-      .from("user_profile")
-      .select("id, role, first_name, last_name")
-      .eq("user_id", user.id)
-      .single();
+    const { userProfileId } = await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
+    const profile = { id: userProfileId };
 
     // 2. Fetch invoice to verify status and amount
     const { data: invoice, error: invError } = await supabase
@@ -327,7 +288,7 @@ export async function recordOfflinePayment(
     // 6. Send notification to client
     if (targetClientId) {
       try {
-        await createInAppNotification({
+        await createInAppNotificationServer({
           userId: targetClientId,
           title: "Payment Confirmed",
           message: `Your payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been recorded.`,
@@ -346,7 +307,7 @@ export async function recordOfflinePayment(
 
     if (assignedPractitionerId && assignedPractitionerId !== profile?.id) {
       try {
-        await createInAppNotification({
+        await createInAppNotificationServer({
           userId: assignedPractitionerId,
           title: `Invoice #${invoice.invoice_number} Settled`,
           message: `Payment of MYR ${validated.amountPaid.toFixed(2)} for Invoice #${invoice.invoice_number} has been settled in full.`,
@@ -375,33 +336,9 @@ export async function recordOfflinePayment(
  */
 export async function voidInvoice(invoiceId: string): Promise<BillingMutationResult> {
   try {
-    const supabase = createClient();
-
-    // 1. Authenticate user
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
-      return { success: false, error: "Authentication required." };
-    }
-
-    const { data: profile } = await supabase
-      .from("user_profile")
-      .select("id, role")
-      .eq("user_id", user.id)
-      .single();
-
-    if (
-      !profile ||
-      (profile.role !== "PRACTITIONER" && profile.role !== "ADMIN")
-    ) {
-      return {
-        success: false,
-        error: "Only practitioners and clinic administrators can void invoices.",
-      };
-    }
+    const { userProfileId } = await requireRole(["PRACTITIONER", "ADMIN"]);
+    const supabase = await createClient();
+    const profile = { id: userProfileId };
 
     const { data: invoice, error: invError } = await supabase
       .from("invoice")
@@ -455,7 +392,7 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
     // 4. Notify client of voided invoice
     if (targetClientId) {
       try {
-        await createInAppNotification({
+        await createInAppNotificationServer({
           userId: targetClientId,
           title: "Invoice Voided",
           message: `Invoice #${invoice.invoice_number} has been voided by the clinic.`,
@@ -474,7 +411,7 @@ export async function voidInvoice(invoiceId: string): Promise<BillingMutationRes
 
     if (assignedPractitionerId && assignedPractitionerId !== profile?.id) {
       try {
-        await createInAppNotification({
+        await createInAppNotificationServer({
           userId: assignedPractitionerId,
           title: `Invoice #${invoice.invoice_number} Voided`,
           message: `Invoice #${invoice.invoice_number} has been marked as VOID by clinic staff.`,

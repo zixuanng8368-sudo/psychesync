@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { updateCase } from "@/data-mutate/case";
 import { toast } from "sonner";
 
 interface ClinicalFormulationsCardProps {
@@ -37,16 +36,18 @@ function extractPlainText(raw: string | null): string {
       parsed.type === "doc" &&
       Array.isArray(parsed.content)
     ) {
-      const extractTextFromNode = (node: any): string => {
+      const extractTextFromNode = (node: { text?: string; content?: unknown[] }): string => {
         if (node.text) return node.text;
         if (node.content && Array.isArray(node.content)) {
-          return node.content.map(extractTextFromNode).join("");
+          return node.content
+            .map((child) => extractTextFromNode(child as { text?: string; content?: unknown[] }))
+            .join("");
         }
         return "";
       };
 
       return parsed.content
-        .map((p: any) => extractTextFromNode(p))
+        .map((p: unknown) => extractTextFromNode(p as { text?: string; content?: unknown[] }))
         .filter(Boolean)
         .join("\n");
     }
@@ -81,13 +82,17 @@ export function ClinicalFormulationsCard({
     }
 
     startSaving(async () => {
-      const res = await updateCase({
-        caseId,
-        diagnosis: diagnosis.trim() || null,
-        treatmentPlan: treatmentPlan.trim() || null,
+      const response = await fetch(`/api/cases/${caseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          diagnosis: diagnosis.trim() || null,
+          treatmentPlan: treatmentPlan.trim() || null,
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to save clinical formulations.");
         return;
       }

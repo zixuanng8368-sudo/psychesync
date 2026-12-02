@@ -13,7 +13,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { closeCase } from "@/data-mutate/case";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -55,13 +54,18 @@ export function CloseCaseDialog({
     }
 
     startClosing(async () => {
-      const res = await closeCase({
-        caseId,
-        closureReason: reason,
-        dischargeSummary: summary.trim(),
+      const response = await fetch(`/api/cases/${caseId}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "close",
+          closureReason: reason,
+          dischargeSummary: summary.trim(),
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to discharge case.");
         return;
       }

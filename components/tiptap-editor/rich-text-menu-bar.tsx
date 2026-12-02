@@ -27,6 +27,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Separator } from "@/components/ui/separator";
 
 import {
@@ -467,25 +468,12 @@ export default function RichTextMenuBar({
                 </p>
               </div>
 
-              <input
+              <Input
                 value={linkUrl}
                 onChange={(event) => {
                   setLinkUrl(event.target.value);
                 }}
                 placeholder="https://example.com"
-                className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-              "
               />
 
               <div className="flex gap-2">

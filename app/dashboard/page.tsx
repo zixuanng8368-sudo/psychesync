@@ -56,7 +56,7 @@ export default async function DashboardPage() {
   const { user } = await requireRole(["PRACTITIONER"]);
 
   return (
-    <main className="w-full flex flex-col p-6 max-w-7xl mx-auto space-y-6">
+    <main className="w-full flex flex-col p-6 space-y-6">
       {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>

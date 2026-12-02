@@ -359,10 +359,7 @@ export const getCaseProgressStats = cache(
           a.appointment_status === "REJECTED"
         ) {
           cancelledSessions++;
-        } else if (
-          a.appointment_status === "NO_SHOW" ||
-          a.appointment_status === "NO SHOW"
-        ) {
+        } else if (a.appointment_status === "NO_SHOW") {
           noShowSessions++;
         } else if (
           a.appointment_status === "CONFIRMED" &&

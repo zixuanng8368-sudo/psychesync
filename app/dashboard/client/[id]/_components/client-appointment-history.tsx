@@ -32,7 +32,6 @@ export default function ClientAppointmentHistory({
       {appointments.map((appt) => {
         const isCompleted = appt.appointment_status === "COMPLETED";
         const isConfirmed = appt.appointment_status === "CONFIRMED";
-        const isCancelled = appt.appointment_status === "CANCEL";
         const isNoShow = appt.appointment_status === "NO_SHOW";
 
         const isOnline = appt.service_mode?.service_method === "ONLINE";

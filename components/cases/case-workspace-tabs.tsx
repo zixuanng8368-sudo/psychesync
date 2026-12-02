@@ -26,8 +26,8 @@ interface CaseWorkspaceTabsProps {
   caseItem: CaseItem;
   notes: ClinicalNoteItem[];
   // Backwards compatibility props (optional)
-  stats?: any;
-  appointments?: any;
+  stats?: unknown;
+  appointments?: unknown;
 }
 
 export function CaseWorkspaceTabs({

@@ -20,10 +20,6 @@ import {
 } from "@/components/ui/dialog";
 import { NoteLockBadge } from "./note-lock-badge";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
-import {
-  saveClinicalNoteDraft,
-  lockClinicalNote,
-} from "@/data-mutate/clinical-notes";
 import { toast } from "sonner";
 
 export interface SoapNoteEditorHandle {
@@ -77,17 +73,22 @@ export function SoapNoteEditor({
     setTitleError(false);
 
     try {
-      const res = await saveClinicalNoteDraft({
-        appointmentId,
-        noteTitle: cleanTitle,
-        subjective,
-        objective,
-        assessment,
-        plan,
-        additional,
+      const response = await fetch("/api/clinical-notes", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId,
+          noteTitle: cleanTitle,
+          subjective,
+          objective,
+          assessment,
+          plan,
+          additional,
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error || "Failed to save draft note.");
         return false;
       }
@@ -134,17 +135,22 @@ export function SoapNoteEditor({
       // If note hasn't been saved to DB yet, save it first
       let currentId = noteId;
       if (!currentId) {
-        const saveRes = await saveClinicalNoteDraft({
-          appointmentId,
-          noteTitle: cleanTitle,
-          subjective,
-          objective,
-          assessment,
-          plan,
-          additional,
+        const saveResponse = await fetch("/api/clinical-notes", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            appointmentId,
+            noteTitle: cleanTitle,
+            subjective,
+            objective,
+            assessment,
+            plan,
+            additional,
+          }),
         });
+        const saveRes = await saveResponse.json();
 
-        if (!saveRes.success || !saveRes.data?.id) {
+        if (!saveResponse.ok || !saveRes.success || !saveRes.data?.id) {
           toast.error(saveRes.error || "Failed to prepare note for signing.");
           setShowLockDialog(false);
           return;
@@ -153,10 +159,13 @@ export function SoapNoteEditor({
         setNoteId(currentId);
       }
 
-      const lockRes = await lockClinicalNote(currentId);
+      const lockResponse = await fetch(`/api/clinical-notes/${currentId}/lock`, {
+        method: "POST",
+      });
+      const lockRes = await lockResponse.json();
       setShowLockDialog(false);
 
-      if (!lockRes.success) {
+      if (!lockResponse.ok || !lockRes.success) {
         toast.error(lockRes.error || "Failed to lock clinical note.");
         return;
       }

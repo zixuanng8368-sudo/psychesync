@@ -1,6 +1,6 @@
 ﻿"use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Switch } from "@/components/ui/switch";
@@ -13,7 +13,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { toggleServiceStatus } from "@/data-mutate/service";
 
 interface ServiceStatusProps {
   serviceId: string;
@@ -31,17 +30,27 @@ export default function ServiceStatus({
   const [currentStatus, setCurrentStatus] = useState(isActive);
   const [showDeactivateDialog, setShowDeactivateDialog] = useState(false);
 
-  // Sync local status whenever server-passed prop updates
-  useEffect(() => {
+  const [prevIsActive, setPrevIsActive] = useState(isActive);
+  if (isActive !== prevIsActive) {
+    setPrevIsActive(isActive);
     setCurrentStatus(isActive);
-  }, [isActive]);
+  }
 
   const executeStatusChange = async (newStatus: boolean) => {
     setIsUpdating(true);
 
-    const res = await toggleServiceStatus(serviceId, newStatus);
+    const response = await fetch("/api/admin/service", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "toggle",
+        id: serviceId,
+        isActive: newStatus,
+      }),
+    });
+    const res = await response.json();
 
-    if (!res.success) {
+    if (!response.ok || !res.success) {
       toast.error(res.error || "Failed to update service status.");
       setIsUpdating(false);
       return;

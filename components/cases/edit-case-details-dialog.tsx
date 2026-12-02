@@ -15,7 +15,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { updateCase } from "@/data-mutate/case";
 import { toast } from "sonner";
 
 interface EditCaseDetailsDialogProps {
@@ -56,13 +55,17 @@ export function EditCaseDetailsDialog({
     }
 
     startSubmitting(async () => {
-      const res = await updateCase({
-        caseId,
-        caseTitle: title.trim(),
-        caseDescription: description.trim() || undefined,
+      const response = await fetch(`/api/cases/${caseId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseTitle: title.trim(),
+          caseDescription: description.trim() || undefined,
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to update case details.");
         return;
       }

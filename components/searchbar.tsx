@@ -4,6 +4,7 @@ import { useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useDebouncedCallback } from "use-debounce";
 import { X } from "lucide-react";
+import { Input } from "@/components/ui/input";
 
 type SearchBarProps = {
   placeholder?: string;
@@ -56,23 +57,10 @@ export default function SearchBar({
 
   return (
     <div className="relative w-full max-w-sm">
-      <input
+      <Input
         type="text"
         value={value}
-        className="
-          w-full
-          rounded-md
-          border
-          border-input
-          bg-background
-          px-3
-          py-1
-          pr-9
-          text-sm
-          outline-none
-          focus:ring-2
-          focus:ring-primary
-        "
+        className="pr-9"
         placeholder={placeholder}
         onChange={(event) => {
           const nextValue = event.target.value;

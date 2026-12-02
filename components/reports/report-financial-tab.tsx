@@ -2,10 +2,7 @@ import {
   Banknote,
   Building2,
   CreditCard,
-  Receipt,
-  CheckCircle2,
   AlertCircle,
-  Clock,
   ArrowRight,
 } from "lucide-react";
 import Link from "next/link";

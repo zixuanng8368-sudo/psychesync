@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ClientResourceSummary } from "@/type/dashboard";
-import { BookOpen, ArrowRight, FileText } from "lucide-react";
+import { BookOpen, ArrowRight } from "lucide-react";
 
 interface CuratedResourcesProps {
   resources: ClientResourceSummary[];

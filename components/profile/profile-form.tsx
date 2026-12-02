@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { LoaderCircle, Upload } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
 
@@ -12,6 +12,7 @@ import imageCompression from "browser-image-compression";
 
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 
 const profileForm = z.object({
   first_name: z
@@ -82,7 +83,6 @@ export default function ProfileForm({
     control,
     handleSubmit,
     formState,
-    watch,
   } = useForm<Profile>({
     resolver: zodResolver(profileForm),
     mode: "onChange",
@@ -94,7 +94,7 @@ export default function ProfileForm({
     },
   });
 
-  const selectedImage = watch("image");
+  const selectedImage = useWatch({ control, name: "image" });
 
   const handleUpdateProfile = async (values: Profile) => {
     const supabase = createClient();
@@ -312,12 +312,11 @@ export default function ProfileForm({
               First Name <span className="text-red-500">*</span>
             </label>
 
-            <input
+            <Input
               id="profile-form-first-name"
               type="text"
               {...field}
               disabled={formState.isSubmitting}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
 
             {fieldState.error && (
@@ -342,12 +341,11 @@ export default function ProfileForm({
               Middle Name
             </label>
 
-            <input
+            <Input
               id="profile-form-middle-name"
               type="text"
               {...field}
               disabled={formState.isSubmitting}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
 
             {fieldState.error && (
@@ -372,12 +370,11 @@ export default function ProfileForm({
               Last Name <span className="text-red-500">*</span>
             </label>
 
-            <input
+            <Input
               id="profile-form-last-name"
               type="text"
               {...field}
               disabled={formState.isSubmitting}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-ring"
             />
 
             {fieldState.error && (

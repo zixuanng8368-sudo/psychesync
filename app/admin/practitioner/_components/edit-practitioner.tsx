@@ -9,6 +9,7 @@ import { Pencil, Check, Briefcase } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -116,17 +117,23 @@ export default function EditPractitionerDialog({
 
     loadServices();
 
-    // Initialize with current practitioner services
+    return () => {
+      isMounted = false;
+    };
+  }, [open]);
+
+  const [prevServicesKey, setPrevServicesKey] = useState<string | null>(null);
+  const servicesKey = open
+    ? (practitioner.practitioner_service ?? []).map((ps) => ps.service_id).join(",")
+    : null;
+  if (servicesKey !== null && servicesKey !== prevServicesKey) {
+    setPrevServicesKey(servicesKey);
     if (practitioner.practitioner_service) {
       setSelectedServiceIds(
         practitioner.practitioner_service.map((ps) => ps.service_id),
       );
     }
-
-    return () => {
-      isMounted = false;
-    };
-  }, [open, practitioner.practitioner_service]);
+  }
 
   function toggleService(serviceId: string) {
     setSelectedServiceIds((prev) =>
@@ -245,12 +252,11 @@ export default function EditPractitionerDialog({
                     >
                       First Name <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id={`edit-practitioner-first-name-${practitioner.id}`}
                       type="text"
                       disabled={loading}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -272,12 +278,11 @@ export default function EditPractitionerDialog({
                     >
                       Middle Name
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id={`edit-practitioner-middle-name-${practitioner.id}`}
                       type="text"
                       disabled={loading}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -296,12 +301,11 @@ export default function EditPractitionerDialog({
                     >
                       Last Name <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id={`edit-practitioner-last-name-${practitioner.id}`}
                       type="text"
                       disabled={loading}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -323,13 +327,12 @@ export default function EditPractitionerDialog({
                     >
                       Phone Number
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id={`edit-practitioner-phone-${practitioner.id}`}
                       type="tel"
                       disabled={loading}
                       placeholder="e.g. +60 12-345 6789"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -355,12 +358,11 @@ export default function EditPractitionerDialog({
                     >
                       Qualification
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id={`edit-practitioner-qualification-${practitioner.id}`}
                       type="text"
                       disabled={loading}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -377,12 +379,11 @@ export default function EditPractitionerDialog({
                     >
                       Specialization
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id={`edit-practitioner-specialization-${practitioner.id}`}
                       type="text"
                       disabled={loading}
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -400,12 +401,11 @@ export default function EditPractitionerDialog({
                   >
                     License Number
                   </label>
-                  <input
+                  <Input
                     {...field}
                     id={`edit-practitioner-license-${practitioner.id}`}
                     type="text"
                     disabled={loading}
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
               )}

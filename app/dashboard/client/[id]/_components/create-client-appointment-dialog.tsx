@@ -30,8 +30,6 @@ import {
 } from "@/components/ui/dialog";
 import { ClientDossierCase } from "@/type/clients";
 import { createClient } from "@/lib/supabase/client";
-import { createCase } from "@/data-mutate/case";
-import { createCaseAppointment } from "@/data-mutate/appointment";
 import { toast } from "sonner";
 
 interface ServiceOption {
@@ -87,13 +85,6 @@ function parseTimeToMinutes(timeStr: string): number {
   const clean = timeStr.includes("T") ? timeStr.split("T")[1] : timeStr;
   const [h, m] = clean.split(":").map(Number);
   return (h || 0) * 60 + (m || 0);
-}
-
-function calculateTimeWithOffset(timeString: string, offsetMinutes: number): string {
-  const [hours, minutes] = timeString.split(":").map(Number);
-  const date = new Date(2000, 0, 1, hours, minutes + Number(offsetMinutes));
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
 export default function CreateClientAppointmentDialog({
@@ -271,7 +262,6 @@ export default function CreateClientAppointmentDialog({
   // 4. Fetch existing booked appointments for target practitioner on selected date
   useEffect(() => {
     if (!open || !targetPractitionerId || !appointmentDate) {
-      setBookedSlots([]);
       return;
     }
 
@@ -357,7 +347,7 @@ export default function CreateClientAppointmentDialog({
   }, [appointmentDate, practitionerAvailability]);
 
   // 5. Generate and Validate Time Slots based on Duration + Buffers + Availability
-  const computedSlots = useMemo(() => {
+  const computeSlots = () => {
     if (!appointmentDate || !currentService || !selectedDayInfo?.rule) {
       return [];
     }
@@ -423,7 +413,9 @@ export default function CreateClientAppointmentDialog({
 
       // Check collision against booked slots (including buffer overlaps)
       if (!isBooked) {
-        const hasCollision = bookedSlots.some((slot) => {
+        const activeBookedSlots =
+          !open || !targetPractitionerId || !appointmentDate ? [] : bookedSlots;
+        const hasCollision = activeBookedSlots.some((slot) => {
           const bookedStart = parseTimeToMinutes(slot.start);
           const bookedEnd = parseTimeToMinutes(slot.end);
           return candOccupiedStart < bookedEnd && candOccupiedEnd > bookedStart;
@@ -448,7 +440,8 @@ export default function CreateClientAppointmentDialog({
     }
 
     return slots;
-  }, [appointmentDate, currentService, selectedDayInfo, bookedSlots]);
+  };
+  const computedSlots = computeSlots();
 
   // Selected slot details
   const selectedSlotDetails = computedSlots.find((s) => s.time === selectedSlot);
@@ -486,14 +479,19 @@ export default function CreateClientAppointmentDialog({
           return;
         }
 
-        const caseRes = await createCase({
-          clientId,
-          caseTitle: newCaseTitle.trim(),
-          caseDescription: newCaseDescription.trim() || undefined,
-          openedDate: appointmentDate,
+        const caseResponse = await fetch("/api/cases", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            clientId,
+            caseTitle: newCaseTitle.trim(),
+            caseDescription: newCaseDescription.trim() || undefined,
+            openedDate: appointmentDate,
+          }),
         });
+        const caseRes = await caseResponse.json();
 
-        if (!caseRes.success || !caseRes.data?.id) {
+        if (!caseResponse.ok || !caseRes.success || !caseRes.data?.id) {
           toast.error(caseRes.error || "Failed to create new clinical case.");
           return;
         }
@@ -507,16 +505,21 @@ export default function CreateClientAppointmentDialog({
       }
 
       // 2. Create the appointment under the case (with strict buffer collision validation)
-      const apptRes = await createCaseAppointment({
-        caseId: targetCaseId,
-        clientId,
-        serviceId: selectedServiceId,
-        serviceModeId: selectedModeId,
-        appointmentDate,
-        startTime: selectedSlot,
+      const apptResponse = await fetch("/api/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseId: targetCaseId,
+          clientId,
+          serviceId: selectedServiceId,
+          serviceModeId: selectedModeId,
+          appointmentDate,
+          startTime: selectedSlot,
+        }),
       });
+      const apptRes = await apptResponse.json();
 
-      if (!apptRes.success) {
+      if (!apptResponse.ok || !apptRes.success) {
         toast.error(apptRes.error || "Failed to schedule appointment.");
         return;
       }

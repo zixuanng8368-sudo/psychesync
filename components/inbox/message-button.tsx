@@ -4,7 +4,6 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { MessageSquare, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getOrCreateConversation } from "@/data-mutate/inbox";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 
@@ -38,12 +37,14 @@ export function MessageButton({
     setIsPending(true);
 
     try {
-      const res = await getOrCreateConversation({
-        clientId,
-        practitionerId,
+      const response = await fetch("/api/inbox/conversations", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ clientId, practitionerId }),
       });
+      const res = await response.json();
 
-      if (!res.success || !res.conversationId) {
+      if (!response.ok || !res.success || !res.conversationId) {
         toast.error(res.error ?? "Could not initiate clinical conversation.");
         setIsPending(false);
         return;

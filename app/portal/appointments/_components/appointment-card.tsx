@@ -14,7 +14,6 @@ import {
 import { AppointmentItem } from "@/type/appointment";
 import { MessageButton } from "@/components/inbox/message-button";
 import { AppointmentFeedbackDialog } from "./appointment-feedback-dialog";
-import { cancelClientAppointment } from "@/data-mutate/appointment";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
@@ -46,7 +45,6 @@ export function AppointmentCard({
     appointment_date,
     start_time,
     end_time,
-    google_meet_url,
     feedback,
   } = appointment;
 
@@ -69,9 +67,14 @@ export function AppointmentCard({
 
   const handleCancelAppointment = () => {
     startTransition(async () => {
-      const res = await cancelClientAppointment(id);
+      const response = await fetch(`/api/appointments/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "cancel" }),
+      });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to cancel appointment.");
         setIsConfirmingCancel(false);
         return;
@@ -187,15 +190,19 @@ export function AppointmentCard({
               </div>
             ) : isCompleted ? (
               feedback ? (
-                <div className="w-full flex items-center justify-between text-xs px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300">
+                <button
+                  type="button"
+                  onClick={() => setIsFeedbackOpen(true)}
+                  className="w-full flex items-center justify-between text-xs px-3 py-1.5 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 transition"
+                >
                   <span className="flex items-center gap-1 font-semibold">
                     <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
                     {feedback.rating}/5 Rated
                   </span>
-                  <span className="text-[10px] text-muted-foreground">
-                    Feedback Submitted
+                  <span className="text-[11px] font-medium underline underline-offset-2">
+                    View / Edit
                   </span>
-                </div>
+                </button>
               ) : (
                 <Button
                   type="button"
@@ -296,6 +303,7 @@ export function AppointmentCard({
           appointmentId={id}
           practitionerName={practitionerFullName}
           serviceName={service?.service_name ?? "General Counselling"}
+          existingFeedback={feedback ?? null}
         />
       )}
     </>

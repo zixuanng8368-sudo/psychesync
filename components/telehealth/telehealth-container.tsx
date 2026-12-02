@@ -6,7 +6,6 @@ import { TelehealthRoom } from "./telehealth-room";
 import { TelehealthSessionData } from "@/data-access/telehealth";
 import { ClinicalNoteItem } from "@/type/clinical-notes";
 import { CaseItem } from "@/type/case";
-import { notifyTelehealthParticipantJoined } from "@/data-mutate/notification";
 
 interface TelehealthContainerProps {
   session: TelehealthSessionData;
@@ -40,11 +39,15 @@ export function TelehealthContainer({
     setInCall(true);
 
     if (session.partnerProfileId) {
-      notifyTelehealthParticipantJoined({
-        appointmentId: session.appointment.id,
-        recipientProfileId: session.partnerProfileId,
-        senderName: session.currentUserName,
-        isPractitioner: session.isPractitioner,
+      fetch("/api/notifications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          appointmentId: session.appointment.id,
+          recipientProfileId: session.partnerProfileId,
+          senderName: session.currentUserName,
+          isPractitioner: session.isPractitioner,
+        }),
       }).catch((err) => {
         console.warn("Could not dispatch join notification:", err);
       });

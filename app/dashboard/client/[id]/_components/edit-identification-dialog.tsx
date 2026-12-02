@@ -14,7 +14,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { updateClientProfile } from "@/data-mutate/client";
 import { toast } from "sonner";
 
 interface EditIdentificationDialogProps {
@@ -40,11 +39,19 @@ export default function EditIdentificationDialog({
     e.preventDefault();
 
     startSubmitting(async () => {
-      const res = await updateClientProfile(clientId, {
-        identificationNumber: identificationNumber || null,
+      const response = await fetch(`/api/clients/${clientId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          section: "profile",
+          input: {
+            identificationNumber: identificationNumber || null,
+          },
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to update identification number.");
         return;
       }

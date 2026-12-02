@@ -14,7 +14,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { createCase } from "@/data-mutate/case";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -52,14 +51,19 @@ export function NewCaseDialog({
     }
 
     startSubmitting(async () => {
-      const res = await createCase({
-        clientId,
-        caseTitle: title.trim(),
-        caseDescription: description.trim() || null,
-        openedDate,
+      const response = await fetch("/api/cases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clientId,
+          caseTitle: title.trim(),
+          caseDescription: description.trim() || null,
+          openedDate,
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success || !res.data) {
+      if (!response.ok || !res.success || !res.data) {
         toast.error(res.error || "Failed to create case.");
         return;
       }

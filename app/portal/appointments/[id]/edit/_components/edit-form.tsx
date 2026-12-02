@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, Controller } from "react-hook-form";
+import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { createClient } from "@/lib/supabase/client";
 import { formatFullName, formatPrice, getTodayDateString } from "@/util/formatter";
@@ -10,6 +10,7 @@ import { NewAppointmentFormData, newAppointmentSchema } from "../../../new/_comp
 import { AvailableService } from "@/type/appointment";
 import { toast } from "sonner";
 import { Clock } from "lucide-react";
+import { Input } from "@/components/ui/input";
 
 interface EditAppointmentFormProps {
   appointmentId: string;
@@ -62,7 +63,6 @@ export function EditAppointmentForm({
   const {
     control,
     handleSubmit,
-    watch,
     setValue,
     formState: { errors, isSubmitting },
   } = useForm<NewAppointmentFormData>({
@@ -70,17 +70,24 @@ export function EditAppointmentForm({
     defaultValues,
   });
 
-  const selectedServiceId = watch("serviceId");
-  const selectedPractitionerId = watch("practitionerId");
-  const selectedDate = watch("appointmentDate");
+  const selectedServiceId = useWatch({ control, name: "serviceId" });
+  const selectedPractitionerId = useWatch({ control, name: "practitionerId" });
+  const selectedDate = useWatch({ control, name: "appointmentDate" });
 
   const selectedService = services.find((s) => s.id === selectedServiceId);
   const availableModes = selectedService?.service_modes?.filter((m) => m.is_active) ?? [];
 
+  const [prevServiceId, setPrevServiceId] = useState(selectedServiceId);
+  if (selectedServiceId !== prevServiceId) {
+    setPrevServiceId(selectedServiceId);
+    if (!selectedServiceId) {
+      setPractitioners([]);
+    }
+  }
+
   // Fetch authorized practitioners for this service
   useEffect(() => {
     if (!selectedServiceId) {
-      setPractitioners([]);
       return;
     }
 
@@ -133,11 +140,18 @@ export function EditAppointmentForm({
     fetchPractitioners();
   }, [selectedServiceId, supabase]);
 
-  // Fetch availability & bookings (excluding current appointment being edited)
-  useEffect(() => {
+  const [prevPractitionerId, setPrevPractitionerId] = useState(selectedPractitionerId);
+  if (selectedPractitionerId !== prevPractitionerId) {
+    setPrevPractitionerId(selectedPractitionerId);
     if (!selectedPractitionerId) {
       setPractitionerAvailability([]);
       setBookedSlots([]);
+    }
+  }
+
+  // Fetch availability & bookings (excluding current appointment being edited)
+  useEffect(() => {
+    if (!selectedPractitionerId) {
       return;
     }
 
@@ -437,7 +451,7 @@ export function EditAppointmentForm({
           name="appointmentDate"
           control={control}
           render={({ field }) => (
-            <input
+            <Input
               {...field}
               id="appointmentDate"
               type="date"
@@ -447,7 +461,6 @@ export function EditAppointmentForm({
                 field.onChange(e.target.value);
                 setValue("startTime", "");
               }}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm disabled:opacity-50 focus:outline-none focus:ring-2 focus:ring-primary"
             />
           )}
         />

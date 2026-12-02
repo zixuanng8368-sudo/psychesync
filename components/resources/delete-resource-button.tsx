@@ -15,7 +15,6 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { Trash } from "lucide-react";
-import { deleteResource } from "@/data-mutate/resource";
 
 type DeleteResourceButtonProps = {
   resourceId: string;
@@ -35,9 +34,12 @@ export default function DeleteResourceButton({
     try {
       setIsDeleting(true);
 
-      const result = await deleteResource(resourceId);
+      const response = await fetch(`/api/resources/${resourceId}`, {
+        method: "DELETE",
+      });
+      const result = await response.json();
 
-      if (!result.success) {
+      if (!response.ok || !result.success) {
         toast.error(result.error);
         return;
       }

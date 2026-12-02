@@ -1,6 +1,7 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
 
 export type CreateCommentInput = {
   resourceId: string;
@@ -18,30 +19,12 @@ export async function createComment({
   commentText,
   parentCommentId,
 }: CreateCommentInput): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { success: false, error: "You must be logged in to comment." };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("user_profile")
-    .select("id")
-    .eq("user_id", user.id)
-    .single();
-
-  if (profileError || !profile) {
-    return { success: false, error: "Unable to find user profile." };
-  }
+  const { userProfileId } = await requireRole(["CLIENT", "PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
 
   const { error } = await supabase.from("resource_comment").insert({
     resource_id: resourceId,
-    user_id: profile.id,
+    user_id: userProfileId,
     parent_comment_id: parentCommentId ?? null,
     comment_text: commentText.trim(),
   });
@@ -54,7 +37,8 @@ export async function createComment({
 }
 
 export async function deleteComment(commentId: string): Promise<MutationResult> {
-  const supabase = createClient();
+  await requireRole(["CLIENT", "PRACTITIONER", "ADMIN"]);
+  const supabase = await createClient();
 
   const { error } = await supabase
     .from("resource_comment")

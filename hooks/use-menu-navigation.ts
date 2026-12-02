@@ -193,11 +193,13 @@ export function useMenuNavigation<T>({
     loopOnTab,
   ])
 
-  useEffect(() => {
+  const [prevQuery, setPrevQuery] = useState(query)
+  if (query !== prevQuery) {
+    setPrevQuery(query)
     if (query) {
       setSelectedIndex(autoSelectFirstItem ? 0 : -1)
     }
-  }, [query, autoSelectFirstItem])
+  }
 
   return {
     selectedIndex: items.length ? selectedIndex : undefined,

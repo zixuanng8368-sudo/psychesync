@@ -45,8 +45,7 @@
 - **Authenticated Shell (`/admin`, `/dashboard`, `/portal`):**
   - Uses `SidebarProvider` with collapsible `Sidebar` (variant: `"inset"`, collapsible: `"icon"`).
   - Header: Fixed `h-16 shrink-0` containing `SidebarTrigger` and breadcrumbs/title context.
-  - Viewport Container: `<main className="mx-auto flex min-h-[70vh] w-full flex-col px-6 py-4">`.
-  - Max Content Width: `max-w-7xl` for tabular and grid dashboards; `max-w-4xl` for focused forms and articles.
+  - Viewport Container: `<main className="w-full flex flex-col p-6">` (or `space-y-6`). Use a full-width canvas across all authenticated workspaces; do not center main content with `max-w-7xl mx-auto`.
 - **Public / Auth Shell (`/auth/*`):**
   - Centered single-column card layout on subtle neutral background: `min-h-screen flex items-center justify-center p-4 bg-muted/40`.
   - Form Card Container: `w-full max-w-md rounded-xl border bg-card p-6 shadow-sm md:p-8`.
@@ -134,12 +133,13 @@ Use verified components from `@/components/ui/` and standard composite component
 - **`ghost`:** Icon buttons (e.g., table row action triggers, sidebar expanders).
 - **`destructive`:** Irreversible confirmations (e.g., "Delete Practitioner", "Cancel Appointment").
 
-### 5.2. Form Inputs (`@/input`, `textarea`, `switch`)
+### 5.2. Form Inputs (`@/components/ui/input`, `textarea`, `switch`)
 
+- **Standard Input Component:** Always use `<Input>` from `@/components/ui/input` for text, email, tel, password, date, search, and visible file fields instead of raw `<input>` elements. (Hidden file-picker triggers inside custom `<label>` buttons and native checkboxes are the only exceptions.)
 - **Required Fields:** All forms must use `react-hook-form` paired with a `zod` schema validator via `@hookform/resolvers/zod`.
-- **Field Placement:** Wrap inside `<div className="space-y-2">` containing `<label className="text-sm font-medium">`, `<input className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"/>`, and conditional `<p className="text-xs text-destructive">{error.message}</p>`.
-- **Password Input:** Must use `@/app/auth/_components/password-input` with visibility toggle and validation hints.
-- **Search Inputs:** Must use `@/components/searchbar` with client/URL-debounced parameter updates (`use-debounce`).
+- **Field Placement:** Wrap inside `<div className="space-y-2">` containing `<label className="text-sm font-medium">`, `<Input />`, and conditional `<p className="text-xs text-destructive">{error.message}</p>`.
+- **Password Input:** Must use `@/app/auth/_components/password-input` (which wraps `<Input>` from `@/components/ui/input` with a visibility toggle).
+- **Search Inputs:** Must use `@/components/searchbar` (built with `<Input>` from `@/components/ui/input`) with client/URL-debounced parameter updates (`use-debounce`).
 
 ### 5.3. Tables (`@/components/ui/table`)
 

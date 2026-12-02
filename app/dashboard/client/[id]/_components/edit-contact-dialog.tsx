@@ -14,7 +14,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { updateClientContact } from "@/data-mutate/client";
 import { toast } from "sonner";
 
 interface EditContactDialogProps {
@@ -71,15 +70,23 @@ export default function EditContactDialog({
     }
 
     startSubmitting(async () => {
-      const res = await updateClientContact(clientId, {
-        firstName,
-        middleName,
-        lastName,
-        phoneNumber,
-        email,
+      const response = await fetch(`/api/clients/${clientId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          section: "contact",
+          input: {
+            firstName,
+            middleName,
+            lastName,
+            phoneNumber,
+            email,
+          },
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to update contact details.");
         return;
       }

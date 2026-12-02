@@ -22,7 +22,6 @@ interface InvoiceDetailViewProps {
 
 export function InvoiceDetailView({
   invoice,
-  userRole,
 }: Readonly<InvoiceDetailViewProps>) {
   const [paying, setPaying] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(true);

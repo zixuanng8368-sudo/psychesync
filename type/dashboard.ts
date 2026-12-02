@@ -1,6 +1,5 @@
 import { AppointmentItem } from "@/type/appointment";
 import { InvoiceRecord } from "@/type/billing";
-import { ResourceCardItem } from "@/type/resource";
 
 export interface PractitionerDashboardMetrics {
   activeCasesCount: number;

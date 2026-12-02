@@ -2,7 +2,6 @@ import {
   Users,
   ShieldCheck,
   UserCheck,
-  UserPlus,
   ArrowRight,
 } from "lucide-react";
 import Link from "next/link";

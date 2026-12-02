@@ -2,6 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import { useState } from "react";
+import { Input } from "@/components/ui/input";
 
 type FormFieldProps = {
   name: string;
@@ -15,6 +16,7 @@ export default function PasswordInput({
   field,
   disabled,
   id,
+  className,
   ...props
 }: Readonly<{
   field: FormFieldProps;
@@ -24,25 +26,13 @@ export default function PasswordInput({
 
   return (
     <div className="relative">
-      <input
+      <Input
         {...field}
         {...props}
         id={id}
         type={show ? "text" : "password"}
         disabled={disabled}
-        className="
-            w-full
-            rounded-md
-            border
-            border-input
-            bg-background
-            px-3
-            py-2
-            text-sm
-            outline-none
-            focus:ring-2
-            focus:ring-primary
-        "
+        className={className ? `pr-9 ${className}` : "pr-9"}
       />
 
       <button

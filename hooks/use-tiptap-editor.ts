@@ -23,19 +23,19 @@ export function useTiptapEditor(providedEditor?: Editor | null): {
 
   useEffect(() => {
     if (!mainEditor) {
-      setStorageEditor(null)
       return
     }
 
     const updateHandler = () =>
       setStorageEditor(getActivePageEditor(mainEditor))
 
-    updateHandler()
+    const frameId = window.requestAnimationFrame(updateHandler)
 
     mainEditor.on("update", updateHandler)
     mainEditor.on("selectionUpdate", updateHandler)
 
     return () => {
+      window.cancelAnimationFrame(frameId)
       mainEditor.off("update", updateHandler)
       mainEditor.off("selectionUpdate", updateHandler)
     }

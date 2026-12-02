@@ -138,7 +138,9 @@ function mapRawInvoice(raw: RawInvoice): InvoiceRecord {
 }
 
 let hasInvoiceClientIdCol: boolean | null = null;
-async function checkInvoiceClientIdColumn(supabase: any): Promise<boolean> {
+async function checkInvoiceClientIdColumn(
+  supabase: Awaited<ReturnType<typeof createClient>>
+): Promise<boolean> {
   if (hasInvoiceClientIdCol !== null) return hasInvoiceClientIdCol;
   const { error } = await supabase.from("invoice").select("client_id").limit(1);
   hasInvoiceClientIdCol = !error;
@@ -725,15 +727,33 @@ export const getClinicFinancialMetrics = cache(
       apptClientsRes.data?.forEach((a) => a.client_id && clientIds.add(a.client_id));
 
       filteredInvoices = filteredInvoices.filter((inv) => {
-        const hasPractitionerAppt = Array.isArray(inv.items) && inv.items.some((it: any) => it.appointment?.practitioner_id === practitionerId);
+        const hasPractitionerAppt =
+          Array.isArray(inv.items) &&
+          inv.items.some((it) => {
+            const appt = Array.isArray(it.appointment)
+              ? it.appointment[0]
+              : it.appointment;
+            return appt?.practitioner_id === practitionerId;
+          });
         const isPractitionerClient = inv.client_id && clientIds.has(inv.client_id);
         return hasPractitionerAppt || isPractitionerClient;
       });
 
-      filteredPayments = filteredPayments.filter((p: any) => {
-        const inv = p.invoice;
+      filteredPayments = filteredPayments.filter((p) => {
+        const inv = (
+          p as unknown as {
+            invoice?: {
+              items?: Array<{ appointment?: { practitioner_id?: string | null } | null }>;
+              client_id?: string | null;
+            } | null;
+          }
+        ).invoice;
         if (!inv) return false;
-        const hasPractitionerAppt = Array.isArray(inv.items) && inv.items.some((it: any) => it.appointment?.practitioner_id === practitionerId);
+        const hasPractitionerAppt =
+          Array.isArray(inv.items) &&
+          inv.items.some(
+            (it) => it.appointment?.practitioner_id === practitionerId
+          );
         const isPractitionerClient = inv.client_id && clientIds.has(inv.client_id);
         return hasPractitionerAppt || isPractitionerClient;
       });

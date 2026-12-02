@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useTransition } from "react";
+import { useState, useEffect, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, Loader2 } from "lucide-react";
 import {
@@ -12,8 +12,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { createClient } from "@/lib/supabase/client";
-import { createCaseAppointment } from "@/data-mutate/appointment";
 import { AvailableService } from "@/type/appointment";
 import { formatPrice, getTodayDateString } from "@/util/formatter";
 import { toast } from "sonner";
@@ -108,11 +108,9 @@ export function CaseScheduleDialog({
   const availableModes = selectedService?.service_modes?.filter((m) => m.is_active) ?? [];
 
   // Update selected mode if service changes
-  useEffect(() => {
-    if (availableModes.length > 0 && !availableModes.some((m) => m.id === selectedModeId)) {
-      setSelectedModeId(availableModes[0].id);
-    }
-  }, [availableModes, selectedModeId]);
+  if (availableModes.length > 0 && !availableModes.some((m) => m.id === selectedModeId)) {
+    setSelectedModeId(availableModes[0].id);
+  }
 
   // 2. Fetch current practitioner working hours and booked slots
   useEffect(() => {
@@ -166,7 +164,7 @@ export function CaseScheduleDialog({
   }, [open, appointmentDate, supabase]);
 
   // 3. Compute available time slots based on service duration & buffers
-  const availableTimeSlots = useMemo(() => {
+  const availableTimeSlots = (() => {
     const todayStr = getTodayDateString();
     if (!appointmentDate || appointmentDate < todayStr || !selectedService || practitionerAvailability.length === 0) {
       return [];
@@ -198,7 +196,7 @@ export function CaseScheduleDialog({
     }
 
     return slots;
-  }, [appointmentDate, selectedService, practitionerAvailability]);
+  })();
 
   // Check if slot collides with existing bookings
   const isSlotBooked = (slotTime: string) => {
@@ -241,16 +239,21 @@ export function CaseScheduleDialog({
     }
 
     startTransition(async () => {
-      const res = await createCaseAppointment({
-        caseId,
-        clientId,
-        serviceId: selectedServiceId,
-        serviceModeId: selectedModeId,
-        appointmentDate,
-        startTime: selectedSlot,
+      const response = await fetch("/api/appointments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          caseId,
+          clientId,
+          serviceId: selectedServiceId,
+          serviceModeId: selectedModeId,
+          appointmentDate,
+          startTime: selectedSlot,
+        }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to schedule case appointment.");
         return;
       }
@@ -337,7 +340,7 @@ export function CaseScheduleDialog({
             <label htmlFor="case-date" className="font-semibold text-foreground">
               Session Date
             </label>
-            <input
+            <Input
               id="case-date"
               type="date"
               min={getTodayDateString()}
@@ -346,7 +349,7 @@ export function CaseScheduleDialog({
                 setAppointmentDate(e.target.value);
                 setSelectedSlot("");
               }}
-              className="w-full rounded-md border border-input bg-background px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+              className="text-xs"
             />
           </div>
 

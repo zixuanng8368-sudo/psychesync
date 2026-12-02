@@ -15,8 +15,6 @@ export function ReportCasesTab({ cases }: Readonly<ReportCasesTabProps>) {
   const total = cases.totalCases;
   const openPercent =
     total > 0 ? Math.round((cases.openCases / total) * 100) : 0;
-  const closedPercent =
-    total > 0 ? Math.round((cases.closedCases / total) * 100) : 0;
 
   return (
     <div className="space-y-6">

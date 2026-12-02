@@ -1,7 +1,8 @@
-"use client";
+import "server-only";
 
-import { createClient } from "@/lib/supabase/client";
-import { createInAppNotification } from "./notification";
+import { createClient } from "@/lib/supabase/server";
+import { requireRole } from "@/lib/auth";
+import { createInAppNotificationServer } from "@/data-access/notification";
 import { NotificationType } from "@/type/notification";
 import {
   CloseCaseInput,
@@ -22,29 +23,8 @@ export type MutationResult<T = void> = {
 export async function createCase(
   input: CreateCaseInput,
 ): Promise<MutationResult<{ id: string }>> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile, error: profileError } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (profileError || !profile || profile.role !== "PRACTITIONER") {
-    return {
-      success: false,
-      error: "Only practitioners can create clinical cases.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
 
   const today = new Date().toISOString().split("T")[0];
 
@@ -52,7 +32,7 @@ export async function createCase(
     .from("case")
     .insert({
       client_id: input.clientId,
-      practitioner_id: profile.id,
+      practitioner_id: userProfileId,
       case_title: input.caseTitle.trim(),
       case_description: input.caseDescription?.trim() || null,
       diagnosis: input.diagnosis || null,
@@ -79,29 +59,9 @@ export async function createCase(
 export async function updateCase(
   input: UpdateCaseInput,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || profile.role !== "PRACTITIONER") {
-    return {
-      success: false,
-      error: "Only practitioners can modify clinical cases.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId };
 
   // Check if case is closed
   const { data: existingCase, error: fetchError } = await supabase
@@ -151,29 +111,9 @@ export async function updateCase(
  * Closes and permanently discharges a case with discharge reason and summary.
  */
 export async function closeCase(input: CloseCaseInput): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || profile.role !== "PRACTITIONER") {
-    return {
-      success: false,
-      error: "Only practitioners can discharge clinical cases.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId };
 
   const { data: existingCase, error: fetchError } = await supabase
     .from("case")
@@ -213,7 +153,7 @@ export async function closeCase(input: CloseCaseInput): Promise<MutationResult> 
   // Notify client of case discharge
   try {
     if (existingCase.client_id) {
-      await createInAppNotification({
+      await createInAppNotificationServer({
         userId: existingCase.client_id,
         title: "Clinical Case Concluded",
         message: `Your clinical case has been discharged with status: Closed.`,
@@ -235,29 +175,9 @@ export async function closeCase(input: CloseCaseInput): Promise<MutationResult> 
 export async function moveAppointmentToCase(
   input: MoveAppointmentInput,
 ): Promise<MutationResult> {
-  const supabase = createClient();
-
-  const {
-    data: { user },
-    error: authError,
-  } = await supabase.auth.getUser();
-
-  if (authError || !user) {
-    return { success: false, error: "Authentication required." };
-  }
-
-  const { data: profile } = await supabase
-    .from("user_profile")
-    .select("id, role")
-    .eq("user_id", user.id)
-    .single();
-
-  if (!profile || profile.role !== "PRACTITIONER") {
-    return {
-      success: false,
-      error: "Only practitioners can reassign appointments.",
-    };
-  }
+  const { userProfileId } = await requireRole(["PRACTITIONER"]);
+  const supabase = await createClient();
+  const profile = { id: userProfileId };
 
   const { error: updateError } = await supabase
     .from("appointment")

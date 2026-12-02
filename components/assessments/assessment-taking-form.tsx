@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   CheckCircle,
@@ -9,7 +8,6 @@ import {
   ArrowLeft,
   Loader2,
   Send,
-  HelpCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,7 +16,6 @@ import {
   AssessmentQuestion,
   AssessmentTemplate,
 } from "@/type/assessment";
-import { submitAssessmentResponse } from "@/data-mutate/assessment";
 import { toast } from "sonner";
 import { formatFullName } from "@/util/formatter";
 
@@ -29,7 +26,6 @@ interface AssessmentTakingFormProps {
 export function AssessmentTakingForm({
   assignment,
 }: Readonly<AssessmentTakingFormProps>) {
-  const router = useRouter();
   const [isSubmitting, startSubmitting] = useTransition();
   const [isCompleted, setIsCompleted] = useState(false);
 
@@ -104,12 +100,17 @@ export function AssessmentTakingForm({
     }
 
     startSubmitting(async () => {
-      const res = await submitAssessmentResponse({
-        assignmentId: assignment.id,
-        answers,
-      });
+      const response = await fetch(
+        `/api/assessments/assignments/${assignment.id}/submit`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ answers }),
+        },
+      );
+      const res = await response.json();
 
-      if (res.success) {
+      if (response.ok && res.success) {
         setIsCompleted(true);
         toast.success("Assessment submitted successfully.");
       } else {

@@ -16,11 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ConversationItem, MessageItem } from "@/type/inbox";
 import { formatFullName } from "@/util/formatter";
-import {
-  markConversationAsRead,
-  sendMessage,
-  toggleConversationStatus,
-} from "@/data-mutate/inbox";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { EmptyState } from "./empty-state";
@@ -117,7 +112,11 @@ export function ChatThread({
   // Mark incoming messages as read when viewing
   useEffect(() => {
     if (conversation.id && conversation.unread_count > 0) {
-      markConversationAsRead(conversation.id);
+      fetch(`/api/inbox/conversations/${conversation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "read" }),
+      }).catch(() => {});
     }
   }, [conversation.id, conversation.unread_count]);
 
@@ -127,12 +126,14 @@ export function ChatThread({
 
     setIsSending(true);
     try {
-      const res = await sendMessage({
-        conversationId: conversation.id,
-        messageText: trimmed,
+      const response = await fetch(`/api/inbox/conversations/${conversation.id}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ messageText: trimmed }),
       });
+      const res = await response.json();
 
-      if (!res.success || !res.message) {
+      if (!response.ok || !res.success || !res.message) {
         toast.error(res.error ?? "Failed to send message. Please try again.");
         return;
       }
@@ -158,12 +159,14 @@ export function ChatThread({
   const handleToggleArchive = () => {
     const nextStatus = isArchived ? "ACTIVE" : "ARCHIVED";
     startTransition(async () => {
-      const res = await toggleConversationStatus({
-        conversationId: conversation.id,
-        status: nextStatus,
+      const response = await fetch(`/api/inbox/conversations/${conversation.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
       });
+      const res = await response.json();
 
-      if (!res.success) {
+      if (!response.ok || !res.success) {
         toast.error(res.error ?? "Failed to update conversation status.");
         return;
       }

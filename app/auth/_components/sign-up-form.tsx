@@ -9,6 +9,7 @@ import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
+import { Input } from "@/components/ui/input";
 
 const SignUpFormSchema = z
   .object({
@@ -132,25 +133,12 @@ export default function SignUpForm() {
                 >
                   First Name
                 </label>
-                <input
+                <Input
                   {...field}
                   id="sign-up-form-first-name"
                   type="text"
                   disabled={loading}
                   autoComplete="given-name"
-                  className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -173,25 +161,12 @@ export default function SignUpForm() {
                 >
                   Middle Name
                 </label>
-                <input
+                <Input
                   {...field}
                   id="sign-up-form-middle-name"
                   type="text"
                   disabled={loading}
                   autoComplete="additional-name"
-                  className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                  "
                 />
               </div>
             )}
@@ -209,25 +184,12 @@ export default function SignUpForm() {
                 >
                   Last Name
                 </label>
-                <input
+                <Input
                   {...field}
                   id="sign-up-form-last-name"
                   type="text"
                   disabled={loading}
                   autoComplete="family-name"
-                  className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -251,26 +213,13 @@ export default function SignUpForm() {
                   Email Address
                 </label>
 
-                <input
+                <Input
                   {...field}
                   id="sign-up-form-email"
                   type="email"
                   placeholder="name@example.com"
                   disabled={loading}
                   autoComplete="email"
-                  className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -293,26 +242,13 @@ export default function SignUpForm() {
                 >
                   Phone Number
                 </label>
-                <input
+                <Input
                   {...field}
                   id="sign-up-form-phone"
                   type="tel"
                   placeholder="+60 12-345 6789"
                   disabled={loading}
                   autoComplete="tel"
-                  className="
-                    w-full
-                    rounded-md
-                    border
-                    border-input
-                    bg-background
-                    px-3
-                    py-2
-                    text-sm
-                    outline-none
-                    focus:ring-2
-                    focus:ring-primary
-                  "
                 />
                 {fieldState.error && (
                   <p className="text-sm text-destructive">
@@ -336,26 +272,14 @@ export default function SignUpForm() {
                   Password
                 </label>
                 <div className="relative">
-                  <input
+                  <Input
                     {...field}
                     id="sign-up-form-password"
                     type={showPassword ? "text" : "password"}
                     placeholder="Enter your password"
                     disabled={loading}
                     autoComplete="new-password"
-                    className="
-                      w-full
-                      rounded-md
-                      border
-                      border-input
-                      bg-background
-                      px-3
-                      py-2
-                      text-sm
-                      outline-none
-                      focus:ring-2
-                      focus:ring-primary
-                    "
+                    className="pr-10"
                   />
                   <button
                     type="button"
@@ -388,26 +312,14 @@ export default function SignUpForm() {
                   Re-enter your password
                 </label>
                 <div className="relative">
-                  <input
+                  <Input
                     {...field}
                     id="sign-up-form-confirm-password"
                     type={showConfirmPassword ? "text" : "password"}
                     placeholder="Re-enter your password"
                     disabled={loading}
                     autoComplete="new-password"
-                    className="
-                      w-full
-                      rounded-md
-                      border
-                      border-input
-                      bg-background
-                      px-3
-                      py-2
-                      text-sm
-                      outline-none
-                      focus:ring-2
-                      focus:ring-primary
-                    "
+                    className="pr-10"
                   />
                   <button
                     type="button"

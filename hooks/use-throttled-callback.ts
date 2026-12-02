@@ -1,7 +1,7 @@
 import throttle from "lodash.throttle"
 
 import { useUnmount } from "@/hooks/use-unmount"
-import { useMemo } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 interface ThrottleSettings {
   leading?: boolean | undefined
@@ -32,14 +32,43 @@ export function useThrottledCallback<T extends (...args: any[]) => any>(
   cancel: () => void
   flush: () => void
 } {
-  const handler = useMemo(
-    () => throttle<T>(fn, wait, options),
+  const fnRef = useRef(fn)
+  useEffect(() => {
+    fnRef.current = fn
+  })
+
+  const throttledRef = useRef<ReturnType<typeof throttle<T>> | null>(null)
+
+  useEffect(() => {
+    const throttled = throttle<T>(
+      ((...args: Parameters<T>) => fnRef.current(...args)) as T,
+      wait,
+      options
+    )
+    throttledRef.current = throttled
+    return () => {
+      throttled.cancel()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    dependencies
-  )
+  }, [wait, options.leading, options.trailing, ...dependencies])
+
+  const handler = useCallback(
+    function (this: ThisParameterType<T>, ...args: Parameters<T>): ReturnType<T> {
+      return throttledRef.current?.apply(this, args) as ReturnType<T>
+    },
+    []
+  ) as {
+    (this: ThisParameterType<T>, ...args: Parameters<T>): ReturnType<T>
+    cancel: () => void
+    flush: () => void
+  }
+
+  // Attach cancel/flush helpers
+  handler.cancel = () => throttledRef.current?.cancel()
+  handler.flush = () => throttledRef.current?.flush()
 
   useUnmount(() => {
-    handler.cancel()
+    throttledRef.current?.cancel()
   })
 
   return handler

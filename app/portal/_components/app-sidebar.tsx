@@ -10,6 +10,7 @@ import {
   Receipt,
   Settings2,
   SquareTerminal,
+  Star,
   User,
 } from "lucide-react";
 
@@ -39,6 +40,11 @@ const data = {
       title: "Appointment",
       url: "/portal/appointments",
       icon: SquareTerminal,
+    },
+    {
+      title: "Feedback",
+      url: "/portal/feedback",
+      icon: Star,
     },
     {
       title: "Assessments",

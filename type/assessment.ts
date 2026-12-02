@@ -1,5 +1,4 @@
 import { z } from "zod";
-import { UserProfile } from "./clients";
 
 export type CalculationType =
   | "TOTAL_SUM"

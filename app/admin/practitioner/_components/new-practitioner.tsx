@@ -7,6 +7,7 @@ import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
@@ -227,13 +228,12 @@ export default function NewPractitionerButton() {
                     >
                       First Name <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-first-name"
                       type="text"
                       disabled={loading}
                       placeholder="e.g. Sarah"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -255,13 +255,12 @@ export default function NewPractitionerButton() {
                     >
                       Middle Name (Optional)
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-middle-name"
                       type="text"
                       disabled={loading}
                       placeholder="e.g. Ann"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -280,13 +279,12 @@ export default function NewPractitionerButton() {
                     >
                       Last Name <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-last-name"
                       type="text"
                       disabled={loading}
                       placeholder="e.g. Jenkins"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -308,13 +306,12 @@ export default function NewPractitionerButton() {
                     >
                       Phone Number <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-phone"
                       type="tel"
                       disabled={loading}
                       placeholder="e.g. +60 12-345 6789"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -344,13 +341,12 @@ export default function NewPractitionerButton() {
                   >
                     Email Address <span className="text-destructive">*</span>
                   </label>
-                  <input
+                  <Input
                     {...field}
                     id="practitioner-email"
                     type="email"
                     disabled={loading}
                     placeholder="sarah.jenkins@psychesync.com"
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                   />
                   {fieldState.error && (
                     <p className="text-xs text-destructive">
@@ -373,13 +369,12 @@ export default function NewPractitionerButton() {
                     >
                       Password <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-password"
                       type="password"
                       disabled={loading}
                       placeholder="Min 6 characters"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -401,13 +396,12 @@ export default function NewPractitionerButton() {
                     >
                       Confirm Password <span className="text-destructive">*</span>
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-confirm-password"
                       type="password"
                       disabled={loading}
                       placeholder="Re-enter password"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                     {fieldState.error && (
                       <p className="text-xs text-destructive">
@@ -438,13 +432,12 @@ export default function NewPractitionerButton() {
                     >
                       Qualification
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-qualification"
                       type="text"
                       disabled={loading}
                       placeholder="e.g. Master of Clinical Psychology"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -461,13 +454,12 @@ export default function NewPractitionerButton() {
                     >
                       Specialization
                     </label>
-                    <input
+                    <Input
                       {...field}
                       id="practitioner-specialization"
                       type="text"
                       disabled={loading}
                       placeholder="e.g. CBT, Anxiety, Trauma"
-                      className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                     />
                   </div>
                 )}
@@ -485,13 +477,12 @@ export default function NewPractitionerButton() {
                   >
                     License / Registration Number
                   </label>
-                  <input
+                  <Input
                     {...field}
                     id="practitioner-license"
                     type="text"
                     disabled={loading}
                     placeholder="e.g. CPM-2024-8891"
-                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-primary"
                   />
                 </div>
               )}

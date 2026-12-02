@@ -17,7 +17,6 @@ import {
   ArrowRight,
   CheckCircle2,
   Lock,
-  Clock,
 } from "lucide-react";
 
 interface ActionRequiredTrayProps {

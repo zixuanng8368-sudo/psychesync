@@ -259,7 +259,6 @@ export function GoogleCardSkeleton() {
  */
 export function SettingsGridSkeleton({
   role = "CLIENT",
-  count,
 }: {
   role?: "CLIENT" | "ADMIN" | "PRACTITIONER";
   count?: number;

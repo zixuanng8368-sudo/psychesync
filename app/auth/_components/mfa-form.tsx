@@ -4,9 +4,10 @@ import { createClient } from "@/lib/supabase/client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
+import { Input } from "@/components/ui/input";
 
 const mfaSchema = z.object({
   code: z
@@ -30,7 +31,7 @@ export default function MFAForm() {
     handleSubmit,
     formState: { errors },
     setValue,
-    watch,
+    control,
   } = useForm<MFAFormValues>({
     resolver: zodResolver(mfaSchema),
     defaultValues: {
@@ -38,7 +39,7 @@ export default function MFAForm() {
     },
   });
 
-  const code = watch("code");
+  const code = useWatch({ control, name: "code" });
 
   // ----------------------------------------
   // Check that the user has a verified TOTP
@@ -251,7 +252,7 @@ export default function MFAForm() {
               Authentication Code
             </label>
 
-            <input
+            <Input
               id="mfa-code"
               type="text"
               inputMode="numeric"
@@ -270,22 +271,7 @@ export default function MFAForm() {
                   });
                 },
               })}
-              className="
-                w-full
-                rounded-md
-                border
-                border-input
-                bg-background
-                px-3
-                py-2
-                text-center
-                text-lg
-                tracking-[0.4em]
-                outline-none
-                focus:ring-2
-                focus:ring-primary
-                disabled:opacity-50
-              "
+              className="text-center text-lg tracking-[0.4em]"
             />
 
             {errors.code && (
